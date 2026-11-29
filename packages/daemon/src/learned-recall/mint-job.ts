@@ -21,6 +21,8 @@ import {
   readEventLog,
   reconstructReaches,
   bridgeTeachingEvents,
+  teachesBridges,
+  type TelemetryEvent,
   harvestBridges,
   writeBridges,
   pruneUnconfirmedBridges,
@@ -58,6 +60,17 @@ export interface LastMintRecord extends MintOutcome {
 
 export const LAST_MINT_FILE = "last-mint.json";
 
+export const MINT_INTERVAL_MS = 24 * 60 * 60_000;
+const MINT_START_GRACE_MS = 5 * 60_000;
+
+/** Waiting from the last run keeps daily learning available across idle
+ * daemon shutdowns. An overdue job still stays outside the startup window. */
+export function nextMintDelay(last: LastMintRecord | null, now = Date.now()): number {
+  const lastAt = Date.parse(last?.ts ?? "");
+  if (!Number.isFinite(lastAt)) return MINT_START_GRACE_MS;
+  return Math.max(MINT_START_GRACE_MS, Math.min(MINT_INTERVAL_MS, lastAt + MINT_INTERVAL_MS - now));
+}
+
 /** A memory's distinctive vocabulary — the near terms mintBridge tests against. */
 export function memoryTermsGetter(vault: Vault): (id: string) => string[] {
   return (id: string): string[] => {
@@ -65,6 +78,38 @@ export function memoryTermsGetter(vault: Vault): (id: string) => string[] {
     if (!m) return [];
     return distinctiveTerms([m.fm.title, m.fm.summary, ...m.fm.recall_when, ...m.fm.tags, m.body].join(" "));
   };
+}
+
+/** #1683: keep only the fields the daily mint joins or uses for demotion. */
+function selectMintEvent(event: TelemetryEvent): TelemetryEvent | null {
+  const { kind, ts } = event;
+  if (kind === "recall" || kind === "hook_recall") {
+    if (typeof event.query !== "string" || (!event.bridge_expansion && !teachesBridges(event))) return null;
+    const dims = event.dimensions as Record<string, unknown> | null | undefined;
+    return {
+      kind,
+      ts,
+      query: event.query,
+      recall_id: event.recall_id,
+      bridge_expansion: event.bridge_expansion,
+      origin: event.origin,
+      query_origin: event.query_origin,
+      dimensions: { experiment_session: dims?.experiment_session, hook_source: dims?.hook_source },
+      tool_name: event.tool_name,
+    };
+  }
+  if (kind === "recall_episode" && event.acted_on === true)
+    return {
+      kind,
+      ts,
+      acted_on: true,
+      recall_id: event.recall_id,
+      memory_id: event.memory_id,
+      dimensions: event.dimensions,
+    };
+  if (kind === "load_memory" && event.found !== false && (event.follows_recall || event.from_hook_recall))
+    return { kind, ts, follows_recall: event.follows_recall, from_hook_recall: event.from_hook_recall };
+  return null;
 }
 
 /**
@@ -83,7 +128,11 @@ export async function runInBandMint(opts: {
   /** Test override for the clock the TTL is measured against. */
   now?: Date;
 }): Promise<MintOutcome> {
-  const events = await readEventLog(opts.logDir, opts.days ?? null);
+  const events = await readEventLog(
+    opts.logDir,
+    opts.days ?? null,
+    opts.trigger === "daemon-interval" ? { select: selectMintEvent } : undefined
+  );
   // #704: only owner prompts and explicit MCP recalls teach bridges.
   const reaches = reconstructReaches(bridgeTeachingEvents(events));
   const now = opts.now ?? new Date();
@@ -168,7 +217,7 @@ async function writeMintTelemetry(record: LastMintRecord): Promise<void> {
       kind: "bridges_mint",
       ts: record.ts,
       // #363: no Claude session touches this path (CLI subcommand or
-      // daemon boot/interval trigger) — null is the honest value, matching
+      // daily daemon trigger) — null is the honest value, matching
       // ollama_lifecycle, not a boot-id lie.
       session_id: null,
       host: record.host,

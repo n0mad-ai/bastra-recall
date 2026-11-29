@@ -7,7 +7,6 @@
 @import "./base.css";
 @import "./header-weather.css";
 @import "./shell.css";
-@import "./agent-save.css";
 @import "./panels.css";
 @import "./footer.css";
 @import "./card-actions.css";
@@ -23,6 +22,7 @@
 @import "./auth.css";
 @import "./telemetry.css";
 @import "./tasks-reports.css";
+@import "./tasks-reports-list.css";
 @import "./tasks.css";
 @import "./membrowser.css";
 @import "./care-note.css";
