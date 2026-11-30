@@ -508,7 +508,9 @@ async function recallAgainstVault(
     reflexHits,
     args.max_tokens,
     (emitted, emittedReflex, dropped) => ({
-      query: query,
+      // #1764: trimmed as on /hook/recall, so both transports echo and
+      // measure the same text.
+      query: query.trim(),
       vault_size: deps.vault.size(),
       ...(deps.vault.availability().not_loaded ? { vault_availability: deps.vault.availability() } : {}),
       hits: emitted,

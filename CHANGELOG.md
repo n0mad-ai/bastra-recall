@@ -497,6 +497,15 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Fixed
 
+- A `recall` answer with `max_tokens` stays within the budget for very long
+  queries. Both transports return the trimmed query they measured. If the
+  answer does not fit even without hits, the returned `query` is shortened
+  and ends with `…` (#1764).
+
+- Updating the skill removes `commons.md`, a reference file earlier versions
+  shipped. Files the user added stay. Until then doctor reports the leftover
+  as stale instead of up to date (#1765).
+
 - The Stop hook and the session harvest no longer queue save suggestions,
   quotes or topic-drift notices that session start skips. They no longer push
   Curator notices out of the five-entry queue (#1749).

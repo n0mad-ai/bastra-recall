@@ -253,6 +253,47 @@ test("#1760: a single query's max_tokens cut is reported on both transports", as
   assert.equal("dropped_by_budget" in roomy, false);
 });
 
+test("#1764: a very long query keeps the delivered answer inside max_tokens on both transports", async () => {
+  const { rest, forwarder } = ctx;
+  // Trailing whitespace: the daemon measured the trimmed query, the forwarder
+  // echoed the raw one (603 estimated tokens against a budget of 300).
+  const padded = { query: "ledger audit" + " ".repeat(2000), k: 20, min_score: 0, max_tokens: 300 };
+  const viaRest = await rest(padded);
+  const viaForwarder = await forwarder(padded);
+  for (const [label, result] of [
+    ["rest", viaRest],
+    ["forwarder", viaForwarder],
+  ] as const) {
+    assert.equal(result.query, "ledger audit", `${label}: the measured query is the delivered one`);
+    assert.ok(measurePayload(result).tokens <= 300, `${label}: ${measurePayload(result).tokens} tokens`);
+    assert.ok(result.hits.length > 0, `${label}: hits still fit`);
+  }
+  assert.deepEqual(ids(viaForwarder), ids(viaRest), "the same hits survive the cut");
+
+  // Over 2,000 significant characters: even the empty answer exceeded the
+  // budget, so the delivered query is shortened and marked.
+  const long = { query: "ledger audit " + "quarterly ".repeat(200), k: 20, min_score: 0, max_tokens: 300 };
+  const longRest = await rest(long);
+  const longForwarder = await forwarder(long);
+  for (const [label, result] of [
+    ["rest", longRest],
+    ["forwarder", longForwarder],
+  ] as const) {
+    assert.deepEqual(result.hits, [], `${label}: no hit fits`);
+    assert.equal(result.truncated_by_budget, true, `${label}: the cut is reported`);
+    assert.ok(measurePayload(result).tokens <= 300, `${label}: ${measurePayload(result).tokens} tokens`);
+    assert.match(result.query as string, /^ledger audit quarterly .*…$/, `${label}: shortened with a marker`);
+  }
+  assert.deepEqual(answerKeys(longForwarder), answerKeys(longRest), "answer fields");
+  // Both measure the same answer shape; only a per-call value (latency_ms)
+  // may move the cut by a few characters, never by more than one word.
+  const [a, b] = [longRest.query as string, longForwarder.query as string];
+  assert.ok(
+    Math.abs(a.length - b.length) < "quarterly ".length,
+    `the same shortened query: ${a.length} vs ${b.length}`
+  );
+});
+
 test("#1727: both transports refuse the same invalid calls with the same message", async () => {
   const { rest, forwarder } = ctx;
   const refusal = async (call: Promise<unknown>) =>
