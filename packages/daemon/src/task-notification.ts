@@ -3,7 +3,7 @@
 import { execFile } from "node:child_process";
 import { isTaskExpiryNotice } from "./task-validity.js";
 import { promisify } from "node:util";
-import { readSettings } from "./settings-file.js";
+import { readSettings, SETTINGS_REGISTRY } from "./settings-file.js";
 import { readTaskStore, transactTaskStore } from "./task-store.js";
 import type { Task, TaskStore } from "./task-schema.js";
 import type { TaskServiceContext } from "./task-service.js";
@@ -19,7 +19,8 @@ export interface TaskNotificationOptions {
 }
 export async function taskNotificationStatus(platform: NodeJS.Platform = process.platform) {
   const supported = platform === "darwin";
-  const enabled = supported && ((await readSettings()).tasks?.notifications ?? true);
+  const enabled =
+    supported && ((await readSettings()).tasks?.notifications ?? SETTINGS_REGISTRY.tasks.notifications.default);
   return { supported, enabled, channel: "macos" as const, receipt: "os-submission-not-human-read" as const };
 }
 async function sendMacNotification(message: TaskNotificationMessage): Promise<void> {
@@ -71,7 +72,7 @@ export async function notifyDueTasks(ctx: TaskServiceContext, options: TaskNotif
   // Production default never emits real desktop notifications from test children.
   if (!options.send && process.env.NODE_TEST_CONTEXT) return;
   const settings = await readSettings();
-  const enabled = options.enabled ?? settings.tasks?.notifications ?? true;
+  const enabled = options.enabled ?? settings.tasks?.notifications ?? SETTINGS_REGISTRY.tasks.notifications.default;
   if (!enabled) return;
   const expired = expiredPrefix(settings);
   const now = (ctx.now ?? Date.now)();
