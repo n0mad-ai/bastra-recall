@@ -238,9 +238,12 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Changed
 
-- The `recall` tool returns the same fields per hit over REST and over the
-  stdio forwarder: the lean fields plus `matched_recall_when` and
-  `anchor_strength`. The forwarder no longer sends `revision`, `write_origin`,
+- The `recall` tool shares argument validation and core hit fields over REST
+  and the stdio forwarder, including `matched_recall_when` and `anchor_strength`.
+  REST still adds `conflict: true` for hits with an unresolved conflict. Set
+  `min_score` explicitly to use the same score floor. REST defaults to the
+  configured floor (normally 30) and stdio defaults to 0. The forwarder no
+  longer sends `revision`, `write_origin`,
   `validator` or `recall_mode` with its hits (`revision` comes from
   `load_memory`), and the answer's `query` now counts inside `max_tokens`.
   Short or identifier-shaped tool queries search hybrid on both transports;
