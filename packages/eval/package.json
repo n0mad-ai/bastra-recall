@@ -35,7 +35,7 @@
     "minisearch": "^7.1.1"
   },
   "devDependencies": {
-    "@types/node": "^24",
+    "@types/node": "^24.19.4",
     "js-tiktoken": "^1.0.21",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
