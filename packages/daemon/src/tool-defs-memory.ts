@@ -114,18 +114,18 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
     name: "recall",
     annotations: READ_ONLY,
     description:
-      "Search the memory vault. Returns lean CANDIDATES (id, title, type, scope, summary, score, updated = day last written), no bodies: call load_memory only for the hits you need.\n\n" +
+      "Search the memory vault. Returns lean CANDIDATES (id, title, type, scope, summary, score, updated = day last written, matched_recall_when = a trigger phrase matched, anchor_strength strong|weak), no bodies: call load_memory only for the hits you need.\n\n" +
       "WHEN TO CALL (recall is part of acting, not a separate step): at session start (active project, user preferences); " +
       "before writing or editing a file (describe what you are about to write); before a multi-step plan or recommendation; " +
       "when the prompt touches a stored lesson, decision, preference or project fact; before save_memory, to avoid a duplicate.\n\n" +
       "SCORES: read `score_kind` first.\n" +
       '- "rrf" (hybrid BM25 + vector; a scaled rank sum, not a similarity, so a top hit is high by construction): >= ~100 with a title/recall_when match → load and apply before acting; 30-100 → load if the summary is directly relevant; < 30 → usually noise. ' +
-      'Under `score_version: "rrf-2"` rank 1 in both arms is 163.934 (241.803 with the Bastra Commons as third arm), rank 1 in one arm only ≈ 65.6 (BM25) or 98.4 (vector); `rrf-1`: 81.967 for either. Compare scores only within the same `score_arms` and `score_version`.\n' +
+      'Under `score_version: "rrf-2"` rank 1 in both arms is 163.934, rank 1 in one arm only ≈ 65.6 (BM25) or 98.4 (vector); `rrf-1`: 81.967 for either. Compare scores only within the same `score_arms` and `score_version`.\n' +
       '- "bm25" (`unfused: true`; `degraded` says why the vector arm did not run): raw scores on an open scale. Judge hits by title, summary, recall_when match and order, never by the number.\n' +
       '- A batch with `merged_by: "query-rank-fusion"` is unfused too: its order counts, its numbers are no band.\n' +
       "`weak_result: true` means no hit matches by title or recall_when; prefer not to load them. " +
       '`weak_result` (like the bands) only exists on that hybrid path: without an embedding model (`score_kind: "bm25"`) it never appears, so its absence there is no sign of a match. ' +
-      "Never ignore a `lesson` hit with a strong recall_when match.\n" +
+      'Never ignore a `lesson` hit with `anchor_strength: "strong"`.\n' +
       "This tool applies no evidence gate: it returns up to k hits above `min_score`. The evidence gate only filters what the hooks inject into the prompt.",
     inputSchema: {
       type: "object",
@@ -164,7 +164,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
           type: "string",
           enum: ["lean", "full"],
           description:
-            "'lean' (default): id, title, type, scope, summary, score, updated. 'full' adds matched_terms, mode, hop, topic_path and timings (debugging).",
+            "'lean' (default): id, title, type, scope, summary, score, updated, matched_recall_when, anchor_strength. 'full' adds matched_terms, mode, hop, topic_path and timings (debugging).",
         },
         min_score: {
           type: "number",

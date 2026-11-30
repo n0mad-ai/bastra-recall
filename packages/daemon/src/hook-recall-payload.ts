@@ -8,7 +8,7 @@ import type { RecallHit, Vault } from "@bastra-recall/core";
 import { missingVaultReason } from "./vault-presence.js";
 import { vaultKnowsProject } from "./scope-filter.js";
 import { toLeanHit } from "./tool-handlers.js";
-import { withUpdated } from "./recall-handler.js";
+import { toToolHit, withUpdated } from "./recall-handler.js";
 import { armsOf, currentScoreVersion } from "./score-space.js";
 import { collectPoolReflexHits } from "./recall-pipeline.js";
 import { fitRecallWithReflexToBudget, measurePayload } from "./recall-budget.js";
@@ -29,21 +29,19 @@ export interface HookRecallPayloadInput {
   hookProject: string | null;
   hybridActiveAtRecall: boolean;
   degradedReason: string | undefined;
-  /** #1299: the MCP forwarder's recall gets each hit's `updated` day like the
-   *  REST tool. The hook lanes do not: their hints and budget stay unchanged. */
-  dated?: boolean;
+  /** The recall tool's lane (`hook_source: "mcp"`, the stdio forwarder): its
+   *  hits take the REST tool's shape. #1299: each carries its `updated` day.
+   *  #1727: the lean tool fields (`toToolHit`), without the hook-only fields.
+   *  The hook lanes keep their hints, projection and budget unchanged. */
+  toolLane?: boolean;
+  /** #1727: the tool lane's answer names its query as on REST, and inside the
+   *  `max_tokens` budget (the forwarder sent it on top of a full budget). */
+  query?: string;
   /** #1727: the recall tool's `min_score`; the pool reflexes pass it too. */
   minScore?: number;
   /** #1727: `verbosity: "full"` — every hit field and the stage timings, as on REST. */
   full?: boolean;
   stageTimings?: StageTimings;
-}
-
-/** #1727: the hit projection and the extra fields a `verbosity` asks for. */
-function verbosityShape(input: HookRecallPayloadInput) {
-  return input.full
-    ? { project: (h: RecallHit): ReturnType<typeof toLeanHit> => h, extra: { stages: input.stageTimings } }
-    : { project: toLeanHit, extra: {} };
 }
 
 /** Builds the budgeted response payload; `.payload` is what goes on the wire. */
@@ -85,41 +83,45 @@ export function assembleHookRecallPayload(input: HookRecallPayloadInput) {
   // and the lane keeps every floor and dedup it already applies.
   // #421: derselbe Schritt, den der MCP-`recallHandler` fährt
   // (`recall-pipeline.ts`). Floor 0: Die Lanes wenden ihren eigenen an.
-  const dated = <T extends { id: string }>(hit: T): T => (input.dated ? withUpdated(hit, vault.get(hit.id)) : hit);
+  const dated = <T extends { id: string }>(hit: T): T => (input.toolLane ? withUpdated(hit, vault.get(hit.id)) : hit);
   const reflexHits = collectPoolReflexHits(candidatePool, new Set(hits.map((h) => h.id)), vault, input.minScore).map(
     (h) => dated(withSupersession(h, vault, input.conventionSources?.get(h.id)))
   );
   // recall_mode rides along only when the user wired the memory as
   // reflex: the prompt lane's mode-"none" semantic filter keys on it
   // (19.08. incident — see prompt-lane.ts).
-  const shape = verbosityShape(input);
-  const leanHits = hits.map((h) =>
-    dated(
-      withSupersession(
-        {
-          ...shape.project(h),
-          ...(vault.get(h.id)?.fm.validator ? { validator: vault.get(h.id)!.fm.validator } : {}),
-          matched_recall_when: h.matched_recall_when ?? false,
-          // P0: Der Cross-Scope-Bypass in den Lanes braucht mehr als das Flag —
-          // ein einzelnes häufiges Wort in einer fremden Triggerphrase ist
-          // keine Absicht. Nur gesetzt, wenn überhaupt ein Trigger-Term traf.
-          ...(h.anchor_strength ? { anchor_strength: h.anchor_strength } : {}),
-          ...(vault.get(h.id)?.fm.recall_mode === "reflex" ? { recall_mode: "reflex" as const } : {}),
-          // #1303: the gate's evidence that the user dictated the rule.
-          ...(vault.get(h.id)?.fm.write_origin ? { write_origin: vault.get(h.id)!.fm.write_origin } : {}),
-          ...(input.conventionSources
-            ? {
-                revision: input.conventionSources.get(h.id)?.revision ?? null,
-                write_origin: input.conventionSources.get(h.id)?.write_origin,
-                summary: input.conventionSources.get(h.id)?.summary ?? h.summary,
-              }
-            : {}),
-        },
-        vault,
-        input.conventionSources?.get(h.id)
+  // #1727: the tool lane serves REST's hit (every field for `verbosity:
+  // "full"`), the same projection on both transports. Only the hook lanes'
+  // filters and gate read the hook fields below.
+  const toolHit = (h: RecallHit) =>
+    dated(withSupersession(input.full ? h : toToolHit(h), vault, input.conventionSources?.get(h.id)));
+  const leanHits = !input.toolLane
+    ? hits.map((h) =>
+        withSupersession(
+          {
+            ...toLeanHit(h),
+            ...(vault.get(h.id)?.fm.validator ? { validator: vault.get(h.id)!.fm.validator } : {}),
+            matched_recall_when: h.matched_recall_when ?? false,
+            // P0: Der Cross-Scope-Bypass in den Lanes braucht mehr als das Flag —
+            // ein einzelnes häufiges Wort in einer fremden Triggerphrase ist
+            // keine Absicht. Nur gesetzt, wenn überhaupt ein Trigger-Term traf.
+            ...(h.anchor_strength ? { anchor_strength: h.anchor_strength } : {}),
+            ...(vault.get(h.id)?.fm.recall_mode === "reflex" ? { recall_mode: "reflex" as const } : {}),
+            // #1303: the gate's evidence that the user dictated the rule.
+            ...(vault.get(h.id)?.fm.write_origin ? { write_origin: vault.get(h.id)!.fm.write_origin } : {}),
+            ...(input.conventionSources
+              ? {
+                  revision: input.conventionSources.get(h.id)?.revision ?? null,
+                  write_origin: input.conventionSources.get(h.id)?.write_origin,
+                  summary: input.conventionSources.get(h.id)?.summary ?? h.summary,
+                }
+              : {}),
+          },
+          vault,
+          input.conventionSources?.get(h.id)
+        )
       )
-    )
-  );
+    : hits.map(toolHit);
   // #487: Das Kontextbudget des AUFRUFS. Gestrichen wird von hinten, und
   // die Streichliste ist [reflex …, gerankt …]: zuerst fallen die
   // gerankten Treffer (der schwächste zuerst), und erst wenn keiner mehr
@@ -137,6 +139,7 @@ export function assembleHookRecallPayload(input: HookRecallPayloadInput) {
     reflexHits,
     maxTokens,
     (emittedHits, emittedReflex, droppedByBudget) => ({
+      ...(input.toolLane ? { query: input.query } : {}),
       hits: emittedHits,
       ...(emittedReflex.length > 0 ? { reflex_hits: emittedReflex } : {}),
       vault_size: vault.size(),
@@ -170,11 +173,9 @@ export function assembleHookRecallPayload(input: HookRecallPayloadInput) {
       ...(hookProject !== null ? { project_known: vaultKnowsProject(vault, hookProject) } : {}),
       score_kind: hybridActiveAtRecall ? ("rrf" as const) : ("bm25" as const),
       // Dieselbe Angabe wie auf dem MCP-Pfad: `score_kind` allein macht zwei
-      // Zahlen nicht vergleichbar, die Armmenge tut es. Der Hook-Pfad kennt
-      // keine Commons — hier sind es immer die persönlichen Arme, und genau
-      // das muss auf der Leitung stehen, statt vom Konsumenten geraten zu
-      // werden.
-      score_arms: armsOf({ hybridActive: hybridActiveAtRecall, commonsFused: false }),
+      // Zahlen nicht vergleichbar, die Armmenge tut es. Das muss auf der
+      // Leitung stehen, statt vom Konsumenten geraten zu werden.
+      score_arms: armsOf({ hybridActive: hybridActiveAtRecall }),
       // Keine Formelversion auf einer rohen Skala — siehe recall-handler.ts.
       ...(hybridActiveAtRecall ? { score_version: currentScoreVersion() } : { unfused: true }),
       // #342: name the reason on the wire too. `unfused` says the bands do
@@ -182,7 +183,7 @@ export function assembleHookRecallPayload(input: HookRecallPayloadInput) {
       // is distinguishable from embeddings being off — from the response
       // alone, without correlating against the telemetry log.
       ...(degradedReason ? { degraded: degradedReason } : {}),
-      ...shape.extra,
+      ...(input.full ? { stages: input.stageTimings } : {}),
       // #487: nur gesetzt, wenn das Budget wirklich gestrichen hat.
       ...(droppedByBudget > 0 ? { truncated_by_budget: true, dropped_by_budget: droppedByBudget } : {}),
     })

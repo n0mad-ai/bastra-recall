@@ -3,12 +3,15 @@
  * stdio forwarder streams `/hook/recall` (`callRecallStreaming`). The same
  * arguments must have the same effect on both: the same accepted and refused
  * calls, the same default `k`, hits in the same order with REST's hit fields,
- * and the same answer fields. Conflict flags, Commons hits, the default floor
- * and the forwarder's extra hook fields per hit are open in the issue; hook
- * lanes keep their payload.
+ * and the same answer fields. Owner decision 2026-11-30: every hit carries
+ * the same fields on both (lean fields plus `matched_recall_when` and
+ * `anchor_strength`), and a short or identifier-shaped tool query searches
+ * hybrid on both; only the automatic hint lanes are routed to BM25. Conflict
+ * flags and the default floor are deferred; hook lanes keep
+ * their payload.
  *
  * A real daemon HTTP server over a temporary vault, BM25 only (no embedding
- * model), so scores are stable raw BM25 values on both paths.
+ * model) unless a test plugs in a fake dense arm, so scores are stable.
  */
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -44,6 +47,9 @@ function memo(id: string, body: string, reflex = false): string {
 }
 
 type Hit = { id: string; score: number } & Record<string, unknown>;
+
+/** The forwarder's dense-arm deadline (`BASTRA_MCP_VECTOR_DEADLINE_MS` default). */
+const FORWARDER_DEADLINE_MS = 1500;
 type Result = { hits: Hit[]; reflex_hits?: Hit[] } & Record<string, unknown>;
 
 // The forwarder reads its daemon URL once at import, so all tests share one server.
@@ -88,6 +94,7 @@ async function setup() {
   const { callRecallStreaming } = await import("../src/mcp-forwarder-calls.js");
   return {
     port: handle.port,
+    search,
     close: async () => {
       search.stop();
       await vault.stop?.();
@@ -207,13 +214,14 @@ test("#1727: the same call returns the same hits, order and answer fields on bot
     for (const key of answerKeys(viaRest).filter((key) => key !== "hits" && key !== "stages"))
       assert.deepEqual(viaForwarder[key], viaRest[key], `${label}: ${key}`);
     assert.equal(typeof viaForwarder.latency_ms, "number", `${label}: latency_ms`);
-    // Every field of a REST hit, with the same value. The forwarder's extra
-    // hook fields (matched_recall_when, anchor_strength, revision) are an open
-    // owner decision in #1727 and not asserted here.
-    viaRest.hits.forEach((hit, i) => {
-      for (const [key, value] of Object.entries(hit))
-        assert.deepEqual(viaForwarder.hits[i]![key], value, `${label}: ${hit.id}.${key}`);
-    });
+    // The same fields per hit, with the same values, on both transports.
+    assert.deepEqual(viaForwarder.hits, viaRest.hits, `${label}: hit fields`);
+    for (const hit of viaRest.hits) {
+      assert.equal(typeof hit.matched_recall_when, "boolean", `${label}: ${hit.id} trigger match`);
+      if ("verbosity" in args) continue;
+      for (const key of ["revision", "write_origin", "validator", "recall_mode"])
+        assert.equal(key in hit, false, `${label}: ${hit.id} without ${key}`);
+    }
   }
   assert.equal((await rest({ query: "release", min_score: 0 })).hits.length, 4, "fixture: the default k is not 3");
 });
@@ -233,10 +241,8 @@ test("#1760: a single query's max_tokens cut is reported on both transports", as
     20,
     "emitted plus dropped is the ranked list"
   );
-  // The hook payload measures its extra per-hit fields (open in #1727), so
-  // the forwarder may keep fewer hits; those it keeps lead REST's order.
-  assert.ok(viaForwarder.hits.length > 0, "the forwarder keeps hits");
-  assert.deepEqual(ids(viaForwarder), ids(viaRest).slice(0, viaForwarder.hits.length), "rank order");
+  // The same hit fields, so the same budget keeps the same hits.
+  assert.deepEqual(ids(viaForwarder), ids(viaRest), "the same hits survive the cut");
   assert.deepEqual(answerKeys(viaForwarder), answerKeys(viaRest), "answer fields");
   // The emitted shape itself stays within the budget.
   assert.ok(measurePayload(viaForwarder).tokens <= 300, `${measurePayload(viaForwarder).tokens} tokens`);
@@ -245,6 +251,47 @@ test("#1760: a single query's max_tokens cut is reported on both transports", as
   assert.equal(roomy.hits.length, 20);
   assert.equal("truncated_by_budget" in roomy, false);
   assert.equal("dropped_by_budget" in roomy, false);
+});
+
+test("#1764: a very long query keeps the delivered answer inside max_tokens on both transports", async () => {
+  const { rest, forwarder } = ctx;
+  // Trailing whitespace: the daemon measured the trimmed query, the forwarder
+  // echoed the raw one (603 estimated tokens against a budget of 300).
+  const padded = { query: "ledger audit" + " ".repeat(2000), k: 20, min_score: 0, max_tokens: 300 };
+  const viaRest = await rest(padded);
+  const viaForwarder = await forwarder(padded);
+  for (const [label, result] of [
+    ["rest", viaRest],
+    ["forwarder", viaForwarder],
+  ] as const) {
+    assert.equal(result.query, "ledger audit", `${label}: the measured query is the delivered one`);
+    assert.ok(measurePayload(result).tokens <= 300, `${label}: ${measurePayload(result).tokens} tokens`);
+    assert.ok(result.hits.length > 0, `${label}: hits still fit`);
+  }
+  assert.deepEqual(ids(viaForwarder), ids(viaRest), "the same hits survive the cut");
+
+  // Over 2,000 significant characters: even the empty answer exceeded the
+  // budget, so the delivered query is shortened and marked.
+  const long = { query: "ledger audit " + "quarterly ".repeat(200), k: 20, min_score: 0, max_tokens: 300 };
+  const longRest = await rest(long);
+  const longForwarder = await forwarder(long);
+  for (const [label, result] of [
+    ["rest", longRest],
+    ["forwarder", longForwarder],
+  ] as const) {
+    assert.deepEqual(result.hits, [], `${label}: no hit fits`);
+    assert.equal(result.truncated_by_budget, true, `${label}: the cut is reported`);
+    assert.ok(measurePayload(result).tokens <= 300, `${label}: ${measurePayload(result).tokens} tokens`);
+    assert.match(result.query as string, /^ledger audit quarterly .*…$/, `${label}: shortened with a marker`);
+  }
+  assert.deepEqual(answerKeys(longForwarder), answerKeys(longRest), "answer fields");
+  // Both measure the same answer shape; only a per-call value (latency_ms)
+  // may move the cut by a few characters, never by more than one word.
+  const [a, b] = [longRest.query as string, longForwarder.query as string];
+  assert.ok(
+    Math.abs(a.length - b.length) < "quarterly ".length,
+    `the same shortened query: ${a.length} vs ${b.length}`
+  );
 });
 
 test("#1727: both transports refuse the same invalid calls with the same message", async () => {
@@ -274,6 +321,73 @@ test("#1727: both transports refuse the same invalid calls with the same message
   // The upper end of `k` is the tool's 20 on both, not the hook lanes' 10.
   const wide = { query: "release", k: 20, min_score: 0 };
   assert.deepEqual(ids(await forwarder(wide)), ids(await rest(wide)));
+});
+
+/** A dense arm that answers with fixed notes, after `delayMs`. */
+function fakeDenseArm(delayMs = 0) {
+  return {
+    size: () => 30,
+    runtimeHealth: () => ({ errorCount: 0 }),
+    searchDetailed: async () => {
+      if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+      return {
+        outcome: "hits",
+        hits: [
+          { id: "ledger-3", score: 0.9 },
+          { id: "deploy-a", score: 0.8 },
+        ],
+        providerLoadMs: null,
+        coldStartObserved: false,
+      };
+    },
+  } as never;
+}
+
+async function withDenseArm<T>(delayMs: number, fn: () => Promise<T>): Promise<T> {
+  ctx.search.useEmbeddings(fakeDenseArm(delayMs));
+  try {
+    return await fn();
+  } finally {
+    ctx.search.useEmbeddings(undefined);
+  }
+}
+
+test("#1727: a short or identifier-shaped tool query searches hybrid on both transports", async () => {
+  const { rest, forwarder, port } = ctx;
+  await withDenseArm(0, async () => {
+    // Two words, and one identifier: the query router would send both to BM25.
+    for (const query of ["ledger audit", "deploy-a"]) {
+      const args = { query, min_score: 0 };
+      const viaRest = await rest(args);
+      const viaForwarder = await forwarder(args);
+      for (const [label, result] of [
+        ["rest", viaRest],
+        ["forwarder", viaForwarder],
+      ] as const) {
+        assert.equal(result.score_kind, "rrf", `${label} ${query}: hybrid`);
+        assert.equal("unfused" in result, false, `${label} ${query}: fused`);
+      }
+      assert.deepEqual(ids(viaForwarder), ids(viaRest), `${query}: hits and order`);
+      assert.deepEqual(viaForwarder.hits, viaRest.hits, `${query}: hit fields`);
+    }
+    // The automatic hint lanes keep the router: BM25 only, and not degraded.
+    const lane = JSON.parse(await hookRecall(port, { query: "ledger audit", k: 2, hook_source: "prompt" })) as Result;
+    assert.equal(lane.score_kind, "bm25", "prompt lane: routed to BM25");
+    assert.equal(lane.unfused, true);
+    assert.equal("degraded" in lane, false, "a routed query is not a failure");
+  });
+});
+
+test("#1727: past the forwarder's dense-arm deadline the tool falls back to BM25 and says so", async () => {
+  const { forwarder } = ctx;
+  await withDenseArm(FORWARDER_DEADLINE_MS + 500, async () => {
+    // A query no earlier test cached.
+    const result = await forwarder({ query: "quarterly review", min_score: 0 });
+    assert.ok(result.hits.length > 0, "BM25 still answers");
+    assert.equal(result.score_kind, "bm25");
+    assert.equal(result.unfused, true);
+    assert.equal(result.degraded, "vector-arm-timeout");
+  });
 });
 
 // #1736: `min_score` and `verbosity` belong to the recall tool. Only the MCP

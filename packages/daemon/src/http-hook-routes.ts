@@ -54,6 +54,23 @@ export function queryRouterMode(): QueryRouterMode {
   return isOffValue(v) ? "off" : v === "shadow" ? v : "live";
 }
 
+/**
+ * #362: the query route of one hook recall, or null where there is no dense
+ * arm to drop (router off, no embeddings, breaker open, `lexical_only`).
+ * #1727 (owner decision 2026-11-30): the recall tool's own lane (`hook_source:
+ * "mcp"`) is a deliberate search and searches hybrid as on REST; only the
+ * automatic hint lanes are routed.
+ */
+function routeHookQuery(
+  body: Record<string, unknown>,
+  query: string,
+  routable: boolean,
+  arm: { embeddingDegradedAtRecall: boolean; lexicalOnly: boolean }
+): QueryRoute | null {
+  if (!routable || body.hook_source === "mcp" || arm.embeddingDegradedAtRecall || arm.lexicalOnly) return null;
+  return routeQueryArms(query);
+}
+
 export function handleHookRecall(
   req: IncomingMessage,
   res: ServerResponse,
@@ -293,10 +310,10 @@ export async function runHookRecall(
   // `lexical_only` des Aufrufers gibt es nichts zu entscheiden. Beurteilt
   // wird die URSPRÜNGLICHE Anfrage, nicht die brückenerweiterte.
   const routerMode = queryRouterMode();
-  const queryRoute: QueryRoute | null =
-    routerMode !== "off" && search.hasEmbeddings() && !embeddingDegradedAtRecall && !lexicalOnly
-      ? routeQueryArms(query)
-      : null;
+  const queryRoute = routeHookQuery(body, query, routerMode !== "off" && search.hasEmbeddings(), {
+    embeddingDegradedAtRecall,
+    lexicalOnly,
+  });
   const routedLexical = routerMode === "live" && queryRoute?.arms === "bm25";
   // Ab hier heißt „kein dichter Arm": der Aufrufer hat verzichtet ODER der
   // Router hat abgewählt. `lexicalOnly` selbst bleibt die Aussage des
@@ -510,7 +527,8 @@ export async function runHookRecall(
     hybridActiveAtRecall,
     degradedReason: stages.degradedReason(),
     conventionSources,
-    dated: body.hook_source === "mcp",
+    toolLane: body.hook_source === "mcp",
+    query,
     minScore,
     full,
     stageTimings,

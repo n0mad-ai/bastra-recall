@@ -55,8 +55,8 @@ function memory(over: Partial<Memory["fm"]> = {}, body = "Text."): Memory {
   } as unknown as Memory;
 }
 
-const bothArms = { rank_bm25: 1, rank_vector: 2, personal_score: 0.03, raw: 0.03 };
-const oneArm = { rank_bm25: 1, rank_vector: null, personal_score: 0.03, raw: 0.03 };
+const bothArms = { rank_bm25: 1, rank_vector: 2, raw: 0.03 };
+const oneArm = { rank_bm25: 1, rank_vector: null, raw: 0.03 };
 
 // ── 1. Was `required` rechtfertigt ──────────────────────────────
 

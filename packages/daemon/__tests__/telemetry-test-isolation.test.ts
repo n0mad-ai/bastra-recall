@@ -8,7 +8,7 @@
  *
  * The log is an INPUT, not just a record. `bastra bridges mint` joins recall to
  * recall_episode and mints bridges from every acted-on reach it finds, writing them
- * into the Commons clone for contribution; `bastra logs --stats` reports over the
+ * into the local bridge pool; `bastra logs --stats` reports over the
  * same file. Fixture rows there mean fixture bridges and contaminated statistics,
  * and neither failure announces itself.
  *

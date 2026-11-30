@@ -44,30 +44,6 @@ vorhandene Dateien bleiben. purge leert auch das wartende Relay (auch wenn es
 abgeschaltet ist); unlesbare Relay-Dateien bleiben erhalten.
 `,
 
-  commons: `bastra commons — Rezepte der Gemeinschaft als zweiter, nur lesbarer Index
-
-Aufruf:
-  bastra commons <enable|update|disable|status>
-  bastra commons verify <recipe-id> <works|fails> ["environment note"]
-
-Bastra Commons ist eine per git abgeglichene Sammlung von Rezepten, die sich in
-der Gemeinschaft bewährt haben, durchsucht als zweiter Index neben deinem
-eigenen Vault. Nur lesbar: Aus Commons wird nie etwas in deine Memories
-geschrieben, und dein Vault wird nirgendwohin geschickt. Nur 'verify' sendet
-etwas nach außen (siehe unten).
-
-  enable    Klonen und den Index eintragen
-  update    Den neuesten Stand holen
-  disable   Austragen (der Klon bleibt auf der Platte)
-  status    Stand, Größe und wann zuletzt geholt
-  verify    Festhalten, dass ein Rezept bei dir funktioniert oder nicht, und
-            einen Pull Request mit diesem Eintrag öffnen. Der PR ist öffentlich:
-            Er enthält die Rezept-ID, das Ergebnis, deine Notiz, eine
-            Prüfer-Kennung sowie Betriebssystem, CPU-Architektur und
-            Node-Version. Fehlt git oder gh oder wird das Ziel abgelehnt, bleibt
-            der Eintrag auf der Platte, um ihn von Hand einzureichen.
-`,
-
   bridges: `bastra bridges — gemeinsames gelerntes Suchvokabular (freiwillig)
 
 Aufruf:

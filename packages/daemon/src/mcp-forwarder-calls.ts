@@ -10,7 +10,7 @@ import { type RecallStage } from "@bastra-recall/core";
 import { batchDuplicateNote, dedupeQueries, mergeBatchResults, projectRecallResult } from "./recall-batch.js";
 import { parseRecallArgs } from "./recall-args.js";
 import { withDraftBudget } from "./draft-search.js";
-import { fitRecallWithReflexToBudget } from "./recall-budget.js";
+import { clipQueryToBudget, fitRecallWithReflexToBudget } from "./recall-budget.js";
 import { projectForFilter } from "./scope-filter.js";
 import { envInt, envOff } from "./env.js";
 import {
@@ -449,7 +449,13 @@ export async function callRecallStreaming(
   // Alles Übrige — Score-Raum, Armmenge, Formelversion, weak_result/no_home —
   // reicht `projectRecallResult` durch: der Batch-Merge liest genau daraus
   // seine Vergleichbarkeitssignatur, und ohne sie war jeder Batch „gemischt".
-  return projectRecallResult(body.query as string, payload);
+  // #1764: echo the trimmed query the daemon searched and measured, and keep
+  // the JSON delivered HERE inside the budget — the projection is not the
+  // daemon payload, so the daemon's own fit says nothing about it.
+  return clipQueryToBudget(
+    projectRecallResult((a.query as string).trim(), payload),
+    a.max_tokens as number | undefined
+  );
 }
 
 function parseSseFrame(frame: string): { type: string; data: unknown } | null {

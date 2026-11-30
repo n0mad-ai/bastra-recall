@@ -1,6 +1,7 @@
 exports[`#1513 golden master — MCP caller with scope filter and budget 1`] = `
 {
   "payload": {
+    "query": "how do we deploy the release branch after the tag",
     "hits": [],
     "vault_size": 2,
     "latency_ms": "<ms>",
@@ -99,8 +100,8 @@ exports[`#1513 golden master — MCP caller with scope filter and budget 1`] = `
       "candidate_pool_score_version": "rrf-2",
       "max_tokens": 60,
       "dropped_by_budget": 2,
-      "payload_chars": 290,
-      "payload_tokens_est": 73,
+      "payload_chars": 354,
+      "payload_tokens_est": 89,
       "origin": "agent",
       "turn_id": "<uuid>",
       "turn_source": "inferred",

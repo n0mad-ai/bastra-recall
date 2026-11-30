@@ -170,7 +170,7 @@ If a vault root recorded in `~/.bastra/vault-roots.json` later disappears (for e
 - [Remote access](./docs/REMOTE-ACCESS.md) — connect ChatGPT on the web and phone to your own Recall through your own HTTPS address, and optionally open the web UI there behind a sign-in.
 - [Statusline and terminal panels](./packages/statusline/README.md#english) — setup, views and data limits for Claude Code and Codex.
 - [Product docs](https://github.com/n0mad-ai/bastra-recall/wiki/Product-Docs) — let the assistant maintain user guides for your projects.
-- [Bastra Commons](./docs/commons.md) — on hold: off by default and not developed further for now.
+- [Learned bridges](./docs/learned-bridges.md) — opt-in search vocabulary learned from your own recalls; off by default.
 - [Usage and troubleshooting](./docs/USAGE.md) · [Memory format](./docs/memory-schema.md) · [Architecture](./docs/architecture.md) · [Hooks](./docs/hooks.md) · [Archiving `rm` and git snapshots](./docs/archiving-rm-and-git-snapshots.md) · [Save and recall triggers](./docs/triggers.md) · [Taxonomy](./docs/taxonomy.md) · [Valence and reflex](https://github.com/n0mad-ai/bastra-recall/wiki/Valence-and-Reflex)
 
 ### Roadmap
@@ -356,7 +356,7 @@ Verschwindet ein in `~/.bastra/vault-roots.json` vermerkter Vault-Root später (
 - [Fernzugriff](./docs/REMOTE-ACCESS.md) (Englisch) – ChatGPT im Web und auf dem Handy über deine eigene HTTPS-Adresse mit deinem Recall verbinden und optional die Weboberfläche dort hinter einer Anmeldung öffnen.
 - [Statusline und Terminal-Panels](./packages/statusline/README.md#deutsch) – Einrichtung, Ansichten und Datengrenzen für Claude Code und Codex.
 - [Produkt-Dokumentation](https://github.com/n0mad-ai/bastra-recall/wiki/Product-Docs) – Anleitungen deiner Projekte vom Assistenten pflegen lassen.
-- [Bastra Commons](./docs/commons.md) – ruht: standardmäßig aus und vorerst nicht weiterentwickelt.
+- [Gelernte Brücken](./docs/learned-bridges.md#deutsch) – freiwilliges Suchvokabular, gelernt aus deinen eigenen Recalls; standardmäßig aus.
 - [Nutzung und Fehlerbehebung](./docs/USAGE.md) · [Memory-Format](./docs/memory-schema.md) · [Architektur](./docs/architecture.md) · [Hooks](./docs/hooks.md) · [Archivierendes `rm` und Git-Schnappschüsse](./docs/archiving-rm-and-git-snapshots.md#deutsch) · [Speicher- und Abrufauslöser](./docs/triggers.md) · [Taxonomie](./docs/taxonomy.md) · [Valenz und Reflex](https://github.com/n0mad-ai/bastra-recall/wiki/Valence-and-Reflex)
 
 ### Roadmap

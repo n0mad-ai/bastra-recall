@@ -42,7 +42,7 @@ const RECALL_RESP = {
       scope: "user-preference",
       summary: "Ein Fakt.",
       score: 150,
-      rrf: { rank_bm25: 1, rank_vector: 1, personal_score: 0.03, raw: 0.03 },
+      rrf: { rank_bm25: 1, rank_vector: 1, raw: 0.03 },
     },
   ],
   vault_size: 1,

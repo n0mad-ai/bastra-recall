@@ -110,7 +110,7 @@ Leerer Modellinhalt wird als Befund gespeichert und weder umgangen noch gestempe
 `--timeout-ms` verändert ausschließlich die Generierungsfrist.
 
 BM25/Hybrid nutzen die echten `SearchIndex.recall`/`recallHybrid`-Methoden mit
-Produktionsgewichten, ohne zusätzliche Query-Erweiterung/Commons/Hops/Score-Floor.
+Produktionsgewichten, ohne zusätzliche Query-Erweiterung/Hops/Score-Floor.
 Für vollständige Roh-Ränge wird `k=Notizanzahl` angefordert; die Produktions-Arme
 des Hybrids bleiben auf jeweils 50 Kandidaten begrenzt. MRR gilt für diesen
 zurückgegebenen Pool, nicht gefundene Ziele zählen 0. Vektor-only verwendet den

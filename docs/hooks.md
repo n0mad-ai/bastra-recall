@@ -1002,7 +1002,10 @@ a Stop hook (`stop_hook_active`) is never evaluated, so the hand-over cannot
 loop. Codex has no same-turn channel: its Stop parks the suggestions in the
 session state, and the next prompt of the same session carries them as a
 `<save-eval-now source="previous-turn">` block, once per heuristic per session.
-Another session and a session start never show them; suggestions their
+The block is shown first but gets its room last: the active conventions and
+every other block of the prompt are fitted before it, and a block that no
+longer fits stays parked for a later prompt of the session without counting
+as delivered (owner decision 2026-11-30, #1758). Another session and a session start never show them; suggestions their
 session never delivered expire with its session state. A payload without a
 session id and `BASTRA_STOP_SAME_TURN=0` deliver nothing. No Stop queues
 `<save-eval>` blocks for a session start any more (#1749); session starts skip
@@ -1922,7 +1925,7 @@ and `live` for `BASTRA_QUERY_ROUTER` and `BASTRA_SALIENCE_RANK`, a size for
 | `BASTRA_TRAINING_CAPTURE`    | _unset_          | Temporary, for #1128: `1` \| `true` \| `on` \| `yes` keeps the texts the draft check judges, with the verdicts, in `training-capture.jsonl` beside the event log (0600, local only) and asks the local model about every new draft in shadow. Off by default; see [training signal capture](./training-capture.md) |
 | `BASTRA_EVAL_RUN`            | _unset_          | Temporary, for #1128: `1` marks every event row this process writes with `eval_run: true`, so a benchmark run can be told apart from real use |
 | `BASTRA_SCOPE_FILTER_LANES`   | `shadow`         | `shadow` \| `enforce` — project scope filter for the prompt and todo lanes and, since #421, for MCP `recall` (forwarder and stdio server, same parameters as the prompt lane). `shadow` only measures (`dropped_scope_count`, `dropped_scopes`, `project_confidence` in the telemetry), `enforce` drops. The write lane and SessionStart filter independently of this since #110 |
-| `BASTRA_QUERY_ROUTER`        | `live`           | `off` \| `shadow` \| `live` — query router (#362): short (≤ 2 words, Unicode word segmentation) and identifier-shaped queries run on the BM25 arm only. Default `live` since v1.0.1 (owner decision). `shadow` records `query_route` (reason, `would_save_ms`) on `hook_recall` and changes nothing; `live` skips the dense arm for routed queries (`score_kind: "bm25"`, `unfused`, no `degraded`). Measured with `npm run router-lift` (eval) on gold-set run A |
+| `BASTRA_QUERY_ROUTER`        | `live`           | `off` \| `shadow` \| `live` — query router (#362): short (≤ 2 words, Unicode word segmentation) and identifier-shaped queries of the automatic hint lanes run on the BM25 arm only; the `recall` tool (`hook_source: "mcp"`) always searches hybrid (#1727). Default `live` since v1.0.1 (owner decision). `shadow` records `query_route` (reason, `would_save_ms`) on `hook_recall` and changes nothing; `live` skips the dense arm for routed queries (`score_kind: "bm25"`, `unfused`, no `degraded`). Measured with `npm run router-lift` (eval) on gold-set run A |
 | `BASTRA_SALIENCE_RANK`        | `shadow`         | `off` \| `shadow` \| `live` — salience ranking multiplier (#217, lift-gated) |
 | `BASTRA_SALIENCE_RANK_CAP`    | `0.25`           | Max salience score boost (`1 + salience × cap`)               |
 | `BASTRA_RRF_VECTOR_WEIGHT`    | `1.5`            | Weight of the dense arm in the hybrid fusion, relative to BM25 (#641). Default `1.5` since v1.0.1 (owner decision): +3.6 pp R@1 on LongMemEval-S, keeps the gold-set M1 gates (relevant_loss 84/365, false abstention 0); `1` restores the v1.0.0 equal-weight fusion. Moves score bands: `score_version` `rrf-2` — rank 1 in both arms 163.934, BM25 only ≈ 65.6, vector only ≈ 98.4 (`rrf-1`: 81.967); compare scores only within one `score_version` |
@@ -2993,7 +2996,11 @@ Heuristik auslöst, bleibt still. Ein Stop, den ein Stop-Hook ausgelöst hat
 kreisen. Codex hat keinen Weg in dieselbe Antwort: Sein Stop legt die
 Vorschläge im Session-State ab, und der nächste Prompt derselben Session
 bringt sie als `<save-eval-now source="previous-turn">`-Block mit, einmal pro
-Heuristik und Session. Eine andere Session und ein Sitzungsstart zeigen sie
+Heuristik und Session. Der Block steht vorne, bekommt seinen Platz aber
+zuletzt: Die aktiven Konventionen und alle übrigen Blöcke des Prompts werden
+vorher eingepasst; passt er danach nicht mehr, bleibt er für einen späteren
+Prompt der Session liegen und zählt nicht als ausgeliefert
+(Owner-Entscheid 30.11.2026, #1758). Eine andere Session und ein Sitzungsstart zeigen sie
 nie; was die eigene Session nie ausgeliefert hat, verfällt mit ihrem
 Session-State. Ein Payload ohne Session-ID und `BASTRA_STOP_SAME_TURN=0`
 liefern nichts aus. Kein Stop reiht mehr `<save-eval>`-Blöcke für einen
@@ -3936,7 +3943,7 @@ vier Wörtern.
 | `BASTRA_TRAINING_CAPTURE`    | _nicht gesetzt_  | Befristet, für #1128: `1` \| `true` \| `on` \| `yes` bewahrt die Texte, die die Entwurfs-Prüfung beurteilt, samt Urteilen in `training-capture.jsonl` neben dem Ereignisprotokoll auf (0600, nur lokal) und legt dem lokalen Modell jeden neuen Entwurf im Schatten vor. Standardmäßig aus; siehe [Trainingssignal mitschreiben](./training-capture.md#deutsch) |
 | `BASTRA_EVAL_RUN`            | _nicht gesetzt_  | Befristet, für #1128: `1` kennzeichnet jede Ereigniszeile, die dieser Prozess schreibt, mit `eval_run: true`, damit sich ein Messlauf von echter Nutzung unterscheiden lässt |
 | `BASTRA_SCOPE_FILTER_LANES`   | `shadow`         | `shadow` \| `enforce` — Projekt-Scope-Filter für Prompt- und Todo-Lane und seit #421 für den MCP-`recall` (Forwarder und stdio-Server, dieselben Parameter wie die Prompt-Lane). `shadow` misst nur (`dropped_scope_count`, `dropped_scopes`, `project_confidence` in der Telemetrie), `enforce` verwirft. Write-Lane und SessionStart filtern unabhängig davon seit #110 |
-| `BASTRA_QUERY_ROUTER`        | `live`           | `off` \| `shadow` \| `live` — Query-Router (#362): kurze (≤ 2 Wörter, Unicode-Wortsegmentierung) und bezeichnerförmige Anfragen laufen nur über den BM25-Arm. Default `live` seit v1.0.1 (Owner-Entscheid). `shadow` schreibt `query_route` (Grund, `would_save_ms`) an `hook_recall` und ändert nichts; `live` lässt den dichten Arm für geroutete Anfragen weg (`score_kind: "bm25"`, `unfused`, kein `degraded`). Gemessen mit `npm run router-lift` (eval) auf Gold-Set-Lauf A |
+| `BASTRA_QUERY_ROUTER`        | `live`           | `off` \| `shadow` \| `live` — Query-Router (#362): kurze (≤ 2 Wörter, Unicode-Wortsegmentierung) und bezeichnerförmige Anfragen der automatischen Hinweis-Lanes laufen nur über den BM25-Arm; das Werkzeug `recall` (`hook_source: "mcp"`) sucht immer hybrid (#1727). Default `live` seit v1.0.1 (Owner-Entscheid). `shadow` schreibt `query_route` (Grund, `would_save_ms`) an `hook_recall` und ändert nichts; `live` lässt den dichten Arm für geroutete Anfragen weg (`score_kind: "bm25"`, `unfused`, kein `degraded`). Gemessen mit `npm run router-lift` (eval) auf Gold-Set-Lauf A |
 | `BASTRA_SALIENCE_RANK`        | `shadow`         | `off` \| `shadow` \| `live` — Salienz-Multiplikator fürs Ranking (#217, hinter Lift-Gate) |
 | `BASTRA_SALIENCE_RANK_CAP`    | `0.25`           | Maximaler Salienz-Aufschlag auf den Score (`1 + salience × cap`) |
 | `BASTRA_RRF_VECTOR_WEIGHT`    | `1.5`            | Gewicht des Dense-Arms in der hybriden Fusion relativ zu BM25 (#641). Default `1.5` seit v1.0.1 (Owner-Entscheid): +3,6 pp R@1 auf LongMemEval-S, hält die M1-Gates des Gold-Sets (relevant_loss 84/365, False Abstention 0); `1` stellt die gleich gewichtete Fusion von v1.0.0 wieder her. Verschiebt die Score-Bänder: `score_version` `rrf-2` — Rang 1 in beiden Armen 163.934, nur BM25 ≈ 65.6, nur Vektor ≈ 98.4 (`rrf-1`: 81.967); Scores nur bei gleicher `score_version` vergleichen |

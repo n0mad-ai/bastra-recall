@@ -343,16 +343,24 @@ async function runPromptLaneInner(
     return "{}";
   }
 
-  // Codex save advice the last Stop of THIS session parked (save-eval-later.ts).
-  // Taken first, so it holds its room before the other blocks fill the budget.
-  const later = turn.replay
-    ? null
-    : turn.budget.fit(await takeSaveSuggestions(turn.sessionKey, payload.session_id ?? null, turn.budget.remaining));
-
   // #151: gate before any recall work — the saved tokens surface in stats
   // via status:"gated" + gated:true.
-  if (isTrivialPrompt(prompt)) return deliverTrivialTurn(turn, prompt, later);
-  return runRecallTurn(turn, prompt, later, reflexPool);
+  if (isTrivialPrompt(prompt)) return deliverTrivialTurn(turn, prompt);
+  return runRecallTurn(turn, prompt, reflexPool);
+}
+
+/**
+ * Codex save advice the last Stop of THIS session parked (save-eval-later.ts).
+ * #1758 (owner decision 2026-11-30, "rules first, the advice waits"): taken
+ * only after every other block has its room, so it never displaces the
+ * active conventions. A block that no longer fits stays parked for a later
+ * prompt of the session and is not counted as delivered.
+ */
+async function takeLater(turn: PromptTurn): Promise<string | null> {
+  if (turn.replay) return null;
+  return turn.budget.fit(
+    await takeSaveSuggestions(turn.sessionKey, turn.payload.session_id ?? null, turn.budget.remaining)
+  );
 }
 
 /**
@@ -363,7 +371,7 @@ async function runPromptLaneInner(
  * lane. The gate is asked only once a block is actually parked, so a trivial
  * prompt still costs the one state read it always did.
  */
-async function deliverTrivialTurn(turn: PromptTurn, prompt: string, later: string | null): Promise<string> {
+async function deliverTrivialTurn(turn: PromptTurn, prompt: string): Promise<string> {
   await emitTelemetry(turn, gatedRow(turn, prompt.length, {}));
   const trivialSnapshot = await loadSessionState(turn.sessionKey);
   const parkedForTrivial =
@@ -376,9 +384,8 @@ async function deliverTrivialTurn(turn: PromptTurn, prompt: string, later: strin
   // Explicit task state stays visible even when the prompt skips recall.
   // Prompt words never approve copy; rulebook_check reports that decision.
   const taskBlock = await taskBlockFor(turn, await loadSessionState(turn.sessionKey));
-  const trivialBlocks = [later, ...[parkedForTrivial?.note ?? null, taskBlock].map((b) => turn.budget.fit(b))].filter(
-    (b): b is string => b !== null
-  );
+  const fitted = [parkedForTrivial?.note ?? null, taskBlock].map((b) => turn.budget.fit(b));
+  const trivialBlocks = [await takeLater(turn), ...fitted].filter((b): b is string => b !== null);
   if (trivialBlocks.length === 0) return "{}";
   if (taskBlock !== null && !turn.replay)
     recordBudgetShadow(turn.payload.session_id ?? null, "prompt_hook_call", Math.ceil(taskBlock.length / 4));
@@ -404,12 +411,7 @@ interface RecallEmit {
 }
 
 /** The full turn: search, select, back off, fit, book, emit. */
-async function runRecallTurn(
-  turn: PromptTurn,
-  prompt: string,
-  later: string | null,
-  reflexPool?: () => string[]
-): Promise<string> {
+async function runRecallTurn(turn: PromptTurn, prompt: string, reflexPool?: () => string[]): Promise<string> {
   const search = await runPromptSearch({
     payload: turn.payload,
     prompt,
@@ -432,7 +434,9 @@ async function runRecallTurn(
 
   // Refresh and render explicitly reported active conventions. Recall hits
   // are hints; they no longer decide task membership.
-  const taskBlock = await taskBlockFor(turn, search.state);
+  const taskBlock = turn.budget.fit(await taskBlockFor(turn, search.state));
+  // Shown first, but fitted last: the advice waits when the rules need the room.
+  const later = await takeLater(turn);
 
   // The impact block goes FIRST: it is the answer to what the user just asked,
   // and it is there to be read before the first search, not after the memory
@@ -448,7 +452,7 @@ async function runRecallTurn(
     impact.block,
     emit.reflexBlock,
     emit.recallBlock,
-    turn.budget.fit(taskBlock),
+    taskBlock,
   ].filter((b): b is string => b !== null);
   const stdout = promptOutput(blocks);
 

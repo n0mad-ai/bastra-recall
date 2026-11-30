@@ -164,7 +164,6 @@ test("doctor: off names the command, on battery says what is deferred", () => {
     promptImpact: false,
     coverageMap: false,
     docsMode: "off",
-    commons: false,
     bridges: false,
     ui: false,
     archive: "off",

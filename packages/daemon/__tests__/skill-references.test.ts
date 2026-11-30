@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { formatAdoptionCandidateBlock } from "../src/curator-run.js";
 
 const SKILL_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "skill");
-const REFERENCES = ["topology.md", "taxonomy.md", "intake.md", "commons.md"];
+const REFERENCES = ["topology.md", "taxonomy.md", "intake.md"];
 // Generated startup payload, not another gated reference (#1314).
 const GENERATED_PROJECTIONS = ["bootstrap-block.md"];
 
@@ -31,9 +31,8 @@ async function skillBody(): Promise<string> {
 test("every reference file SKILL.md points at exists next to it", async () => {
   const body = await skillBody();
   const pointed = [...body.matchAll(/`([a-z-]+\.md)`/g)].map((m) => m[1]);
-  const external = new Set(["docs/commons.md"]); // repo-relative, not skill payload
   for (const name of new Set(pointed)) {
-    if (external.has(name) || name === "SKILL.md" || name === "CLAUDE.md") continue;
+    if (name === "SKILL.md" || name === "CLAUDE.md") continue;
     assert.equal(existsSync(join(SKILL_DIR, name)), true, `SKILL.md points at ${name}, which does not exist`);
   }
 });

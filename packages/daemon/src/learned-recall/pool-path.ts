@@ -7,8 +7,14 @@ import { cpSync, existsSync, linkSync, mkdirSync, renameSync, rmSync } from "nod
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { bastraDataDir } from "../platform-paths.js";
-import { commonsPath } from "../commons-store.js";
 import { LAST_MINT_FILE } from "./mint-job.js";
+
+/** The root a pool minted before #648 sat in: the former Bastra Commons
+ *  checkout (Commons itself is removed; only this one-time copy still reads
+ *  the old location). Env override kept for tests/relocation. */
+export function legacyPoolRoot(): string {
+  return process.env.BASTRA_COMMONS_PATH ?? join(bastraDataDir(), "commons");
+}
 
 /** #648: the local pool (`bridges/`, `last-mint.json`) is per-box state and
  *  lives in its own directory, not inside the git checkout of the shared
@@ -27,7 +33,7 @@ export function bridgesPath(): string {
 export function migrateBridgesPool(
   io: { beforePublish?: (name: string) => void; afterPublished?: (name: string) => void } = {}
 ): string[] {
-  const from = commonsPath();
+  const from = legacyPoolRoot();
   const to = bridgesPath();
   if (from === to || existsSync(join(to, "bridges"))) return [];
   const copied: string[] = [];

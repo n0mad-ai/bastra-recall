@@ -79,7 +79,7 @@ export const GROUPS = [
       "experiment.registration_version",
     ],
   },
-  { id: "sharing", keys: ["commons.enabled", "sharedRecall.enabled", "sharedRecall.language", "sharedRecall.live"] },
+  { id: "sharing", keys: ["sharedRecall.enabled", "sharedRecall.language", "sharedRecall.live"] },
   { id: "code", keys: ["code.repos", "promptImpact.enabled", "coverageMap.enabled"] },
   {
     id: "writing",

@@ -126,12 +126,12 @@ test("#230: no_home is a STRICT SUBSET of weak_result", () => {
   assert.equal(isNoHome([anchored], true), false, "no_home must not fire where weak_result does not");
 });
 
-test("#230: commons hits carry no rrf block and must not read as one-armed", () => {
-  // Commons results come through the BM25 path without an rrf block. Treating
-  // "no rank pair" as "one arm" would flag every commons-fused recall.
-  const commonsHit = hit({ matched_terms: ["xqzptv"] }); // no .rrf
-  assert.equal(isWeakResult([commonsHit], true), true, "still weak — nothing anchored");
-  assert.equal(isNoHome([commonsHit], true), false, "but not no_home: we cannot tell");
+test("#230: hits without an rrf block must not read as one-armed", () => {
+  // BM25-path hits carry no rrf block. Treating "no rank pair" as "one arm"
+  // would flag every such recall.
+  const bm25Hit = hit({ matched_terms: ["xqzptv"] }); // no .rrf
+  assert.equal(isWeakResult([bm25Hit], true), true, "still weak — nothing anchored");
+  assert.equal(isNoHome([bm25Hit], true), false, "but not no_home: we cannot tell");
 });
 
 test("#230: BM25-only mode is never no_home", () => {

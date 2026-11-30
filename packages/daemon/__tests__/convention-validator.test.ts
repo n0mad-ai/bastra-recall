@@ -163,7 +163,8 @@ test("hook recall and deeper reflex projections carry explicit frontmatter metad
     hybridActiveAtRecall: true,
     degradedReason: undefined,
   });
-  assert.deepEqual(response.payload.hits[0]?.validator, validator);
+  // A hook lane's hit (the tool lane serves REST's hit without it, #1727).
+  assert.deepEqual((response.payload.hits[0] as Record<string, unknown>)?.validator, validator);
 });
 
 test("#1330 final review: revision and inline provenance are bound to current source bytes", async (t) => {
@@ -197,7 +198,7 @@ test("#1330 final review: revision and inline provenance are bound to current so
   });
   assert.notEqual(memoryRevision(before), memoryRevision(raw));
   assert.equal((response.payload.hits[0] as any).revision, memoryRevision(raw));
-  assert.equal(response.payload.hits[0].write_origin, "agent-session");
+  assert.equal((response.payload.hits[0] as Record<string, unknown>).write_origin, "agent-session");
   assert.equal(response.payload.hits[0].summary, "changed summary");
 });
 test("#1330 final review: stale cached body never records the new disk revision as loaded", async (t) => {

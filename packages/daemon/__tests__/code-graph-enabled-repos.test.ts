@@ -81,10 +81,10 @@ describe("code awareness: which repositories are enabled", () => {
   });
 
   it("preserves unrelated settings", async () => {
-    await withSettings({ update: { mode: "notify" }, commons: { enabled: true } }, async (path) => {
+    await withSettings({ update: { mode: "notify" }, sharedRecall: { enabled: true } }, async (path) => {
       await setRepoEnabled("/repos/alpha", true, path);
       const written = JSON.parse(await readSettingsFixture(path, "utf8")) as Record<string, unknown>;
-      assert.deepEqual(written.commons, { enabled: true });
+      assert.deepEqual(written.sharedRecall, { enabled: true });
       assert.deepEqual(written.update, { mode: "notify" });
     });
   });

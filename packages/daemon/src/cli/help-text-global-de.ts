@@ -86,10 +86,6 @@ Befehle:
                              sie ändert, und ergänzt find_code. Aus, bis
                              eingeschaltet; Graphify baut eine lokale Code-Karte
                              und sendet nichts nach außen (macOS/Linux)
-  commons <enable|update|disable|status|verify>
-                             Bastra Commons: bewährte Rezepte der Gemeinschaft als
-                             nur lesbarer zweiter Suchindex (per git abgeglichen);
-                             'verify' reicht ein Funktioniert/Scheitert als PR ein
   bridges <enable|disable|status|language|live|mint|harvest>
                              Gemeinsames gelerntes Suchvokabular: freiwillige
                              Brücken, die die Suche erweitern (standardmäßig aus;

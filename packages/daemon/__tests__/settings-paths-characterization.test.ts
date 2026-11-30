@@ -102,15 +102,6 @@ const ROWS: Row[] = [
     unset: [],
   },
   {
-    key: "commons.enabled",
-    def: false,
-    valid: true,
-    stored: true,
-    invalid: "yes",
-    getter: getters.getCommonsEnabled,
-    unset: false,
-  },
-  {
     key: "sharedRecall.enabled",
     def: false,
     valid: true,
@@ -354,9 +345,9 @@ async function isolated<T>(fn: (dir: string, path: string) => Promise<T>): Promi
 
 const entryOf = (key: string): SettingEntry => settingEntries().find((e) => e.key === key)!;
 
-test("#1510: the table names exactly the 53 registry keys", () => {
+test("#1510: the table names exactly the 52 registry keys", () => {
   const keys = settingEntries().map((e) => e.key);
-  assert.equal(ROWS.length, 53);
+  assert.equal(ROWS.length, 52);
   assert.deepEqual(
     ROWS.map((r) => r.key),
     keys

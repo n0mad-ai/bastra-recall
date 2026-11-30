@@ -105,7 +105,6 @@ const FEATURES: FeatureState = {
   promptImpact: false,
   coverageMap: true,
   docsMode: "off",
-  commons: false,
   bridges: false,
   ui: true,
   archive: "bastra",

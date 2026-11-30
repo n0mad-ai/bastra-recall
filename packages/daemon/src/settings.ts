@@ -283,15 +283,6 @@ export async function addCorsOrigin(url: string, path: string = settingsFilePath
   });
 }
 
-/** Bastra Commons enabled? Default false (opt-in). */
-export async function getCommonsEnabled(path?: string): Promise<boolean> {
-  return storedOrDefault("commons", "enabled", path);
-}
-
-export async function setCommonsEnabled(on: boolean, path: string = settingsFilePath()): Promise<void> {
-  await store("commons", "enabled", on, path);
-}
-
 /** Web UI (#207) enabled? A stored value wins; otherwise on where the account binding runs (macOS), off elsewhere. */
 /** The filesystem watcher's periodic fallback is on unless the user turns it off. */
 export async function getVaultReconcileEnabled(path?: string): Promise<boolean> {

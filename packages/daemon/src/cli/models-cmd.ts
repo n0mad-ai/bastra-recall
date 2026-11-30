@@ -74,7 +74,7 @@ export async function cmdModels(opts: {
       return cmdRecommend(process.stdout.isTTY ? language : undefined);
     case "set": {
       // positional = [command, surface, ...args] — the model tag is [2],
-      // matching cmdBridges / cmdCommons.
+      // matching cmdBridges.
       const model = opts.positional?.[2];
       if (!model) {
         process.stderr.write(usageWordsIn(language).modelsSet);

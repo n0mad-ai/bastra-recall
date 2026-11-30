@@ -39,6 +39,23 @@ export async function skillBundleRevision(sourceDir: string): Promise<string> {
   return h.digest("hex").slice(0, 12);
 }
 
+/**
+ * #1765: reference files an earlier version shipped and the current one no
+ * longer does. An update removes exactly these names from an installed skill;
+ * anything else in the target (files the user added) is never touched.
+ */
+const RETIRED_SKILL_FILES = ["commons.md"];
+
+/** Retired reference files still present in the target and absent from the source. */
+async function retiredLeftovers(sourceDir: string, targetDir: string): Promise<string[]> {
+  const payload = await skillPayload(sourceDir);
+  const left: string[] = [];
+  for (const name of RETIRED_SKILL_FILES) {
+    if (!payload.includes(name) && (await fileExists(join(targetDir, name)))) left.push(name);
+  }
+  return left;
+}
+
 export interface SkillInstallInspection {
   status: "missing" | "stale" | "up-to-date";
   /** Revision of the SOURCE bundle (what an up-to-date install would carry). */
@@ -47,14 +64,16 @@ export interface SkillInstallInspection {
   missing: string[];
   /** Payload files present but differing from the source. */
   stale: string[];
+  /** Retired reference files still in the target; an update removes them (#1765). */
+  retired: string[];
 }
 
 /**
  * #456: what an installed skill dir is, measured against the package source.
  * `bastra doctor` used to report "present" for any SKILL.md at the path — an
  * installed client could keep an older bundle indefinitely and look healthy.
- * Same comparison `copySkill` uses to decide what to copy, so doctor and
- * install can never disagree.
+ * `copySkill` decides what to copy and remove from this very inspection, so
+ * doctor and install can never disagree.
  */
 export async function inspectSkillInstall(sourceDir: string, targetDir: string): Promise<SkillInstallInspection> {
   const payload = await skillPayload(sourceDir);
@@ -70,9 +89,11 @@ export async function inspectSkillInstall(sourceDir: string, targetDir: string):
     const [src, dst] = await Promise.all([readFile(join(sourceDir, name), "utf8"), readFile(target, "utf8")]);
     if (src !== dst) stale.push(name);
   }
-  if (missing.length === payload.length) return { status: "missing", revision, missing, stale };
-  if (missing.length > 0 || stale.length > 0) return { status: "stale", revision, missing, stale };
-  return { status: "up-to-date", revision, missing, stale };
+  const retired = await retiredLeftovers(sourceDir, targetDir);
+  if (missing.length === payload.length) return { status: "missing", revision, missing, stale, retired };
+  if (missing.length > 0 || stale.length > 0 || retired.length > 0)
+    return { status: "stale", revision, missing, stale, retired };
+  return { status: "up-to-date", revision, missing, stale, retired };
 }
 
 /** Doctor wording for one skill install — identical on every surface. */
@@ -87,6 +108,9 @@ export function describeSkillInstall(i: SkillInstallInspection, targetDir: strin
   const parts = [
     ...(i.stale.length > 0 ? [text(`stale: ${i.stale.join(", ")}`, `veraltet: ${i.stale.join(", ")}`)] : []),
     ...(i.missing.length > 0 ? [text(`missing: ${i.missing.join(", ")}`, `fehlt: ${i.missing.join(", ")}`)] : []),
+    ...(i.retired.length > 0
+      ? [text(`no longer shipped: ${i.retired.join(", ")}`, `nicht mehr ausgeliefert: ${i.retired.join(", ")}`)]
+      : []),
   ];
   return text(
     `STALE — ${parts.join("; ")} (installed copy differs from bundle ${i.revision})`,
@@ -97,9 +121,9 @@ export function describeSkillInstall(i: SkillInstallInspection, targetDir: strin
 /**
  * Install the skill directory (#232). Copies each payload file that is missing
  * or differs; an up-to-date target reports `already-installed` without writing.
- * Files already in the target that the source no longer has are left alone —
- * only SKILL.md is ever loaded, so a leftover reference file is inert, and
- * deleting under the user's skill dir is not this step's business.
+ * Of the files the source no longer has, only the fixed RETIRED_SKILL_FILES
+ * names are removed (#1765) — anything else in the target was added by the
+ * user and is left alone.
  * `io` is injectable for tests only (real paths live under HOME).
  */
 export async function copySkill(
@@ -117,18 +141,11 @@ export async function copySkill(
     };
   }
   const payload = await skillPayload(sourceDir);
-  const outdated: string[] = [];
-  for (const name of payload) {
-    const target = join(targetDir, name);
-    if (!(await fileExists(target))) {
-      outdated.push(name);
-      continue;
-    }
-    const [src, dst] = await Promise.all([readFile(join(sourceDir, name), "utf8"), readFile(target, "utf8")]);
-    if (src !== dst) outdated.push(name);
-  }
+  // The doctor's comparison, so install and doctor can never disagree.
+  const { missing, stale, retired } = await inspectSkillInstall(sourceDir, targetDir);
+  const outdated = payload.filter((name) => missing.includes(name) || stale.includes(name));
   const scope = `${payload.length} file${payload.length === 1 ? "" : "s"}`;
-  if (outdated.length === 0) {
+  if (outdated.length === 0 && retired.length === 0) {
     return {
       status: "already-installed",
       detail: text(
@@ -137,27 +154,47 @@ export async function copySkill(
       ),
     };
   }
-  if (opts.dryRun) {
-    return {
-      status: "would-install",
-      detail: text(
-        `would copy ${outdated.join(", ")} → ${targetDir}`,
-        `würde ${outdated.join(", ")} nach ${targetDir} kopieren`
-      ),
-    };
-  }
+  if (opts.dryRun) return { status: "would-install", detail: plannedCopyDetail(outdated, retired, targetDir, text) };
   await mkdir(targetDir, { recursive: true });
   for (const name of outdated) {
     await mkdir(dirname(join(targetDir, name)), { recursive: true });
     await copyFile(join(sourceDir, name), join(targetDir, name));
   }
+  for (const name of retired) await rm(join(targetDir, name), { force: true });
+  const copied = outdated.length > 0 ? ` (${outdated.join(", ")})` : "";
+  const removed = retired.length > 0 ? text(`; removed ${retired.join(", ")}`, `; ${retired.join(", ")} entfernt`) : "";
   return {
     status: "installed",
-    detail: text(
-      `skill installed at ${targetDir} (${outdated.join(", ")})`,
-      `Skill unter ${targetDir} installiert (${outdated.join(", ")})`
-    ),
+    detail: text(`skill installed at ${targetDir}${copied}`, `Skill unter ${targetDir} installiert${copied}`) + removed,
   };
+}
+
+/** Dry-run wording: what an update would copy, and which retired files it would remove (#1765). */
+function plannedCopyDetail(
+  outdated: string[],
+  retired: string[],
+  targetDir: string,
+  text: ReturnType<typeof adapterWordsIn>
+): string {
+  const parts = [
+    ...(outdated.length > 0
+      ? [
+          text(
+            `would copy ${outdated.join(", ")} → ${targetDir}`,
+            `würde ${outdated.join(", ")} nach ${targetDir} kopieren`
+          ),
+        ]
+      : []),
+    ...(retired.length > 0
+      ? [
+          text(
+            `would remove ${retired.join(", ")} from ${targetDir}`,
+            `würde ${retired.join(", ")} aus ${targetDir} entfernen`
+          ),
+        ]
+      : []),
+  ];
+  return parts.join("; ");
 }
 
 // ─── post-uninstall skill sweep (#181) ───────────────────────────────────────

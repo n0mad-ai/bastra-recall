@@ -16,7 +16,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm, utimes } from "node:fs/promises";
+import { mkdtemp, writeFile, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Vault, SearchIndex, AUTO_RELATED_START } from "@bastra-recall/core";
@@ -28,12 +28,6 @@ import {
   truncateSummary,
   type ToolDeps,
 } from "../src/tool-handlers.js";
-import {
-  commonsRankFactor,
-  buildVerificationRecord,
-  verificationRecordPath,
-  loadVerificationCounts,
-} from "../src/commons-store.js";
 
 const LONG_SUMMARY =
   "alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike november " +
@@ -536,86 +530,6 @@ test("save_quality (#108, criterion replaced in #300): weak grazing matches don'
   }
 });
 
-test("commons fusion: recall merges read-only commons hits (scope commons, damped), personal id wins, load_memory falls back", async () => {
-  const dirP = await mkdtemp(join(tmpdir(), "bastra-commons-p-"));
-  const dirC = await mkdtemp(join(tmpdir(), "bastra-commons-c-"));
-  try {
-    const ts = new Date().toISOString();
-    const mk = (id: string, scope: string, recallWhen: string, updated = "2026-11-12"): string =>
-      [
-        "---",
-        `id: ${id}`,
-        `title: ${id} title`,
-        "type: lesson",
-        `summary: summary for ${id}`,
-        "topic_path:",
-        "  - test",
-        "tags:",
-        "  - test",
-        `scope: ${scope}`,
-        "recall_when:",
-        `  - ${recallWhen}`,
-        `created: ${ts}`,
-        `updated: ${updated}`,
-        "---",
-        "",
-        `Body for ${id}.`,
-        "",
-      ].join("\n");
-    await writeFile(join(dirP, "own.md"), mk("own-note", "personal", "flux compensator drift tuning"), "utf8");
-    await writeFile(
-      join(dirC, "recipe.md"),
-      mk("spinner-recipe", "commons", "button spinner clipped width jumps"),
-      "utf8"
-    );
-    // ID-Kollision: gleiche ID in commons — der persönliche Treffer muss gewinnen.
-    await writeFile(
-      join(dirC, "own-clone.md"),
-      mk("own-note", "commons", "flux compensator drift tuning", "2026-11-24"),
-      "utf8"
-    );
-
-    const vault = new Vault(dirP);
-    await vault.init();
-    const search = new SearchIndex(vault);
-    search.start();
-    const commonsVault = new Vault(dirC);
-    await commonsVault.init();
-    const commonsSearch = new SearchIndex(commonsVault);
-    commonsSearch.start();
-    const deps: ToolDeps = { vault, search, telemetry: new Telemetry(), vaultPath: dirP, commonsSearch };
-
-    // 1. Commons-Rezept wird gefunden und trägt scope "commons".
-    // #542: RecallResult.hits is `unknown[]` — cast to what fused recall
-    // actually returns (id + scope) for this fixture.
-    const res = await recallHandler(deps, { query: "button spinner clipped width jumps", k: 5 });
-    const hits = res.hits as Array<{ id: string; scope: string; updated?: string }>;
-    const recipeHit = hits.find((h) => h.id === "spinner-recipe");
-    assert.ok(recipeHit, "commons recipe must surface in fused recall");
-    assert.equal(recipeHit.scope, "commons");
-    assert.equal(recipeHit.updated, "2026-11-12");
-
-    // 2. ID-Kollision: nur EIN own-note-Hit, und zwar der persönliche.
-    const res2 = await recallHandler(deps, { query: "flux compensator drift tuning", k: 5 });
-    const ownHits = (res2.hits as typeof hits).filter((h) => h.id === "own-note");
-    assert.equal(ownHits.length, 1, "id collision must not produce duplicates");
-    assert.equal(ownHits[0].scope, "personal", "personal memory wins the collision");
-    assert.equal(ownHits[0].updated, "2026-11-12", "the date follows the selected memory");
-
-    // 3. load_memory fällt für Commons-IDs auf den Commons-Index zurück.
-    const loaded = await loadMemoryHandler(deps, { id: "spinner-recipe" });
-    assert.equal(loaded.frontmatter.id, "spinner-recipe");
-
-    search.stop();
-    commonsSearch.stop();
-    await vault.stop?.();
-    await commonsVault.stop?.();
-  } finally {
-    await rm(dirP, { recursive: true, force: true });
-    await rm(dirC, { recursive: true, force: true });
-  }
-});
-
 test("save_memory returns high save_quality for specific anchored triggers", async () => {
   const { deps, close } = await makeDeps();
   try {
@@ -723,90 +637,5 @@ test("save_quality (#231): recall_when language-mismatch advisory is conservativ
     assert.ok(!hasLangHint(enPrimary), "primary=en must never trip the advisory");
   } finally {
     await close();
-  }
-});
-
-test("verify-loop: rank factor follows evidence, records are counted, load_memory carries the verify hint", async () => {
-  // Pure Evidenz→Ranking-Kurve: works hebt (gekappt), fails senkt, geclampt.
-  assert.equal(commonsRankFactor(0, 0), 0.8);
-  assert.ok(commonsRankFactor(2, 0) > commonsRankFactor(0, 0), "works must lift");
-  assert.equal(commonsRankFactor(10, 0), 0.95, "lift is capped below personal hits");
-  assert.ok(commonsRankFactor(0, 3) < 0.8, "fails must sink");
-  assert.equal(commonsRankFactor(0, 99), 0.55, "sink is capped (0.8 − 0.25) — demotion, not censorship");
-
-  // Record bauen + zählen über das Dateilayout (ein Record pro Verifier+Rezept).
-  const root = await mkdtemp(join(tmpdir(), "bastra-verify-"));
-  try {
-    const rec = buildVerificationRecord("spinner-recipe", "works", "React 19", "abc123def456", "2026-06-11");
-    assert.equal(rec.result, "works");
-    assert.equal(rec.environment.note, "React 19");
-    const p = verificationRecordPath(root, "spinner-recipe", "abc123def456");
-    await mkdir(join(root, "verifications", "spinner-recipe"), { recursive: true });
-    await writeFile(p, JSON.stringify(rec), "utf8");
-    await writeFile(
-      verificationRecordPath(root, "spinner-recipe", "ffff00001111"),
-      JSON.stringify({ ...rec, verifier: "ffff00001111", result: "fails" }),
-      "utf8"
-    );
-    const counts = loadVerificationCounts(root);
-    assert.deepEqual(counts.get("spinner-recipe"), { works: 1, fails: 1 });
-
-    // load_memory eines Commons-Rezepts trägt Evidenz + verify_hint.
-    const dirC = join(root, "recipes-vault");
-    await mkdir(dirC, { recursive: true });
-    const ts = new Date().toISOString();
-    await writeFile(
-      join(dirC, "r.md"),
-      [
-        "---",
-        "id: spinner-recipe",
-        "title: t",
-        "type: lesson",
-        "summary: s",
-        "topic_path:",
-        "  - t",
-        "tags:",
-        "  - t",
-        "scope: commons",
-        "recall_when:",
-        "  - w",
-        `created: ${ts}`,
-        `updated: ${ts}`,
-        "---",
-        "",
-        "Body.",
-        "",
-      ].join("\n"),
-      "utf8"
-    );
-    const commonsVault = new Vault(dirC);
-    await commonsVault.init();
-    const commonsSearch = new SearchIndex(commonsVault);
-    commonsSearch.start();
-    const emptyVaultDir = join(root, "empty-vault");
-    await mkdir(emptyVaultDir, { recursive: true });
-    const vault = new Vault(emptyVaultDir);
-    await vault.init();
-    const search = new SearchIndex(vault);
-    search.start();
-    const deps: ToolDeps = {
-      vault,
-      search,
-      telemetry: new Telemetry(),
-      vaultPath: emptyVaultDir,
-      commonsSearch,
-      commonsVerifications: counts,
-    };
-    const loaded = await loadMemoryHandler(deps, { id: "spinner-recipe" });
-    assert.ok(loaded.commons, "commons block must be present for commons-sourced loads");
-    assert.equal(loaded.commons?.works, 1);
-    assert.equal(loaded.commons?.fails, 1);
-    assert.match(loaded.commons?.verify_hint ?? "", /bastra commons verify spinner-recipe/);
-    search.stop();
-    commonsSearch.stop();
-    await vault.stop?.();
-    await commonsVault.stop?.();
-  } finally {
-    await rm(root, { recursive: true, force: true });
   }
 });

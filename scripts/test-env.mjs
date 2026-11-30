@@ -8,7 +8,7 @@
  *
  * That is not cosmetic. The event log is an INPUT: `bastra logs --stats` reports
  * from it, and `bastra bridges mint` mines it for (query → acted-on memory) reaches
- * and writes the resulting bridges into the Commons clone. Fixture rows in that log
+ * and writes the resulting bridges into the local bridge pool. Fixture rows in that log
  * become fixture bridges staged for contribution, and every measurement taken over
  * the log is contaminated by however many times the suite happened to run.
  *
@@ -125,6 +125,7 @@ if (!process.env.BASTRA_TEST_RUN_ROOT) {
   // updates even when executing the already installed local tsx binary.
   process.env.npm_config_update_notifier = process.env.NPM_CONFIG_UPDATE_NOTIFIER = "false";
   process.env.BASTRA_BRIDGES_PATH = join(runHome, ".bastra", "bridges");
+  // The pre-#648 pool location the one-time bridges copy still reads.
   process.env.BASTRA_COMMONS_PATH = join(runHome, ".bastra", "commons");
   // Obtain a currently unused loopback port; never probe the operator's daemon.
   const reservation = createServer();

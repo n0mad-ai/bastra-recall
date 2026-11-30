@@ -27,6 +27,7 @@
  * Ohne Budget (`0`/fehlend) wird EINMAL mit allen Treffern gebaut und nichts
  * gemessen: Das Ergebnis ist dann byte-gleich zu dem ohne dieses Modul.
  */
+import { truncateSummaryTo } from "@bastra-recall/core";
 import { estimateTokens, fitsBudget } from "./context-governor.js";
 
 /** Misst das Payload so, wie MCP und Forwarder es in den Transkript-Text
@@ -61,11 +62,34 @@ export function fitRecallToBudget<H, R>(
   for (let emitted = hits.length; ; emitted--) {
     const dropped = hits.length - emitted;
     const payload = build(hits.slice(0, emitted), dropped);
-    // Der leere Fall endet die Schleife: Ist schon der Umschlag zu groß, ist
-    // das die ehrliche Antwort — mehr kann kein Budget einsparen.
-    if (emitted === 0 || fitsBudget(0, measurePayload(payload).tokens, tokens)) {
-      return { payload, dropped };
-    }
+    if (fitsBudget(0, measurePayload(payload).tokens, tokens)) return { payload, dropped };
+    // Der leere Fall endet die Schleife. Ist schon der Umschlag zu groß, kann
+    // nur noch die zurückgegebene `query` kürzer werden (#1764) — sie ist der
+    // einzige Teil des Umschlags, dessen Länge der Aufrufer bestimmt.
+    if (emitted === 0) return { payload: clipQueryToBudget(payload, tokens), dropped };
+  }
+}
+
+/**
+ * #1764: Kürzt das zurückgegebene `query` mit „…", bis das Payload ins Budget
+ * passt. Passt es auch mit bloßem „…" nicht, bleibt es ungekürzt.
+ * Ein Payload ohne `query`-Text (die Hook-Lanes) bleibt, wie es ist; eines,
+ * das schon passt, auch. Der Forwarder ruft sie auf seiner eigenen Projektion
+ * auf, denn gemessen wird, was tatsächlich ausgeliefert wird.
+ */
+export function clipQueryToBudget<R>(payload: R, budget: number | undefined): R {
+  const query = (payload as { query?: unknown }).query;
+  if (!budget || budget <= 0 || typeof query !== "string") return payload;
+  // Passt der Umschlag selbst mit „…" nicht, rettet die Kürzung nichts: Dann
+  // bleibt die Anfrage lesbar stehen, wie vor #1764.
+  if (!fitsBudget(0, measurePayload({ ...payload, query: "…" }).tokens, budget)) return payload;
+  let max = [...query].length;
+  let clipped = payload;
+  for (;;) {
+    const excess = measurePayload(clipped).chars - budget * 4;
+    if (excess <= 0 || max <= 1) return clipped;
+    max = Math.max(1, max - excess);
+    clipped = { ...payload, query: truncateSummaryTo(query, max) };
   }
 }
 

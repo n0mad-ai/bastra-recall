@@ -2,7 +2,7 @@
 name: bastra-recall
 description: Proactive private local memory for ChatGPT and Codex — recall before acting, save durable rules, lessons and decisions without being asked. Requires the local bastra-recall MCP server installed by `bastra install codex`.
 ---
-<!-- GENERATED from packages/skill/SKILL.md (canonical e5d0abc2431ca15c) by scripts/build-skill-projections.mjs — do not edit; edit the canonical file and run `npm run skill:build` -->
+<!-- GENERATED from packages/skill/SKILL.md (canonical d727e15a93ebbf52) by scripts/build-skill-projections.mjs — do not edit; edit the canonical file and run `npm run skill:build` -->
 
 # bastra-recall — autonomous teammate memory
 
@@ -137,14 +137,13 @@ Nothing more. The user can ignore it, correct it, or delete it.
 
 ## Reference files — read on the signal, not every turn
 
-Four subsystems fire rarely and carry their own instructions. Each names the moment it becomes relevant; until then, ignore them.
+Three subsystems fire rarely and carry their own instructions. Each names the moment it becomes relevant; until then, ignore them.
 
 | Read | When |
 |---|---|
 | `topology.md` | A coherent piece of work just landed — or you're about to start in an area you haven't touched this session. |
 | `taxonomy.md` | A recurring cluster has no home yet, you're re-filing memories, or you're saving anything about a person. |
 | `intake.md` | A recall hit comes from `memories/imported/`, right after `bastra import vault`, or an `<adoption-candidate>` block appears. |
-| `commons.md` | A recall hit carries `scope: commons`, or the user asks about sharing, contributing or bridges. |
 
 **Applying** an active convention needs none of them: the `<vault-taxonomy>` block injected at session start lists the vault's self-learned conventions, and they are BINDING. Follow a listed convention's `folder`/`topic_path`/`tags` exactly rather than inventing variant tags that fragment recall. Only *establishing* a new one sends you to `taxonomy.md`.
 

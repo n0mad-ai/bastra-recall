@@ -35,10 +35,12 @@ export const RecallArgs = z.object({
   expand_hops: z.number().int().min(0).max(1).optional(),
   /**
    * Payload-Verbosity (#50). Default `"lean"` — pro Hit nur
-   * `id, title, type, scope, summary, score, updated`; `matched_terms`, `mode`,
-   * `hop`, `topic_path` und der `stages`-Block fallen weg. Das Modell stockt
-   * bei Bedarf via `load_memory` auf (Multistep-Validation). `"full"` liefert
-   * alle Felder — für die Mac-App / Debug.
+   * `id, title, type, scope, summary, score, updated` plus die Auslöser-Angaben
+   * `matched_recall_when` und `anchor_strength` (#1727, auf REST und über den
+   * stdio-Forwarder gleich); `matched_terms`, `mode`, `hop`, `topic_path` und
+   * der `stages`-Block fallen weg. Das Modell stockt bei Bedarf via
+   * `load_memory` auf (Multistep-Validation). `"full"` liefert alle Felder —
+   * zum Debuggen.
    */
   verbosity: z.enum(["lean", "full"]).optional(),
   /**

@@ -56,10 +56,16 @@ export function isEmbeddingProviderName(v: unknown): v is EmbeddingProviderName 
  * still erwischt (etwa nach einem Downgrade), sagt der Leser es auf stderr.
  */
 const KNOWN_SETTINGS_KEYS = Object.keys(SETTINGS_REGISTRY);
+/** Groups of removed features. Older files still carry them; they are ignored
+ *  without a warning and dropped by the next write (`commons`: Bastra Commons,
+ *  removed). */
+const RETIRED_SETTINGS_KEYS = ["commons"];
 
 function warnAboutUnknownKeys(data: unknown, path: string): void {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return;
-  const unknown = Object.keys(data).filter((k) => !KNOWN_SETTINGS_KEYS.includes(k));
+  const unknown = Object.keys(data).filter(
+    (k) => !KNOWN_SETTINGS_KEYS.includes(k) && !RETIRED_SETTINGS_KEYS.includes(k)
+  );
   if (unknown.length === 0) return;
   process.stderr.write(
     `[bastra-recall] cli-settings.json: unknown key(s) ${unknown.join(", ")} — this build does not understand them and the next write will drop them (${path})\n`

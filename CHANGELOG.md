@@ -257,6 +257,20 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Changed
 
+- The `recall` tool returns the same fields per hit over REST and over the
+  stdio forwarder: the lean fields plus `matched_recall_when` and
+  `anchor_strength`. The forwarder no longer sends `revision`, `write_origin`,
+  `validator` or `recall_mode` with its hits (`revision` comes from
+  `load_memory`), and the answer's `query` now counts inside `max_tokens`.
+  Short or identifier-shaped tool queries search hybrid on both transports;
+  the query router now applies to the automatic hint lanes only. Automatic
+  hook hints are unchanged (#1727).
+
+- Codex save advice from the previous turn gets its room after the active
+  conventions and the prompt's other blocks. When it no longer fits, it waits
+  for a later prompt of the same conversation and is not counted as shown
+  (#1758).
+
 - Codex gets save suggestions again: Codex cannot show them in the same
   response, so the next prompt of the same conversation carries them, once per
   suggestion type. Another conversation and the next session start never see
@@ -484,8 +498,33 @@ until a new design replaces it; this name is independent of the product version.
   write, provisional harvest rows and their settlement, the harvest block
   formatter and the pending save-advice filter. Old relay rows still read;
   Curator notices are unchanged (#1757).
+- **Bastra Commons is gone.** The `bastra commons` command (`enable`, `update`,
+  `disable`, `status`, `verify`), the `commons.enabled` setting, its web UI
+  switch, the setup wizard question and the read-only recipe index in `recall`
+  and `load_memory` are removed. Recall fuses only its own two arms again:
+  `score_arms` is `["bm25","vector"]` or `["bm25"]`, and the `rrf` evidence of
+  a hit no longer carries `rank_commons`, `commons_weight`, `personal_score` or
+  `rank_personal_list`. Learned bridges (`bastra bridges`, `sharedRecall.*`) are
+  unchanged; their docs moved to `docs/learned-bridges.md`, and
+  `bastra bridges update`, which only pointed at the Commons repo, is gone.
+  Existing installs: a stored `commons.enabled` (on or off) is ignored without
+  a warning and dropped by the next settings write; `bastra config set
+  commons.enabled …` is refused as an unknown key. Recall never touches an
+  existing Commons checkout — it stays in `~/.bastra/commons` (or wherever
+  `BASTRA_COMMONS_PATH` pointed), and you can delete that folder by hand. A
+  bridge pool that still sits there from before #648 is copied to
+  `~/.bastra/bridges` once, as before.
 
 ### Fixed
+
+- A `recall` answer with `max_tokens` stays within the budget for very long
+  queries. Both transports return the trimmed query they measured. If the
+  answer does not fit even without hits, the returned `query` is shortened
+  and ends with `…` (#1764).
+
+- Updating the skill removes `commons.md`, a reference file earlier versions
+  shipped. Files the user added stay. Until then doctor reports the leftover
+  as stale instead of up to date (#1765).
 
 - The Stop hook and the session harvest no longer queue save suggestions,
   quotes or topic-drift notices that session start skips. They no longer push

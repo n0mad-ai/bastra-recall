@@ -18,13 +18,6 @@ export interface ToolDeps {
   search: SearchIndex;
   telemetry: Telemetry;
   vaultPath: string;
-  /** Read-only Bastra-Commons-Index (BM25-only), wenn `bastra commons enable`
-   *  aktiv ist. Hits tragen scope "commons" aus ihrem Frontmatter — kein
-   *  eigenes source-Feld nötig. */
-  commonsSearch?: SearchIndex | null;
-  /** works/fails-Zählung aus den Verification-Records pro Rezept-ID — die
-   *  Evidenz, die das Fusion-Ranking hebt oder senkt (verify-Loop). */
-  commonsVerifications?: Map<string, { works: number; fails: number }> | null;
   /** Read-only learned-recall bridge pool (#120), present
    *  only when `bastra bridges enable` is active. Used to widen the recall query;
    *  null/absent = feature off, query untouched (local-first guarantee). */

@@ -1,5 +1,5 @@
 /**
- * #1602 (part B) — the messages of `bastra code`, `patches`, `commons`,
+ * #1602 (part B) — the messages of `bastra code`, `patches`,
  * `bridges`, `reconcile`, `rules`, `map`, `drafts` and `doctor --replay`
  * exist in English and German and follow language.primary: German for "de",
  * English when unset or for a language without its own words. The English
@@ -20,7 +20,6 @@ import { settingsFilePath } from "../src/settings-file.js";
 import { parseArgs } from "../src/cli/commands.js";
 import { CODE_CMD_WORDS, codeCmdWordsIn } from "../src/cli/code-cmd-words.js";
 import { PATCHES_CMD_WORDS, patchesCmdWordsIn } from "../src/cli/patches-cmd-words.js";
-import { COMMONS_WORDS, commonsWordsIn } from "../src/cli/commons-words.js";
 import { BRIDGES_WORDS, bridgesWordsIn } from "../src/cli/bridges-words.js";
 import { RECONCILE_CMD_WORDS, reconcileCmdWordsIn } from "../src/cli/reconcile-cmd-words.js";
 import { RULES_CMD_WORDS, rulesCmdWordsIn } from "../src/cli/rules-cmd-words.js";
@@ -29,7 +28,6 @@ import { DRAFTS_CMD_WORDS, draftsCmdWordsIn } from "../src/cli/drafts-cmd-words.
 import { DOCTOR_REPLAY_WORDS, doctorReplayWordsIn } from "../src/cli/doctor-replay-words.js";
 import { cmdCode } from "../src/cli/code-cmd.js";
 import { cmdPatches } from "../src/cli/patches-cmd.js";
-import { cmdCommons, commonsRepoRefusal } from "../src/cli/commons.js";
 import { cmdBridges } from "../src/cli/bridges.js";
 import { cmdReconcile, formatPlan } from "../src/cli/reconcile-cmd.js";
 import { cmdRules } from "../src/cli/rules-cmd.js";
@@ -52,7 +50,6 @@ function texts(words: object, prefix = ""): Map<string, string> {
 const WORD_TABLES: [string, Readonly<Record<string, object>>, (language: string | undefined) => object][] = [
   ["code", CODE_CMD_WORDS, codeCmdWordsIn],
   ["patches", PATCHES_CMD_WORDS, patchesCmdWordsIn],
-  ["commons", COMMONS_WORDS, commonsWordsIn],
   ["bridges", BRIDGES_WORDS, bridgesWordsIn],
   ["reconcile", RECONCILE_CMD_WORDS, reconcileCmdWordsIn],
   ["rules", RULES_CMD_WORDS, rulesCmdWordsIn],
@@ -152,16 +149,10 @@ test("each part-B command follows language.primary; the English line is the one 
       "error: bastra patches add <file>\n",
     ],
     [
-      "commons",
-      () => cmdCommons({ sub: "bogus" }),
-      "unbekannter Commons-Unterbefehl 'bogus' — möglich sind enable|update|disable|status|verify\n",
-      "unknown commons subcommand 'bogus' — use enable|update|disable|status|verify\n",
-    ],
-    [
       "bridges",
-      () => cmdBridges({ sub: "update" }),
-      "Brücken kommen mit dem Commons-Repo — 'bastra commons update' holt den neuesten Stand\n",
-      "bridges sync with the Commons repo — run 'bastra commons update' to pull the latest\n",
+      () => cmdBridges({ sub: "bogus" }),
+      "unbekannter Brücken-Unterbefehl 'bogus' — möglich sind enable|disable|status|language|live|mint|harvest|verify|contribute\n",
+      "unknown bridges subcommand 'bogus' — use enable|disable|status|language|live|mint|harvest|verify|contribute\n",
     ],
     [
       "reconcile",
@@ -203,7 +194,7 @@ test("each part-B command follows language.primary; the English line is the one 
   }
 });
 
-test("the reconcile plan and the commons refusal: English by default as before, German when asked", () => {
+test("the reconcile plan: English by default as before, German when asked", () => {
   const plan = {
     a: { root: "/a", files: new Map([["m1", [{}]]]), unreadable: [] },
     b: { root: "/b", files: new Map(), unreadable: ["x.md"] },
@@ -231,7 +222,4 @@ test("the reconcile plan and the commons refusal: English by default as before, 
       "unlesbar (nicht verglichen): x.md",
     ].join("\n")
   );
-  const foreign = "https://evil.example/x/y.git";
-  assert.match(commonsRepoRefusal(foreign) ?? "", /^refusing commons target "evil\.example\/x\/y" — expected /);
-  assert.match(commonsRepoRefusal(foreign, "de") ?? "", /^Commons-Ziel "evil\.example\/x\/y" abgelehnt/);
 });

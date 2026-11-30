@@ -44,8 +44,6 @@ export interface LoadMemoryResult {
    *  die Datei gerade nicht lesbar ist; dann hat der Caller nichts zu
    *  vergleichen und lässt die Vorbedingung weg. */
   revision?: string;
-  /** Nur bei Commons-Rezepten: Evidenz-Zähler + verify-Aufforderung. */
-  commons?: { works: number; fails: number; verify_hint: string };
   /** #235: present only when the memory carries an anchor command. The daemon
    *  NEVER runs it — this is a prompt for the agent, under the session's own
    *  permission rules. */
@@ -116,7 +114,7 @@ async function loadedRulebookReceipt(
   const observed = sessionId ? rulebookReceiptScope(await loadSessionState(sessionId)) : null;
   return (state) => {
     const current = rulebookReceiptScope(state);
-    const indexed = deps.search.loadFull(memory.fm.id) ?? deps.commonsSearch?.loadFull(memory.fm.id);
+    const indexed = deps.search.loadFull(memory.fm.id);
     return (
       sameRulebookRound(observed, current) &&
       observed?.catalog === current?.catalog &&
@@ -146,11 +144,7 @@ export async function loadMemoryHandler(
   const sessionId = ctx?.sessionId ?? callerSessionStore.getStore() ?? parsed.data.session_id;
   const agentId = ctx?.agentId !== undefined ? ctx.agentId : parsed.data.agent_id;
 
-  // Commons-Fallback: persönlicher Vault gewinnt; nur wenn die ID dort
-  // nicht existiert, wird im read-only Commons-Index nachgeschlagen.
-  const own = deps.search.loadFull(parsed.data.id);
-  const m = own ?? deps.commonsSearch?.loadFull(parsed.data.id);
-  const fromCommons = !own && m !== undefined;
+  const m = deps.search.loadFull(parsed.data.id);
   const hookHint = deps.telemetry.findHookHintFor(parsed.data.id, sessionId ?? null);
   const followsRecall = deps.telemetry.recentRecallId();
   const servedBy = deps.telemetry.findRecallFor(parsed.data.id, sessionId ?? null); // #1128-capture
@@ -248,18 +242,6 @@ export async function loadMemoryHandler(
     delete fm.applies_when_derived;
     Object.assign(fm, source.rulebookMetadata);
   }
-  // verify-Loop: ein Commons-Rezept, das geladen (und gleich angewendet)
-  // wird, bringt seine Evidenz + die Aufforderung mit, das Ergebnis zu
-  // verewigen — der Agent schließt den Kreis am Ort des Geschehens.
-  const verifyBlock = fromCommons
-    ? {
-        commons: {
-          ...(deps.commonsVerifications?.get(m.fm.id) ?? { works: 0, fails: 0 }),
-          verify_hint: `After applying this recipe, record the outcome: bastra commons verify ${m.fm.id} works|fails ["env note"]`,
-        },
-      }
-    : {};
-
   // #235: an anchor command that can prove this memory's claim. Display-only —
   // the daemon, the curator and every hook execute nothing. Two things the
   // wording has to carry, because this field transports a COMMAND:
@@ -304,7 +286,6 @@ export async function loadMemoryHandler(
     body: full ? m.body : bodyForTelemetry,
     file_path: m.filePath,
     ...(revision ? { revision } : {}),
-    ...verifyBlock,
     ...verifyAnchor,
     ...derivedBlock,
   };

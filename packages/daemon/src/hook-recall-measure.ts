@@ -359,10 +359,10 @@ function scoreSpaceFields(hybrid: boolean, hasPool: boolean) {
   const kind = hybrid ? ("rrf" as const) : ("bm25" as const);
   return {
     score_kind: kind,
-    score_arms: armsOf({ hybridActive: hybrid, commonsFused: false }),
+    score_arms: armsOf({ hybridActive: hybrid }),
     score_version: hybrid ? currentScoreVersion() : undefined,
     candidate_pool_score_kind: hasPool ? kind : undefined,
-    candidate_pool_score_arms: hasPool ? armsOf({ hybridActive: hybrid, commonsFused: false }) : undefined,
+    candidate_pool_score_arms: hasPool ? armsOf({ hybridActive: hybrid }) : undefined,
     candidate_pool_score_version: hasPool && hybrid ? currentScoreVersion() : undefined,
   };
 }
