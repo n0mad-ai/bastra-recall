@@ -497,6 +497,10 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Fixed
 
+- The cmux live panel returns to its waiting state when the Codex process
+  exits, even without a final hook event. It still follows a new session
+  started in the same pane (#1766).
+
 - A `recall` answer with `max_tokens` stays within the budget for very long
   queries. Both transports return the trimmed query they measured. If the
   answer does not fit even without hits, the returned `query` is shortened
