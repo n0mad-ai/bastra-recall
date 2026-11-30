@@ -2799,5 +2799,89 @@
         }
       }
     }
+  },
+  "vault.reconcile on/off/invalid/missing": {
+    "results": [
+      {
+        "argv": [
+          "set",
+          "vault.reconcile",
+          "on"
+        ],
+        "code": 0,
+        "stdout": "✓ vault.reconcile updated; restart the daemon and clients to apply\n",
+        "stderr": ""
+      },
+      {
+        "argv": [
+          "get",
+          "vault.reconcile"
+        ],
+        "code": 0,
+        "stdout": "true\n",
+        "stderr": ""
+      },
+      {
+        "argv": [
+          "set",
+          "vault.reconcile",
+          "false"
+        ],
+        "code": 0,
+        "stdout": "✓ vault.reconcile updated; restart the daemon and clients to apply\n",
+        "stderr": ""
+      },
+      {
+        "argv": [
+          "set",
+          "vault.reconcile",
+          "maybe"
+        ],
+        "code": 2,
+        "stdout": "",
+        "stderr": "error: invalid value for vault.reconcile\n"
+      },
+      {
+        "argv": [
+          "set",
+          "vault.reconcile"
+        ],
+        "code": 2,
+        "stdout": "",
+        "stderr": "error: invalid value for vault.reconcile\n"
+      }
+    ],
+    "stored": {
+      "update": {
+        "mode": "notify"
+      },
+      "vault": {
+        "reconcile": false
+      }
+    }
+  },
+  "modelRecommendation.at": {
+    "results": [
+      {
+        "argv": [
+          "get",
+          "modelRecommendation.at"
+        ],
+        "code": 2,
+        "stdout": "",
+        "stderr": "error: unknown config key 'modelRecommendation.at'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, commons.enabled, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+      },
+      {
+        "argv": [
+          "set",
+          "modelRecommendation.at",
+          "2026-11-30T00:00:00.000Z"
+        ],
+        "code": 2,
+        "stdout": "",
+        "stderr": "error: unknown config key 'modelRecommendation.at'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, commons.enabled, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+      }
+    ],
+    "stored": null
   }
 }

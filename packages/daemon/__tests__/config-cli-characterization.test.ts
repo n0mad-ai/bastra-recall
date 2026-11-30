@@ -1,6 +1,7 @@
 /**
  * #1510: `bastra config get|set` pinned byte for byte before its branch chain is
- * restructured: exit code, stdout, stderr and the stored settings per case.
+ * restructured: exit code, stdout, stderr and the stored settings per case. The
+ * stored record is also compared byte for byte (key order and writer format).
  *
  * Each case runs against its own temp HOME; the home path is replaced by <HOME>,
  * the per-run test port by <PORT>.
@@ -18,6 +19,7 @@ import { join } from "node:path";
 
 import { cmdConfig } from "../src/cli/config-cmd.js";
 import { parseArgs } from "../src/cli/commands.js";
+import { settingEntries } from "../src/settings-registry.js";
 import { readSettingsFixture } from "./fixtures/settings-db.js";
 
 interface Case {
@@ -353,6 +355,14 @@ const CASES: Case[] = [
       ["set", "ollama.url", "http://localhost:11434"],
     ],
   },
+  ...bool("vault.reconcile"),
+  {
+    name: "modelRecommendation.at",
+    runs: [
+      ["get", "modelRecommendation.at"],
+      ["set", "modelRecommendation.at", "2026-11-30T00:00:00.000Z"],
+    ],
+  },
 ];
 
 interface Result {
@@ -362,7 +372,8 @@ interface Result {
   stderr: string;
 }
 
-async function runCase(c: Case): Promise<{ results: Result[]; stored: unknown }> {
+/** `stored` goes into the golden file; `text` is the raw stored record, compared byte for byte. */
+async function runCase(c: Case): Promise<{ results: Result[]; stored: unknown; text: string | null }> {
   const home = await mkdtemp(join(tmpdir(), "bastra-config-golden-"));
   const savedEnv = { ...process.env };
   process.env.HOME = home;
@@ -390,12 +401,14 @@ async function runCase(c: Case): Promise<{ results: Result[]; stored: unknown }>
       results.push({ argv, code, stdout: clean(stdout), stderr: clean(stderr) });
     }
     let stored: unknown = null;
+    let text: string | null = null;
     try {
-      stored = JSON.parse(await readSettingsFixture(join(home, ".bastra", "cli-settings.json")));
+      text = await readSettingsFixture(join(home, ".bastra", "cli-settings.json"));
+      stored = JSON.parse(text);
     } catch {
       /* nothing stored */
     }
-    return { results, stored };
+    return { results, stored, text };
   } finally {
     for (const k of Object.keys(process.env)) if (!(k in savedEnv)) delete process.env[k];
     Object.assign(process.env, savedEnv);
@@ -405,14 +418,32 @@ async function runCase(c: Case): Promise<{ results: Result[]; stored: unknown }>
 
 const golden = new URL("./fixtures/config-cli-golden.json", import.meta.url);
 
+test("#1510: every registry key has a CLI case", () => {
+  const used = new Set(CASES.flatMap((c) => c.runs.map((argv) => argv[1])));
+  const missing = settingEntries()
+    .filter((e) => !used.has(e.key) && !(e.alias && used.has(e.alias)))
+    .map((e) => e.key);
+  assert.deepEqual(missing, []);
+});
+
 test("#1510: bastra config get/set output and stored settings are unchanged per case", async () => {
-  const actual: Record<string, unknown> = {};
-  for (const c of CASES) actual[c.name] = await runCase(c);
+  const actual: Record<string, { results: Result[]; stored: unknown }> = {};
+  const text: Record<string, string | null> = {};
+  for (const c of CASES) {
+    const { text: raw, ...run } = await runCase(c);
+    actual[c.name] = run;
+    text[c.name] = raw;
+  }
   if (process.env.BASTRA_GOLDEN_WRITE === "1") {
     await writeFile(golden, JSON.stringify(actual, null, 2) + "\n");
     return;
   }
   const expected = JSON.parse(await readFile(golden, "utf8"));
-  for (const c of CASES) assert.deepEqual(actual[c.name], expected[c.name], c.name);
+  for (const c of CASES) {
+    assert.deepEqual(actual[c.name], expected[c.name], c.name);
+    // The stored record byte for byte: key order and the writer's format, not just equal values.
+    const bytes = expected[c.name].stored === null ? null : JSON.stringify(expected[c.name].stored, null, 2) + "\n";
+    assert.equal(text[c.name], bytes, `${c.name} stored bytes`);
+  }
   assert.deepEqual(Object.keys(actual), Object.keys(expected));
 });
