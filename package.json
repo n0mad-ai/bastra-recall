@@ -50,10 +50,10 @@
     "lint:knip": "node scripts/lint-knip.mjs"
   },
   "devDependencies": {
-    "dependency-cruiser": "18.7.2",
-    "eslint": "10.15.0",
+    "dependency-cruiser": "18.9.0",
+    "eslint": "10.16.0",
     "jscpd": "5.4.3",
-    "knip": "6.45.1",
+    "knip": "6.48.0",
     "prettier": "3.10.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "8.74.0"
