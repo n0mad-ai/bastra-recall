@@ -140,8 +140,9 @@ Opened with `--cmux` and without `--session`, the panel follows the pane it was
 opened under instead of one session: once per second it asks cmux which tab is
 selected there and shows the Claude or Codex session cmux last recorded for
 that tab. A new session in the same tab, or switching tabs, rebinds the panel;
-a tab without an agent shows a waiting state. `--session` keeps the old fixed
-binding.
+a tab without an agent shows a waiting state. A Codex process that exits in
+cmux leaves the panel in the ended state, even without a final hook event.
+`--session` keeps the fixed binding.
 
 Live mode reads the native Claude statusline snapshot published by
 `dist/claude-panel-feed.mjs --renderer '<original statusLine.command>'`.
@@ -358,8 +359,9 @@ Mit `--cmux` und ohne `--session` folgt das Panel dem Pane, unter dem es geöffn
 wurde, statt einer festen Sitzung: Einmal pro Sekunde fragt es cmux nach dem dort
 ausgewählten Tab und zeigt die Claude- oder Codex-Sitzung, die cmux zuletzt dafür
 vermerkt hat. Eine neue Sitzung im selben Tab oder ein Tab-Wechsel bindet das
-Panel neu; ein Tab ohne Agent zeigt einen Wartezustand. `--session` erhält die
-feste Bindung.
+Panel neu. Ein Tab ohne Agent zeigt einen Wartezustand. Endet der Codex-Prozess
+in cmux, zeigt das Panel die Sitzung auch ohne letztes Hook-Ereignis als beendet.
+`--session` erhält die feste Bindung.
 
 Der Live-Modus liest den nativen Claude-Statusline-Snapshot, den
 `dist/claude-panel-feed.mjs --renderer '<original statusLine.command>'` schreibt.
