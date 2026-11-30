@@ -655,11 +655,12 @@ until a new design replaces it; this name is independent of the product version.
   later version adds instead of refusing the whole store, so going back one
   version no longer locks you out of your reports from now on. Going back to
   1.2.1 itself is the exception, because its store check is still strict:
-  while any report carries a note (done notes included) or `follow_up_of`,
-  a 1.2.1 daemon
+  while any report carries a note (done notes included), `follow_up_of` or
+  is marked outdated, a 1.2.1 daemon
   refuses the whole report store ("Task report store unreadable"). Nothing is
   overwritten or lost, and this release reads the store as before; removing
-  the notes and `follow_up_of` links, or the reports that carry them, before
+  the notes, `follow_up_of` links and outdated marks, or the reports that
+  carry them, before
   going back avoids it
   (#1611). Search
   handles Unicode compatibility letters regardless of case, and older search
