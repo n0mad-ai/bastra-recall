@@ -94,7 +94,12 @@ function selectMintEvent(event: TelemetryEvent): TelemetryEvent | null {
       bridge_expansion: event.bridge_expansion,
       origin: event.origin,
       query_origin: event.query_origin,
-      dimensions: { experiment_session: dims?.experiment_session, hook_source: dims?.hook_source },
+      // #1752: queryOrigin still reads a legacy row's origin from dimensions.
+      dimensions: {
+        experiment_session: dims?.experiment_session,
+        hook_source: dims?.hook_source,
+        origin: dims?.origin,
+      },
       tool_name: event.tool_name,
     };
   }

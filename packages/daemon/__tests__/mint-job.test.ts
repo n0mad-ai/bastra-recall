@@ -119,6 +119,31 @@ test("runInBandMint: mints from the log, records last-mint.json, re-run is idemp
   }
 });
 
+test("#1752: the daily reader keeps a legacy owner origin carried only in dimensions", async () => {
+  const ts = new Date().toISOString();
+  const lines: object[] = [];
+  for (let i = 1; i <= 2; i++)
+    lines.push(
+      {
+        kind: "hook_recall",
+        ts,
+        recall_id: `r${i}`,
+        query: "warum schließt sich mein Fenster von allein",
+        dimensions: { origin: "owner", hook_source: "prompt" },
+      },
+      { kind: "recall_episode", ts, recall_id: `r${i}`, memory_id: "panel-dismiss", acted_on: true }
+    );
+  const log = lines.map((e) => JSON.stringify(e)).join("\n") + "\n";
+  const outcomes: Array<Awaited<ReturnType<typeof runInBandMint>>> = [];
+  for (const trigger of ["cli", "daemon-interval"] as const)
+    await withMintDirs(async ({ vault, logDir, bridgesRoot }) => {
+      await writeFile(join(logDir, `events-${ts.slice(0, 10)}.jsonl`), log, "utf8");
+      outcomes.push(await runInBandMint({ vault, bridgesRoot, trigger, logDir }));
+    });
+  assert.equal(outcomes[0].minted, 1, "the full reader teaches the bridge");
+  assert.deepEqual(outcomes[1], outcomes[0], "the daily reader classifies the row the same way");
+});
+
 test("runInBandMint: empty log still records the run (frozen-pool visibility)", async () => {
   const vaultDir = await mkdtemp(join(tmpdir(), "bastra-mint-vault2-"));
   const logDir = await mkdtemp(join(tmpdir(), "bastra-mint-log2-"));

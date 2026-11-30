@@ -465,6 +465,11 @@ until a new design replaces it; this name is independent of the product version.
 - Regular vault reconciliation stays on every minute by default and can be
   disabled in Settings. The learning job runs on its daily schedule and
   holds fewer telemetry records in memory (#1683).
+- The daily learning job again learns from older owner prompts that record
+  their origin only in the event's dimensions, as the full run does (#1752).
+- Session start: the "more reminders are overdue" line now fits inside the
+  delivery budget in every language; fewer cards are chosen to make room
+  (#1750).
 - A returning local daemon clears its own offline statusline markers (#1694).
 - Session start: a section the context cap (#1336) cuts is no longer booked
   as delivered. Remaining curator hints can be retried later and undisplayed
