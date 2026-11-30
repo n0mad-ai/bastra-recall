@@ -34,7 +34,18 @@ export interface UsageSegmentConfig extends SegmentConfig {
 export interface TmuxSegmentConfig extends SegmentConfig {}
 
 export type BarDisplayStyle =
-  "text" | "ball" | "bar" | "blocks" | "blocks-line" | "capped" | "dots" | "filled" | "geometric" | "line" | "squares";
+  | "text"
+  | "ball"
+  | "bar"
+  | "blocks"
+  | "blocks-eighths"
+  | "blocks-line"
+  | "capped"
+  | "dots"
+  | "filled"
+  | "geometric"
+  | "line"
+  | "squares";
 
 export interface ContextSegmentConfig extends SegmentConfig {
   showPercentageOnly?: boolean;
@@ -77,6 +88,18 @@ export interface EnvSegmentConfig extends SegmentConfig {
 
 export interface WeeklySegmentConfig extends SegmentConfig {
   displayStyle?: BarDisplayStyle;
+  /**
+   * Pace view (default: false). The bar shows a span around a time mark: the mark is
+   * where an even pace would stand now, spent is dark, reserve up to the mark is blue.
+   * The label is the weekly used percentage; the segment keeps the theme colours.
+   */
+  pace?: boolean;
+  /** Bar cell count in the pace view (default: 10). Clamped to 1..60. */
+  barLength?: number;
+  /** Local sleep hours for the pace view; the time mark does not move while asleep. */
+  sleep?: { start: number; end: number };
+  /** Days shown on each side of the time mark in the pace view (default: 2). */
+  spanDays?: number;
 }
 
 export interface AgentSegmentConfig extends SegmentConfig {

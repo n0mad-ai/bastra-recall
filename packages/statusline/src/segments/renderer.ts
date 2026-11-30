@@ -25,7 +25,13 @@ import {
 // segment and delegates to them. The types are re-exported so every import
 // from "./renderer" keeps working.
 import { plural, getDisplayDirectoryName, formatUsageWithBudget } from "./renderer-format";
-import { buildBar, resolveBarStyleDef, formatPercentageWithBar } from "./renderer-bars";
+import {
+  buildBar,
+  resolveBarStyleDef,
+  formatPercentageWithBar,
+  weeklyElapsedPct,
+  windowPositions,
+} from "./renderer-bars";
 
 import { shouldShowIcon } from "../utils/icon-visibility";
 
@@ -424,6 +430,33 @@ export class SegmentRenderer {
     if (!sevenDay) return null;
 
     const pct = Math.round(sevenDay.used_percentage);
+
+    if (config?.pace) {
+      // Pace view: the segment keeps the theme colours at every percentage; the bar's
+      // own colours (spent, reserve) carry the pace.
+      const win = windowPositions(
+        sevenDay.used_percentage,
+        weeklyElapsedPct(sevenDay.resets_at, Date.now(), config.sleep),
+        config.spanDays
+      );
+      const bar = formatPercentageWithBar(
+        this.symbols,
+        win.barPct,
+        config.displayStyle,
+        null,
+        win.markPct,
+        config.barLength,
+        colors.weeklyFg,
+        pct
+      );
+      return {
+        text: `${this.leadingIcon(this.symbols.weekly_cost, config)}${bar}`,
+        bgColor: colors.weeklyBg,
+        fgColor: colors.weeklyFg,
+        bold: colors.weeklyBold,
+      };
+    }
+
     const timeStr = formatLongTimeRemaining(minutesUntilReset(sevenDay.resets_at));
 
     let bgColor = colors.weeklyBg;
