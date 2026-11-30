@@ -8,8 +8,7 @@
 
 Learned bridges widen recall with vocabulary this machine learned from your own
 recalls. They are **opt-in and off by default** (`sharedRecall.enabled`, `bastra
-bridges enable`, restart the daemon). Nothing leaves your machine on its own:
-contribution is a separate, explicit step that ends in a human-reviewed PR.
+bridges enable`, restart the daemon). Nothing leaves your machine.
 
 **Where the pool lives (#648).** Bridges this machine mints — `bridges/` and
 `last-mint.json` — live in `~/.bastra/bridges` (override with
@@ -60,9 +59,8 @@ telemetry event (the harvest with `trigger: "cli-harvest"`), which the bridge
 note in `bastra doctor` reads. A harvested bridge is scored by the same judge that
 mints it, and it fires on *any* query sharing two of its trigger terms (all of them
 for a one-term bridge; an unconfirmed bridge needs half its terms, never fewer than
-two) — so one mint perturbs every query that shares them. That is why
-`bastra bridges contribute` only offers bridges that pass the **held-out check
-(#129, below)**.
+two) — so one mint perturbs every query that shares them. That is what the
+**held-out check (#129, below)** measures.
 
 **What a bridge learns from (#704).** Only queries someone phrased as a question
 count as reaches, for the in-band mint and the far harvest alike: prompts the
@@ -129,10 +127,9 @@ The log names the terms an expansion added, not the bridge, and it cannot tell
 which hit a bridge brought in: a fire is attributed from the query and the added
 terms, and any load after that recall counts as the bridge's outcome. Both errors
 lean toward keeping a bridge. This is the local way down; the held-out check below
-is the gate for contribution.
+measures whether a bridge helps.
 
-**Held-out check and contribution gate (#129).** `bastra bridges verify [days]`
-measures, and `bastra bridges contribute [days]` measures and stages
+**Held-out check (#129).** `bastra bridges verify [days]` measures
 (`learned-recall/verify.ts`):
 
 - **Cases** come from the #121 candidate-pool log: every logged recall with a pool
@@ -150,20 +147,18 @@ measures, and `bastra bridges contribute [days]` measures and stages
 - **Null arm:** the same trigger with another bridge's expansion terms. Lift that a
   foreign expansion also produces is query-length inflation, not direction.
 
-A local bridge may be contributed only when every rule holds: not demoted;
+A local bridge passes only when every rule holds: not demoted;
 confirmed (evidence from ≥ 2 independent occasions); it fired on at least one
 held-out case; held-out lift ≥ 0 in **every** slice it fired on (an out-of-pool loss
 cannot hide behind an in-pool gain); no near case pushed out of the top 5; lift not
 below the null arm. `verify` prints the pool-level slices and a verdict per local
-bridge with the reasons; `contribute` also writes the passing bridges, scrubbed and
-signed with the pseudonymous `verifier`, to `~/.bastra/bridges/contribute/<lang>/`
-for a reviewed PR to the contribution repo (`n0mad-ai/bastra-commons`). Nothing is pushed automatically. Only
+bridge with the reasons. Only
 confirmed, undemoted local bridges are measured one by one (on a 924-case log the
 check takes about a minute); the pool level always runs every fold's bridges.
 
 Not covered: bridges from `bastra bridges harvest` (Teacher 2) are minted by the
 reranker, which the k-fold does not rerun (an LLM pass per fold), so they stay
-unmeasured and are not offered.
+unmeasured.
 
 `bastra doctor` shows a **learned bridges** note while shared recall is on: it warns
 when no mint ran in 30 days, when mint runs produced candidates but wrote none, or
@@ -183,36 +178,16 @@ verify.
 
 ### What stays private
 
-Your personal memories never leave the machine. Before any bridge *could* be
-contributed, `scrubBridge` (`bridges.ts:142`) drops every term that looks sensitive
-(`LOOKS_SENSITIVE`, `bridges.ts:124`):
+Your personal memories never leave the machine, and neither do bridges: the pool
+is local only. By construction a bridge holds only lowercase distinctive terms
+(≥4 chars, stopwords filtered) plus a language and an evidence count. On the
+**read** side the loader caps term length at `MAX_SHARE_TERM_LEN` (24)
+(`bridges.ts:182`), so a hostile bridge file can't inject an oversized token into
+your query.
 
-- any digit (`\d`) → ids, versions, dates, ticket numbers
-- any path/email/url separator (`[/\\.@:]`)
-- snake_case identifiers (`_`)
-- hex hashes (`^[a-f0-9]{8,}$`)
-- terms longer than `MAX_SHARE_TERM_LEN` (24)
-
-If fewer than 1 trigger or fewer than `MIN_SHARE_TERMS` (2) expansion terms
-survive, the bridge is **not shared** (returns `null`). By construction a bridge
-already holds only lowercase distinctive terms (≥4 chars, stopwords filtered) plus
-a language and an evidence count. Defense-in-depth on the **read** side too
-(`bridges.ts:182`): the loader caps term length, so a hostile bridge file can't
-inject an oversized token into your query.
-
-The local bridge pool and the contribution path are independent — toggling
-`sharedRecall` off means neither the pool nor any contribution runs. Even enabled,
-with no `bridges/` dir the pool is empty and the layer is a deliberate no-op
+Toggling `sharedRecall` off means the pool is never built. Even enabled, with no
+`bridges/` dir the pool is empty and the layer is a deliberate no-op
 (`expandQuery` returns the query untouched).
-
-**The scrub is explicitly best-effort — the real guarantee is the PR review gate**
-(`bridges.ts:18`): a human sees every contributed bridge.
-
-### Pseudonymity
-
-The verifier id is `sha256(git user.email).slice(0, 12)` (`verifierId` in
-`cli/bridges.ts`), used as the bridge `verifier`. Your real name appears only in
-the PR; the hash just makes the signature deterministic.
 
 ### CLI quick reference
 
@@ -223,14 +198,13 @@ bastra bridges live <on|off>         # let bridges widen the query (default off:
 bastra bridges mint [days] # mint bridges from in-band reaches
 bastra bridges harvest [days]        # deep harvest via local reranker
 bastra bridges verify [days]         # held-out check (#129), verdict per local bridge
-bastra bridges contribute [days]     # same check, stages passing bridges for a PR
 bastra bridges status      # enabled-state, query expansion live/shadow, pool size per language, repo path
 ```
 
 ### Key files
 
-- `packages/daemon/src/cli/bridges.ts` — bridges CLI (enable/mint/harvest/contribute), verifier id
-- `packages/daemon/src/learned-recall/bridges.ts` — Bridge type, mint, scrub, pool
+- `packages/daemon/src/cli/bridges.ts` — bridges CLI (enable/mint/harvest/verify)
+- `packages/daemon/src/learned-recall/bridges.ts` — Bridge type, mint, pool
 - `packages/daemon/src/learned-recall/pool-path.ts` — local bridge pool path and its one-time move out of the former Commons checkout
 - `packages/daemon/src/learned-recall/harvest.ts` — reach reconstruction + harvest
 - `packages/daemon/src/settings.ts` — `getSharedRecallEnabled`
@@ -242,8 +216,7 @@ bastra bridges status      # enabled-state, query expansion live/shadow, pool si
 Gelernte Brücken erweitern die Suche um Vokabular, das dieser Rechner aus deinen
 eigenen Recalls gelernt hat. Sie sind **freiwillig und standardmäßig aus**
 (`sharedRecall.enabled`, `bastra bridges enable`, danach Daemon neu starten). Nichts
-verlässt deinen Rechner von selbst: Ein Beitrag ist ein eigener, ausdrücklicher
-Schritt, der in einem von Menschen geprüften PR endet.
+verlässt deinen Rechner.
 
 **Wo der Pool liegt (#648).** Bridges, die dieser Rechner erzeugt — `bridges/` und
 `last-mint.json` —, liegen in `~/.bastra/bridges` (überschreibbar mit
@@ -294,9 +267,8 @@ Erweiterung) → `writeBridges` nach `~/.bastra/bridges` (#648). CLI: `bastra br
 der sie erzeugt, und sie greift bei *jeder* Anfrage, die zwei ihrer Triggerbegriffe
 teilt (bei einer Bridge mit nur einem Begriff alle; eine unbestätigte Bridge braucht
 die Hälfte ihrer Begriffe, nie weniger als zwei) — eine einzige erzeugte Bridge
-verändert also jede Anfrage, die diese Begriffe enthält. Deshalb bietet
-`bastra bridges contribute` nur Bridges an, die die **Prüfung auf zurückgehaltenen
-Fällen (#129, unten)** bestehen.
+verändert also jede Anfrage, die diese Begriffe enthält. Das misst die **Prüfung auf
+zurückgehaltenen Fällen (#129, unten)**.
 
 **Woraus eine Bridge lernt (#704).** Als Treffer zählen nur Anfragen, die jemand als
 Frage formuliert hat, beim In-Band-Erzeugen wie bei der fernen Ernte: Prompts, die der
@@ -368,11 +340,10 @@ Das Protokoll nennt die Begriffe, die eine Erweiterung hinzugefügt hat, nicht d
 Bridge, und es kann nicht sagen, welchen Treffer eine Bridge hereingebracht hat: Eine
 Auslösung wird aus Anfrage und hinzugefügten Begriffen zugeordnet, und jedes Laden nach
 diesem Recall zählt als Ergebnis der Bridge. Beide Fehler fallen zugunsten der Bridge
-aus. Das ist der lokale Weg nach unten; die Prüfung unten ist die Sperre für Beiträge.
+aus. Das ist der lokale Weg nach unten; die Prüfung unten misst, ob eine Bridge hilft.
 
-**Prüfung auf zurückgehaltenen Fällen und Beitragssperre (#129).**
-`bastra bridges verify [days]` misst, `bastra bridges contribute [days]` misst und legt
-bereit (`learned-recall/verify.ts`):
+**Prüfung auf zurückgehaltenen Fällen (#129).**
+`bastra bridges verify [days]` misst (`learned-recall/verify.ts`):
 
 - **Fälle** kommen aus dem Kandidaten-Pool-Protokoll (#121): jeder protokollierte
   Recall mit Pool und Ergebnis (eine genutzte Episode, sonst ein gefundenes Laden
@@ -393,22 +364,19 @@ bereit (`learned-recall/verify.ts`):
   Bridge. Eine Verbesserung, die auch fremde Begriffe bringen, ist ein Längeneffekt
   der Anfrage, keine Richtung.
 
-Eine lokale Bridge darf nur beigetragen werden, wenn alle Regeln gelten: nicht
+Eine lokale Bridge besteht nur, wenn alle Regeln gelten: nicht
 abgewertet; bestätigt (Belege aus ≥ 2 unabhängigen Gelegenheiten); sie hat bei
 mindestens einem zurückgehaltenen Fall gegriffen; Verbesserung ≥ 0 in **jedem** Teil,
 in dem sie gegriffen hat (ein Verlust außerhalb des Pools versteckt sich nicht hinter
 einem Gewinn im Pool); kein naher Fall aus den ersten 5 verdrängt; Verbesserung nicht
 unter dem Null-Vergleich. `verify` zeigt die Teile auf Pool-Ebene und pro lokaler
-Bridge ein Urteil mit Gründen; `contribute` schreibt die bestehenden Bridges zusätzlich
-bereinigt und mit dem pseudonymen `verifier` nach `~/.bastra/bridges/contribute/<lang>/`,
-für einen geprüften PR ans Beitrags-Repo (`n0mad-ai/bastra-commons`). Automatisch gepusht wird nichts. Einzeln
+Bridge ein Urteil mit Gründen. Einzeln
 gemessen werden nur bestätigte, nicht abgewertete lokale Bridges (bei einem Protokoll
 mit 924 Fällen dauert die Prüfung etwa eine Minute); die Pool-Ebene läuft immer mit
 allen Bridges eines Folds.
 
 Nicht abgedeckt: Bridges aus `bastra bridges harvest` (Teacher 2) erzeugt der Reranker,
-den der k-Fold nicht erneut laufen lässt (ein LLM-Lauf pro Fold); sie bleiben ungemessen
-und werden nicht angeboten.
+den der k-Fold nicht erneut laufen lässt (ein LLM-Lauf pro Fold); sie bleiben ungemessen.
 
 `bastra doctor` zeigt bei eingeschaltetem Shared Recall einen Abschnitt **learned
 bridges**: Er warnt, wenn 30 Tage lang kein Erzeugungslauf lief, wenn Läufe Kandidaten
@@ -429,36 +397,16 @@ Abwertung. Grund: Im Log des Maintainers (28.09.) verdrängten die gepoolten Bri
 
 ### Was privat bleibt
 
-Deine persönlichen Erinnerungen verlassen nie den Rechner. Bevor überhaupt eine Bridge
-beigetragen werden *könnte*, entfernt `scrubBridge` (`bridges.ts:142`) jeden Begriff,
-der sensibel aussieht (`LOOKS_SENSITIVE`, `bridges.ts:124`):
+Deine persönlichen Erinnerungen verlassen nie den Rechner, und die Bridges auch nicht:
+Der Pool ist nur lokal. Konstruktionsbedingt enthält eine Bridge nur kleingeschriebene
+markante Begriffe (≥4 Zeichen, Stoppwörter gefiltert) plus eine Sprache und einen
+Nachweiszähler. Auf der **Lese**seite begrenzt der Loader die Begriffslänge auf
+`MAX_SHARE_TERM_LEN` (24) (`bridges.ts:182`), damit eine böswillige Bridge-Datei kein
+übergroßes Token in deine Anfrage einschleusen kann.
 
-- jede Ziffer (`\d`) → IDs, Versionen, Daten, Ticketnummern
-- jedes Pfad-, E-Mail- oder URL-Trennzeichen (`[/\\.@:]`)
-- snake_case-Bezeichner (`_`)
-- Hex-Hashes (`^[a-f0-9]{8,}$`)
-- Begriffe, die länger als `MAX_SHARE_TERM_LEN` (24) sind
-
-Bleiben weniger als 1 Trigger oder weniger als `MIN_SHARE_TERMS` (2) Erweiterungsbegriffe
-übrig, wird die Bridge **nicht geteilt** (Rückgabe `null`). Konstruktionsbedingt enthält eine Bridge
-ohnehin nur kleingeschriebene markante Begriffe (≥4 Zeichen, Stoppwörter gefiltert) plus
-eine Sprache und einen Nachweiszähler. Mehrschichtige Absicherung auch auf der **Lese**seite
-(`bridges.ts:182`): Der Loader begrenzt die Begriffslänge, damit eine böswillige
-Bridge-Datei kein übergroßes Token in deine Anfrage einschleusen kann.
-
-Der lokale Bridge-Pool und der Beitragsweg sind unabhängig voneinander — ist
-`sharedRecall` ausgeschaltet, läuft weder der Pool noch irgendein Beitrag. Selbst wenn es
+Ist `sharedRecall` ausgeschaltet, wird der Pool nie aufgebaut. Selbst wenn es
 eingeschaltet ist, ist der Pool ohne `bridges/`-Verzeichnis leer und die Ebene bewusst
 wirkungslos (`expandQuery` gibt die Anfrage unverändert zurück).
-
-**Die Bereinigung erfolgt ausdrücklich nur nach bestem Bemühen — die eigentliche Garantie ist die PR-Prüfung**
-(`bridges.ts:18`): Ein Mensch sieht jede beigetragene Bridge.
-
-### Pseudonymität
-
-Die Verifizierer-ID ist `sha256(git user.email).slice(0, 12)` (`verifierId` in
-`cli/bridges.ts`) und dient als `verifier` der Bridge. Dein echter Name erscheint nur
-im PR; der Hash macht die Signatur lediglich deterministisch.
 
 ### CLI-Kurzreferenz
 
@@ -469,14 +417,13 @@ bastra bridges live <on|off>         # let bridges widen the query (default off:
 bastra bridges mint [days] # mint bridges from in-band reaches
 bastra bridges harvest [days]        # deep harvest via local reranker
 bastra bridges verify [days]         # held-out check (#129), verdict per local bridge
-bastra bridges contribute [days]     # same check, stages passing bridges for a PR
 bastra bridges status      # enabled-state, query expansion live/shadow, pool size per language, repo path
 ```
 
 ### Wichtige Dateien
 
-- `packages/daemon/src/cli/bridges.ts` — Bridges-CLI (enable/mint/harvest/contribute), Verifizierer-ID
-- `packages/daemon/src/learned-recall/bridges.ts` — Bridge-Typ, Erzeugen, Bereinigen, Pool
+- `packages/daemon/src/cli/bridges.ts` — Bridges-CLI (enable/mint/harvest/verify)
+- `packages/daemon/src/learned-recall/bridges.ts` — Bridge-Typ, Erzeugen, Pool
 - `packages/daemon/src/learned-recall/pool-path.ts` — Pfad des lokalen Bridge-Pools und sein einmaliger Umzug aus dem früheren Commons-Klon
 - `packages/daemon/src/learned-recall/harvest.ts` — Rekonstruktion der Treffer + Ernte
 - `packages/daemon/src/settings.ts` — `getSharedRecallEnabled`

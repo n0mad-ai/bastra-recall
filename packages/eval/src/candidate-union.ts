@@ -35,8 +35,8 @@
  *   - `random-control-global-only`  Projekt aus der cwd klar, aber KEIN
  *                                   Vault-Scope dafür — Pool ist dann
  *                                   ausdrücklich nur die globale Schicht
- *                                   (all-projects, user-preference, taxonomy,
- *                                   commons), es gibt zu diesem Projekt
+ *                                   (all-projects, user-preference, taxonomy),
+ *                                   es gibt zu diesem Projekt
  *                                   schlicht noch nichts Eigenes.
  *   - `random-control-unscoped`     Aus der cwd ließ sich gar kein Projekt
  *                                   ableiten — Pool ist dann wirklich

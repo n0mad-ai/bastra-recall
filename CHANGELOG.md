@@ -501,6 +501,17 @@ until a new design replaces it; this name is independent of the product version.
   `BASTRA_COMMONS_PATH` pointed), and you can delete that folder by hand. A
   bridge pool that still sits there from before #648 is copied to
   `~/.bastra/bridges` once, as before.
+- **`bastra bridges contribute` is gone.** It staged scrubbed, pseudonymously
+  signed bridges for a PR to the Commons repo, which nothing reads anymore.
+  `bastra bridges verify` and the held-out check stay as the local measure
+  before `bastra bridges live on`; the local bridges (mint, harvest,
+  shadow/live, status) are unchanged. The command now returns the normal
+  unknown-subcommand error. Files a former run staged under
+  `~/.bastra/bridges/contribute/` are left alone.
+- **The scope `commons` is no longer global.** A memory with `scope: commons`
+  used to count as valid in every project; it is now an ordinary project scope
+  like any other. `all-projects`, `user-preference` and `taxonomy` stay global.
+  Stored memories are not rewritten.
 
 ### Fixed
 

@@ -151,8 +151,8 @@ test("each part-B command follows language.primary; the English line is the one 
     [
       "bridges",
       () => cmdBridges({ sub: "bogus" }),
-      "unbekannter Brücken-Unterbefehl 'bogus' — möglich sind enable|disable|status|language|live|mint|harvest|verify|contribute\n",
-      "unknown bridges subcommand 'bogus' — use enable|disable|status|language|live|mint|harvest|verify|contribute\n",
+      "unbekannter Brücken-Unterbefehl 'bogus' — möglich sind enable|disable|status|language|live|mint|harvest|verify\n",
+      "unknown bridges subcommand 'bogus' — use enable|disable|status|language|live|mint|harvest|verify\n",
     ],
     [
       "reconcile",
