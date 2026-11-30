@@ -396,7 +396,6 @@ test("#425: a full settings file round-trips without losing a single supported b
       ollama: { autostart: false },
       api: { token: "tok-123" },
       cors: { origins: ["https://bastra.io"] },
-      commons: { enabled: true },
       sharedRecall: { enabled: true, language: "de" },
       evidenceGate: { enabled: false },
       experiment: REGISTERED_EXPERIMENT,
@@ -414,6 +413,43 @@ test("#425: a full settings file round-trips without losing a single supported b
     await setUpdateMode("off", path);
     assert.deepEqual(await readSettings(path), { ...full, update: { mode: "off" } });
   });
+});
+
+test("a settings file from before Bastra Commons was removed still reads, silently, and keeps its other blocks", async () => {
+  for (const enabled of [true, false]) {
+    await withTempFile(async (path) => {
+      await writeSettingsFixture(
+        path,
+        JSON.stringify({ update: { mode: "auto" }, commons: { enabled }, sharedRecall: { enabled: true } }),
+        "utf8"
+      );
+      const warnings: string[] = [];
+      const orig = process.stderr.write.bind(process.stderr);
+      process.stderr.write = ((chunk: string | Uint8Array) => {
+        warnings.push(String(chunk));
+        return true;
+      }) as typeof process.stderr.write;
+      let settings: CliSettings;
+      try {
+        settings = await readSettings(path);
+      } finally {
+        process.stderr.write = orig;
+      }
+      assert.deepEqual(settings, { update: { mode: "auto" }, sharedRecall: { enabled: true } });
+      assert.deepEqual(
+        warnings.filter((w) => w.includes("unknown key")),
+        [],
+        "the retired group is no reason to warn"
+      );
+      assert.equal(await getSharedRecallEnabled(path), true);
+      // The next write keeps every supported block and drops the retired one.
+      await setUpdateMode("off", path);
+      assert.deepEqual(JSON.parse(await readSettingsFixture(path, "utf8")), {
+        update: { mode: "off" },
+        sharedRecall: { enabled: true },
+      });
+    });
+  }
 });
 
 test("#425: getExperimentConfig returns the persisted arms for the registered experiment", async () => {

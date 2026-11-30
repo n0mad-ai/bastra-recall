@@ -1,7 +1,7 @@
 /**
  * `--help` sections for the commands that read, seed or curate the vault:
  * saving and searching, imports and onboarding, drafts and save proposals, the
- * map, Commons and bridges, the trash and reconciling two copies. Part of the
+ * map, bridges, the trash and reconciling two copies. Part of the
  * COMMAND_HELP catalog assembled in help-text.ts; the German sections are in
  * help-text-memory-de.ts (#1602).
  */
@@ -41,28 +41,6 @@ by the local session harvest, with their redacted situation. Retrieval shows
 unconfirmed quotes separately; BASTRA_DRAFT_HINTS=0 disables that band.
 BASTRA_PENDING_RELAY=0 stops all relay writes and delivery; retained files stay.
 purge also clears the pending relay (even when disabled); unreadable relay files are preserved.
-`,
-
-  commons: `bastra commons — community recipes as a second, read-only index
-
-Usage:
-  bastra commons <enable|update|disable|status>
-  bastra commons verify <recipe-id> <works|fails> ["environment note"]
-
-Bastra Commons is a git-synced set of community-proven recipes, searched as a
-second recall index next to your own vault. Read-only: nothing from Commons is
-ever written into your memories, and your vault is never sent anywhere. Only
-'verify' sends something out (see below).
-
-  enable    Clone and register the index
-  update    Pull the latest revision
-  disable   Unregister it (the clone stays on disk)
-  status    Revision, size and when it was last pulled
-  verify    Record that a recipe works or fails for you and open a pull request
-            with that record. The PR is public: it carries the recipe id, the
-            result, your note, a verifier id, and your OS, CPU architecture and
-            Node version. If git or gh is missing, or the target is refused, the
-            record stays on disk to submit by hand.
 `,
 
   bridges: `bastra bridges — shared learned-recall vocabulary (opt-in)

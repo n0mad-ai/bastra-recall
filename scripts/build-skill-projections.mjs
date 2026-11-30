@@ -33,7 +33,7 @@ import { fileURLToPath } from "node:url";
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const CANONICAL_DIR = resolve(REPO_ROOT, "packages", "skill");
 export const DRAFT_REVIEW_RULE_PATH = resolve(REPO_ROOT, "packages", "daemon", "src", "draft-review-rule.json");
-export const REFERENCE_FILES = ["topology.md", "taxonomy.md", "intake.md", "commons.md"];
+export const REFERENCE_FILES = ["topology.md", "taxonomy.md", "intake.md"];
 export const PROJECTIONS = {
   cursor: resolve(CANONICAL_DIR, "cursor-rules.mdc"),
   bootstrapBlock: resolve(CANONICAL_DIR, "bootstrap-block.md"),
@@ -80,7 +80,7 @@ export function renderCursorRule(canonical) {
     header(hash) +
     body.trimEnd() +
     `\n\n---\n\n` +
-    `**Cursor note (generated):** the reference files named above (\`topology.md\`, \`taxonomy.md\`, \`intake.md\`, \`commons.md\`) are not part of this rule file. ` +
+    `**Cursor note (generated):** the reference files named above (\`topology.md\`, \`taxonomy.md\`, \`intake.md\`) are not part of this rule file. ` +
     `They ship in the \`bastra-recall\` npm package under \`skill/\`; read them there when a signal above points at one.\n`
   );
 }

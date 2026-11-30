@@ -4,12 +4,9 @@ import { rrfVectorWeight } from "@bastra-recall/core";
  * In welchem Zahlenraum ein ausgelieferter Recall-Score liegt — die eine
  * Antwort für alle Pfade (MCP, Hook, Batch).
  *
- * Codex-Gegenreview (P0): `score_kind: "rrf"` bezeichnet seit dem Commons-Arm
- * MEHRERE verschiedene Zahlen. Die persönlichen Arme reichen bis 163.934, mit
- * Commons als drittem Arm bis 241.803, auf dem degradierten Kollaps-Pfad nur
- * bis 159.836 (147.541 beim Standard-Commons-Gewicht 0.8). `>= 100` konnte damit vier verschiedene Dinge bedeuten, und der
- * Batch-Merge stellte einen Dreiarm-Wert vor einen Zweiarm-Wert — weil seine
- * Skala höher reicht, nicht weil er besser passte.
+ * Codex-Gegenreview (P0): `score_kind` allein sagt nicht, aus welchen Armen
+ * eine Zahl stammt. Der Batch-Merge stellte sonst einen Wert vor einen anderen,
+ * weil seine Skala höher reicht, nicht weil er besser passte.
  *
  * Zwei Scores sind deshalb nur innerhalb DERSELBEN Armmenge und derselben
  * Formelversion vergleichbar. Wer über diese Grenze hinweg zusammenführt, muss
@@ -42,17 +39,7 @@ export function currentScoreVersion(): string {
   return `rrf-2-w${weight}`;
 }
 
-/**
- * Die Armmenge, aus der der ausgelieferte Score gebildet wurde, sortiert.
- *
- * `personal-rank` steht bewusst NICHT für „bm25": Auf dem Kollaps-Pfad (der
- * persönliche Arm ist degradiert) geht nur noch der LISTENRANG der
- * persönlichen Liste ein, nicht ihr Zahlenwert. Das ist eine andere Zahl als
- * `bm25+commons`, und sie muss auch anders heißen.
- */
-export function armsOf(state: { hybridActive: boolean; commonsFused: boolean }): string[] {
-  if (state.commonsFused) {
-    return state.hybridActive ? ["bm25", "commons", "vector"] : ["commons", "personal-rank"];
-  }
+/** Die Armmenge, aus der der ausgelieferte Score gebildet wurde, sortiert. */
+export function armsOf(state: { hybridActive: boolean }): string[] {
   return state.hybridActive ? ["bm25", "vector"] : ["bm25"];
 }

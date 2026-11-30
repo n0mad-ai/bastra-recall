@@ -95,8 +95,7 @@ export interface BatchSubResult {
   score_kind?: "rrf" | "bm25";
   /** Kurzform von `score_kind === "bm25"`. */
   unfused?: boolean;
-  /** Welche ARME die Zahl gebildet haben. Feiner als `score_kind` und seit
-   *  dem Commons-Arm die eigentlich entscheidende Angabe — siehe
+  /** Welche ARME die Zahl gebildet haben. Feiner als `score_kind` — siehe
    *  {@link signatureOf}. */
   score_arms?: string[];
   /** Version der Score-Formel. */
@@ -156,11 +155,9 @@ function spaceOf(s: BatchSubResult): "rrf" | "bm25" {
  * Die VERGLEICHBARKEITS-Signatur eines Sub-Ergebnisses: Formelversion plus
  * Armmenge, sonst der Score-Raum.
  *
- * Codex-Gegenreview (P0): Verglichen wurde nur `score_kind`, und seit dem
- * Commons-Arm heißen mehrere verschiedene Zahlen `"rrf"` — BM25+Vector
- * (≤163.934), BM25+Vector+Commons (≤241.803), Kollaps-Rang+Commons (≤159.836).
- * Zwei Phrasierungen, von denen eine Commons-Treffer hatte und die andere
- * nicht, wurden damit per Best-Score gegeneinandergestellt: Der Dreiarm-Wert
+ * Codex-Gegenreview (P0): Verglichen wurde nur `score_kind`, aber mehrere
+ * verschiedene Zahlen heißen `"rrf"`. Zwei Phrasierungen mit verschiedener
+ * Armmenge wurden damit per Best-Score gegeneinandergestellt: Der höhere Wert
  * gewann, weil seine Skala höher reicht, nicht weil er besser passte. Gleiche
  * Zahl, gleiche Bauart — sonst wird über die RÄNGE fusioniert.
  */

@@ -7,7 +7,7 @@
  * the same fields on both (lean fields plus `matched_recall_when` and
  * `anchor_strength`), and a short or identifier-shaped tool query searches
  * hybrid on both; only the automatic hint lanes are routed to BM25. Conflict
- * flags, Commons hits and the default floor are deferred; hook lanes keep
+ * flags and the default floor are deferred; hook lanes keep
  * their payload.
  *
  * A real daemon HTTP server over a temporary vault, BM25 only (no embedding

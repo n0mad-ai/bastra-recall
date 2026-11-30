@@ -1,4 +1,4 @@
-# Bastra Commons — shared recall (#119 / #120) / Bastra Commons — geteilter Recall (#119 / #120)
+# Learned bridges — shared learned recall (#120) / Gelernte Brücken — geteilter Learned Recall (#120)
 
 [English](#english) · [Deutsch](#deutsch)
 
@@ -6,117 +6,22 @@
 
 ## English
 
-> **Status: on hold.** Commons stays in the free package and stays off by default. It is not promoted and not developed further until delivery that caps trust by origin ([#1482](https://github.com/n0mad-ai/bastra-recall/issues/1482)) is in place and there are users; then it will be decided again. The description below is the current behaviour for anyone who switches it on.
+Learned bridges widen recall with vocabulary this machine learned from your own
+recalls. They are **opt-in and off by default** (`sharedRecall.enabled`, `bastra
+bridges enable`, restart the daemon). Nothing leaves your machine on its own:
+contribution is a separate, explicit step that ends in a human-reviewed PR.
 
-Bastra Commons is a **separate, opt-in, default-OFF, PR-gated public Git repo** of
-community-proven engineering recipes — **never your private vault**. Reading it is
-one-way and read-only; every contribution goes through a human-reviewed PR. There is
-**no auto-egress**: nothing leaves your machine without an explicit, reviewed PR.
+**Where the pool lives (#648).** Bridges this machine mints — `bridges/` and
+`last-mint.json` — live in `~/.bastra/bridges` (override with
+`BASTRA_BRIDGES_PATH`). Before #648 they sat in the root of the former Bastra
+Commons checkout (`~/.bastra/commons`, override `BASTRA_COMMONS_PATH`). The first
+daemon start (or `bastra bridges …` command) after that upgrade copies an existing
+`bridges/` and `last-mint.json` from there to the new directory once; the
+originals stay where they were. The copy runs only while
+`~/.bastra/bridges/bridges` does not exist yet, so it never overwrites a pool
+minted there.
 
-Default repo: `https://github.com/n0mad-ai/bastra-commons`. Default clone path:
-`~/.bastra/commons` (override with `BASTRA_COMMONS_PATH`).
-
-`BASTRA_COMMONS_REPO` points the clone and the contribution PR at a different
-repo. It is **allowlisted** (#260): only `github.com/n0mad-ai/…` is accepted by
-default, and anything else — a different host, a different owner, a local path,
-an unparseable value — is refused before the clone and before the push, because
-the contribution path opens a PR against exactly this target and would ship your
-verification records there. To use another target on purpose, set
-`BASTRA_ALLOW_REMOTE_COMMONS=1`; every clone and every submission then prints the
-overridden target on one line, each time.
-
-### How it plugs into recall
-
-`bastra commons enable` git-clones (`--depth 1`) the repo and sets
-`commons.enabled` in `~/.bastra/cli-settings.json`. On the next daemon boot the
-clone is loaded **read-only** as a second BM25 index; its hits are fused into
-`recall` under `scope: commons`, ranked **just below** your personal memories.
-
-- Rank: `commonsRankFactor` = baseline `0.8`, raised by independent `works`
-  (up to +0.15), lowered by `fails`, clamped to `[0.5, 0.95]`
-  (`packages/daemon/src/commons-store.ts:86`). A recipe can never outrank a
-  personal hit, nor disappear entirely.
-- On an **id collision**, the personal memory wins — the commons hit is dropped
-  (`packages/daemon/src/tool-handlers.ts:244`).
-- The daemon **NEVER writes** the clone. Opt-in, restart-to-apply, read-only.
-
-Two shared layers live in the **same clone**, each with its own toggle:
-
-| Layer | Path | Toggle | CLI |
-|---|---|---|---|
-| Recipes + verifications | `recipes/`, `verifications/` | `commons.enabled` | `bastra commons` |
-| Bridges (shared learned-recall, #120) | `bridges/<lang>/*.json` | `sharedRecall.enabled` | `bastra bridges` |
-
-Both default OFF; both require a daemon restart to take effect. `commons.enabled`
-defaults to `false` (`settings.ts:235`); `sharedRecall.enabled` defaults to `false`
-(`settings.ts:245`). Bridges live *inside* the Commons clone, so `bastra bridges
-enable` only flips the toggle — you still need `bastra commons enable` to actually
-clone the repo.
-
-**Where the local pool lives (#648).** Bridges this machine mints — `bridges/`
-and `last-mint.json` — are per-box state and live in `~/.bastra/bridges`
-(override with `BASTRA_BRIDGES_PATH`), outside the Commons checkout, so a
-`git pull` of the clone never collides with them. Before #648 they sat in the
-Commons root. The first daemon start (or `bastra bridges …` command) after the
-upgrade copies an existing `<commons>/bridges` and `last-mint.json` to the new
-directory once; the originals stay where they were, so moving them aside or
-deleting them is up to you. The copy runs only while `~/.bastra/bridges/bridges`
-does not exist yet, so it never overwrites a pool minted there. Setting
-`BASTRA_BRIDGES_PATH` to the Commons root keeps the old layout.
-
-### What is shared
-
-Three artifact kinds. **None carries private vault content** — no memory bodies,
-and (for bridges) no memory ids.
-
-#### 1. Recipe — `recipes/<domain>/<slug>.md`
-
-A markdown file with bastra-memory-compatible frontmatter so `recall` indexes it
-without conversion:
-
-```yaml
-id: …
-title: …
-type: lesson
-scope: commons
-status: candidate | solution   # free-form label; the daemon does NOT compute it
-topic_path: […]
-tags: […]
-recall_when: […]               # highest-weighted search field
-summary: …
-context:
-  verified_in: "project (framework + version)"
-verifications: []
-```
-
-Body sections: `Problem` / `Context` / `Failed paths` / `Solution (verified)` /
-`Verified in`. Authored deliberately as a public engineering solution — **not**
-extracted from your vault. Contributed by PR: CI checks schema, duplicates and
-spam — humans never gatekeep truth, records do.
-
-#### 2. Verification record — `verifications/<recipe-id>/<verifierHash>.json`
-
-The smallest evidence unit (`commons.ts:69`):
-
-```json
-{ "recipe_id": "…", "result": "works" | "fails",
-  "environment": { "os": "…", "arch": "…", "node": "…", "note": null },
-  "verifier": "…", "date": "YYYY-MM-DD" }
-```
-
-One record per verifier+recipe, overwritten on opinion change (history lives in
-git log). Written by `bastra commons verify <recipe-id> works|fails ["env note"]`,
-which best-effort auto-submits a Mini-PR (branch, commit, `push --force-with-lease`,
-`gh pr create`); if git/gh fail, the record stays local and the path is printed for
-a manual PR. What the daemon actually does with these records is **rank**, not
-status: at boot it tallies `works`/`fails` per recipe (`loadVerificationCounts`)
-and feeds them into `commonsRankFactor` (`commons.ts:138`) — more independent
-`works` nudge a recipe up (max +0.15), `fails` nudge it down, always inside the
-`[0.5, 0.95]` clamp so a recipe can never outrank a personal hit nor vanish. The
-`status` field above is a Commons-repo-side label, not a daemon-computed tier;
-nothing in the daemon reads it.
-
-#### 3. Bridge — `bridges/<lang>/*.json`
+### What a bridge is — `bridges/<lang>/*.json`
 
 A language-tagged **vocabulary-expansion rule, NOT a memory** (`bridges.ts:33`):
 
@@ -252,7 +157,7 @@ cannot hide behind an in-pool gain); no near case pushed out of the top 5; lift 
 below the null arm. `verify` prints the pool-level slices and a verdict per local
 bridge with the reasons; `contribute` also writes the passing bridges, scrubbed and
 signed with the pseudonymous `verifier`, to `~/.bastra/bridges/contribute/<lang>/`
-for a reviewed PR to the Commons repo. Nothing is pushed automatically. Only
+for a reviewed PR to the contribution repo (`n0mad-ai/bastra-commons`). Nothing is pushed automatically. Only
 confirmed, undemoted local bridges are measured one by one (on a 924-case log the
 check takes about a minute); the pool level always runs every fold's bridges.
 
@@ -278,9 +183,8 @@ verify.
 
 ### What stays private
 
-Your personal memories never leave the machine — the clone is read-only and the
-daemon never writes the synced repo. Before any bridge *could* be contributed,
-`scrubBridge` (`bridges.ts:142`) drops every term that looks sensitive
+Your personal memories never leave the machine. Before any bridge *could* be
+contributed, `scrubBridge` (`bridges.ts:142`) drops every term that looks sensitive
 (`LOOKS_SENSITIVE`, `bridges.ts:124`):
 
 - any digit (`\d`) → ids, versions, dates, ticket numbers
@@ -293,34 +197,27 @@ If fewer than 1 trigger or fewer than `MIN_SHARE_TERMS` (2) expansion terms
 survive, the bridge is **not shared** (returns `null`). By construction a bridge
 already holds only lowercase distinctive terms (≥4 chars, stopwords filtered) plus
 a language and an evidence count. Defense-in-depth on the **read** side too
-(`bridges.ts:182`): the loader caps term length on the foreign clone so a hostile
-bridge can't inject an oversized token into your query.
+(`bridges.ts:182`): the loader caps term length, so a hostile bridge file can't
+inject an oversized token into your query.
 
 The local bridge pool and the contribution path are independent — toggling
 `sharedRecall` off means neither the pool nor any contribution runs. Even enabled,
-with no cloned `bridges/` dir the pool is empty and the layer is a deliberate
-no-op (`expandQuery` returns the query untouched).
+with no `bridges/` dir the pool is empty and the layer is a deliberate no-op
+(`expandQuery` returns the query untouched).
 
 **The scrub is explicitly best-effort — the real guarantee is the PR review gate**
-(`bridges.ts:18`): a human sees every contributed recipe, verification, and bridge.
+(`bridges.ts:18`): a human sees every contributed bridge.
 
 ### Pseudonymity
 
-The verifier id is `sha256(git user.email).slice(0, 12)` (`commons.ts:100`), used
-as the verification filename and the bridge `verifier`. Your real name appears only
-in the PR; the hash just makes filenames deterministic (one record per
-user+solution).
+The verifier id is `sha256(git user.email).slice(0, 12)` (`verifierId` in
+`cli/bridges.ts`), used as the bridge `verifier`. Your real name appears only in
+the PR; the hash just makes the signature deterministic.
 
 ### CLI quick reference
 
 ```bash
-bastra commons enable      # clone read-only + flip commons.enabled (restart daemon)
-bastra commons update      # git pull --ff-only the clone
-bastra commons disable     # flip toggle off (clone kept)
-bastra commons status      # enabled-state + clone presence
-bastra commons verify <recipe-id> works|fails ["env note"]   # record + best-effort PR
-
-bastra bridges enable      # flip sharedRecall.enabled (needs commons cloned first)
+bastra bridges enable      # flip sharedRecall.enabled (restart daemon)
 bastra bridges language <tag|auto>   # query-language override (default: auto — every folder)
 bastra bridges live <on|off>         # let bridges widen the query (default off: shadow, logged only)
 bastra bridges mint [days] # mint bridges from in-band reaches
@@ -330,133 +227,34 @@ bastra bridges contribute [days]     # same check, stages passing bridges for a 
 bastra bridges status      # enabled-state, query expansion live/shadow, pool size per language, repo path
 ```
 
-### Licensing
-
-Recipe **texts**: CC BY 4.0 (reuse freely, credit authors). Code **snippets**
-inside recipes: CC0 1.0 (paste into any codebase, no attribution).
-
 ### Key files
 
-- `packages/daemon/src/cli/commons.ts` — enable/update/verify, verifier id
-- `packages/daemon/src/commons-store.ts` — clone path, verification records, rank factor (read by the daemon)
-- `packages/daemon/src/cli/bridges.ts` — bridges CLI (enable/mint/harvest/contribute)
+- `packages/daemon/src/cli/bridges.ts` — bridges CLI (enable/mint/harvest/contribute), verifier id
 - `packages/daemon/src/learned-recall/bridges.ts` — Bridge type, mint, scrub, pool
-- `packages/daemon/src/learned-recall/pool-path.ts` — local bridge pool path and its one-time move out of the Commons clone
+- `packages/daemon/src/learned-recall/pool-path.ts` — local bridge pool path and its one-time move out of the former Commons checkout
 - `packages/daemon/src/learned-recall/harvest.ts` — reach reconstruction + harvest
-- `packages/daemon/src/settings.ts` — `getCommonsEnabled` / `getSharedRecallEnabled`
-- `packages/daemon/src/tool-handlers.ts:244` — recall fusion + id-collision rule
+- `packages/daemon/src/settings.ts` — `getSharedRecallEnabled`
 
 <a id="deutsch"></a>
 
 ## Deutsch
 
-> **Stand: ruht.** Commons bleibt im freien Paket und standardmäßig aus. Es wird nicht beworben und nicht weiterentwickelt, bis eine Auslieferung steht, die das Vertrauen nach Herkunft begrenzt ([#1482](https://github.com/n0mad-ai/bastra-recall/issues/1482)), und es Nutzer gibt; dann wird neu entschieden. Die Beschreibung unten gilt für alle, die es einschalten.
+Gelernte Brücken erweitern die Suche um Vokabular, das dieser Rechner aus deinen
+eigenen Recalls gelernt hat. Sie sind **freiwillig und standardmäßig aus**
+(`sharedRecall.enabled`, `bastra bridges enable`, danach Daemon neu starten). Nichts
+verlässt deinen Rechner von selbst: Ein Beitrag ist ein eigener, ausdrücklicher
+Schritt, der in einem von Menschen geprüften PR endet.
 
-Bastra Commons ist ein **separates, optionales, standardmäßig ausgeschaltetes, per PR abgesichertes öffentliches Git-Repo** mit von der Community erprobten Engineering-Rezepten — **niemals dein privater Vault**. Das Lesen läuft nur in eine Richtung und nur lesend; jeder Beitrag durchläuft einen von Menschen geprüften PR. Es gibt
-**keinen automatischen Datenabfluss**: Nichts verlässt deinen Rechner ohne einen ausdrücklichen, geprüften PR.
+**Wo der Pool liegt (#648).** Bridges, die dieser Rechner erzeugt — `bridges/` und
+`last-mint.json` —, liegen in `~/.bastra/bridges` (überschreibbar mit
+`BASTRA_BRIDGES_PATH`). Vor #648 lagen sie im Wurzelverzeichnis des früheren
+Bastra-Commons-Klons (`~/.bastra/commons`, überschreibbar mit `BASTRA_COMMONS_PATH`).
+Der erste Daemon-Start (oder `bastra bridges …`-Befehl) nach jenem Update kopiert ein
+vorhandenes `bridges/` und `last-mint.json` von dort einmalig in das neue Verzeichnis;
+die Originale bleiben liegen. Die Kopie läuft nur, solange `~/.bastra/bridges/bridges`
+noch nicht existiert, überschreibt also nie einen dort erzeugten Pool.
 
-Standard-Repo: `https://github.com/n0mad-ai/bastra-commons`. Standard-Klonpfad:
-`~/.bastra/commons` (überschreibbar mit `BASTRA_COMMONS_PATH`).
-
-`BASTRA_COMMONS_REPO` richtet den Klon und den Beitrags-PR auf ein anderes
-Repo aus. Die Variable ist **per Allowlist beschränkt** (#260): Standardmäßig wird nur `github.com/n0mad-ai/…` akzeptiert; alles andere — ein anderer Host, ein anderer Owner, ein lokaler Pfad,
-ein nicht auswertbarer Wert — wird vor dem Klonen und vor dem Push abgelehnt, weil
-der Beitragsweg genau gegen dieses Ziel einen PR öffnet und deine
-Verifikationsdatensätze dorthin schicken würde. Willst du bewusst ein anderes Ziel nutzen, setze
-`BASTRA_ALLOW_REMOTE_COMMONS=1`; dann gibt jeder Klon und jede Einreichung das
-überschriebene Ziel jedes Mal in einer Zeile aus.
-
-### Wie es an Recall angebunden ist
-
-`bastra commons enable` klont das Repo per Git (`--depth 1`) und setzt
-`commons.enabled` in `~/.bastra/cli-settings.json`. Beim nächsten Daemon-Start wird der
-Klon **nur lesend** als zweiter BM25-Index geladen; seine Treffer fließen unter `scope: commons` in
-`recall` ein und stehen im Ranking **direkt unter** deinen persönlichen Erinnerungen.
-
-- Rang: `commonsRankFactor` = Basiswert `0.8`, erhöht durch unabhängige `works`
-  (bis zu +0.15), gesenkt durch `fails`, begrenzt auf `[0.5, 0.95]`
-  (`packages/daemon/src/commons-store.ts:86`). Ein Rezept kann nie über einem
-  persönlichen Treffer landen und auch nie ganz verschwinden.
-- Bei einer **ID-Kollision** gewinnt die persönliche Erinnerung — der Commons-Treffer wird verworfen
-  (`packages/daemon/src/tool-handlers.ts:244`).
-- Der Daemon **schreibt NIE** in den Klon. Optional, wirksam nach Neustart, nur lesend.
-
-Zwei geteilte Ebenen liegen im **selben Klon**, jede mit eigenem Schalter:
-
-| Ebene | Pfad | Schalter | CLI |
-|---|---|---|---|
-| Rezepte + Verifikationen | `recipes/`, `verifications/` | `commons.enabled` | `bastra commons` |
-| Bridges (geteilter Learned-Recall, #120) | `bridges/<lang>/*.json` | `sharedRecall.enabled` | `bastra bridges` |
-
-Beide sind standardmäßig AUS; beide werden erst nach einem Daemon-Neustart wirksam. `commons.enabled`
-ist standardmäßig `false` (`settings.ts:235`); `sharedRecall.enabled` ist standardmäßig `false`
-(`settings.ts:245`). Bridges liegen *innerhalb* des Commons-Klons, daher schaltet `bastra bridges
-enable` nur den Schalter um — um das Repo tatsächlich zu klonen, brauchst du weiterhin `bastra commons enable`.
-
-**Wo der lokale Pool liegt (#648).** Bridges, die dieser Rechner erzeugt — `bridges/`
-und `last-mint.json` —, sind rechnerbezogener Zustand und liegen in `~/.bastra/bridges`
-(überschreibbar mit `BASTRA_BRIDGES_PATH`), außerhalb des Commons-Klons, damit ein
-`git pull` des Klons nie mit ihnen kollidiert. Vor #648 lagen sie im Commons-Wurzelverzeichnis.
-Der erste Daemon-Start (oder `bastra bridges …`-Befehl) nach dem Update kopiert ein
-vorhandenes `<commons>/bridges` und `last-mint.json` einmalig in das neue Verzeichnis; die
-Originale bleiben liegen, ob du sie wegräumst oder löschst, entscheidest du. Die Kopie
-läuft nur, solange `~/.bastra/bridges/bridges` noch nicht existiert, überschreibt also nie
-einen dort erzeugten Pool. Wer `BASTRA_BRIDGES_PATH` auf das Commons-Verzeichnis setzt,
-behält das alte Layout.
-
-### Was geteilt wird
-
-Drei Artefaktarten. **Keine davon enthält private Vault-Inhalte** — keine Erinnerungstexte
-und (bei Bridges) keine Erinnerungs-IDs.
-
-#### 1. Rezept — `recipes/<domain>/<slug>.md`
-
-Eine Markdown-Datei mit bastra-memory-kompatiblem Frontmatter, sodass `recall` sie
-ohne Umwandlung indiziert:
-
-```yaml
-id: …
-title: …
-type: lesson
-scope: commons
-status: candidate | solution   # free-form label; the daemon does NOT compute it
-topic_path: […]
-tags: […]
-recall_when: […]               # highest-weighted search field
-summary: …
-context:
-  verified_in: "project (framework + version)"
-verifications: []
-```
-
-Abschnitte im Text: `Problem` / `Context` / `Failed paths` / `Solution (verified)` /
-`Verified in`. Bewusst als öffentliche Engineering-Lösung verfasst — **nicht**
-aus deinem Vault extrahiert. Beigetragen per PR: CI prüft Schema, Duplikate und
-Spam — nicht Menschen entscheiden über die Wahrheit, sondern Datensätze.
-
-#### 2. Verifikationsdatensatz — `verifications/<recipe-id>/<verifierHash>.json`
-
-Die kleinste Nachweiseinheit (`commons.ts:69`):
-
-```json
-{ "recipe_id": "…", "result": "works" | "fails",
-  "environment": { "os": "…", "arch": "…", "node": "…", "note": null },
-  "verifier": "…", "date": "YYYY-MM-DD" }
-```
-
-Ein Datensatz pro Verifizierer und Rezept; bei geänderter Einschätzung wird er überschrieben (die Historie steht im
-Git-Log). Geschrieben von `bastra commons verify <recipe-id> works|fails ["env note"]`,
-das nach bestem Bemühen automatisch einen Mini-PR einreicht (Branch, Commit, `push --force-with-lease`,
-`gh pr create`); schlagen git/gh fehl, bleibt der Datensatz lokal und der Pfad wird für
-einen manuellen PR ausgegeben. Was der Daemon tatsächlich mit diesen Datensätzen macht, ist **Ranking**, nicht
-Status: Beim Start zählt er `works`/`fails` pro Rezept (`loadVerificationCounts`)
-und speist sie in `commonsRankFactor` (`commons.ts:138`) ein — mehr unabhängige
-`works` schieben ein Rezept etwas nach oben (max. +0.15), `fails` schieben es nach unten, immer innerhalb der
-Begrenzung `[0.5, 0.95]`, sodass ein Rezept nie über einem persönlichen Treffer landet und nie verschwindet. Das
-obige Feld `status` ist ein Label auf Seite des Commons-Repos, keine vom Daemon berechnete Stufe;
-nichts im Daemon liest es.
-
-#### 3. Bridge — `bridges/<lang>/*.json`
+### Was eine Bridge ist — `bridges/<lang>/*.json`
 
 Eine sprachmarkierte **Regel zur Vokabularerweiterung, KEINE Erinnerung** (`bridges.ts:33`):
 
@@ -603,7 +401,7 @@ einem Gewinn im Pool); kein naher Fall aus den ersten 5 verdrängt; Verbesserung
 unter dem Null-Vergleich. `verify` zeigt die Teile auf Pool-Ebene und pro lokaler
 Bridge ein Urteil mit Gründen; `contribute` schreibt die bestehenden Bridges zusätzlich
 bereinigt und mit dem pseudonymen `verifier` nach `~/.bastra/bridges/contribute/<lang>/`,
-für einen geprüften PR ans Commons-Repo. Automatisch gepusht wird nichts. Einzeln
+für einen geprüften PR ans Beitrags-Repo (`n0mad-ai/bastra-commons`). Automatisch gepusht wird nichts. Einzeln
 gemessen werden nur bestätigte, nicht abgewertete lokale Bridges (bei einem Protokoll
 mit 924 Fällen dauert die Prüfung etwa eine Minute); die Pool-Ebene läuft immer mit
 allen Bridges eines Folds.
@@ -631,10 +429,9 @@ Abwertung. Grund: Im Log des Maintainers (28.09.) verdrängten die gepoolten Bri
 
 ### Was privat bleibt
 
-Deine persönlichen Erinnerungen verlassen nie den Rechner — der Klon ist nur lesbar und der
-Daemon schreibt nie in das synchronisierte Repo. Bevor überhaupt eine Bridge beigetragen werden *könnte*,
-entfernt `scrubBridge` (`bridges.ts:142`) jeden Begriff, der sensibel aussieht
-(`LOOKS_SENSITIVE`, `bridges.ts:124`):
+Deine persönlichen Erinnerungen verlassen nie den Rechner. Bevor überhaupt eine Bridge
+beigetragen werden *könnte*, entfernt `scrubBridge` (`bridges.ts:142`) jeden Begriff,
+der sensibel aussieht (`LOOKS_SENSITIVE`, `bridges.ts:124`):
 
 - jede Ziffer (`\d`) → IDs, Versionen, Daten, Ticketnummern
 - jedes Pfad-, E-Mail- oder URL-Trennzeichen (`[/\\.@:]`)
@@ -646,34 +443,27 @@ Bleiben weniger als 1 Trigger oder weniger als `MIN_SHARE_TERMS` (2) Erweiterung
 übrig, wird die Bridge **nicht geteilt** (Rückgabe `null`). Konstruktionsbedingt enthält eine Bridge
 ohnehin nur kleingeschriebene markante Begriffe (≥4 Zeichen, Stoppwörter gefiltert) plus
 eine Sprache und einen Nachweiszähler. Mehrschichtige Absicherung auch auf der **Lese**seite
-(`bridges.ts:182`): Der Loader begrenzt die Begriffslänge im fremden Klon, damit eine böswillige
-Bridge kein übergroßes Token in deine Anfrage einschleusen kann.
+(`bridges.ts:182`): Der Loader begrenzt die Begriffslänge, damit eine böswillige
+Bridge-Datei kein übergroßes Token in deine Anfrage einschleusen kann.
 
 Der lokale Bridge-Pool und der Beitragsweg sind unabhängig voneinander — ist
-`sharedRecall` ausgeschaltet, läuft weder der Pool noch irgendein Beitrag. Selbst wenn es eingeschaltet ist,
-ist der Pool ohne geklontes `bridges/`-Verzeichnis leer und die Ebene bewusst
+`sharedRecall` ausgeschaltet, läuft weder der Pool noch irgendein Beitrag. Selbst wenn es
+eingeschaltet ist, ist der Pool ohne `bridges/`-Verzeichnis leer und die Ebene bewusst
 wirkungslos (`expandQuery` gibt die Anfrage unverändert zurück).
 
 **Die Bereinigung erfolgt ausdrücklich nur nach bestem Bemühen — die eigentliche Garantie ist die PR-Prüfung**
-(`bridges.ts:18`): Ein Mensch sieht jedes beigetragene Rezept, jede Verifikation und jede Bridge.
+(`bridges.ts:18`): Ein Mensch sieht jede beigetragene Bridge.
 
 ### Pseudonymität
 
-Die Verifizierer-ID ist `sha256(git user.email).slice(0, 12)` (`commons.ts:100`) und dient
-als Dateiname der Verifikation und als `verifier` der Bridge. Dein echter Name erscheint nur
-im PR; der Hash macht lediglich die Dateinamen deterministisch (ein Datensatz pro
-Nutzer und Lösung).
+Die Verifizierer-ID ist `sha256(git user.email).slice(0, 12)` (`verifierId` in
+`cli/bridges.ts`) und dient als `verifier` der Bridge. Dein echter Name erscheint nur
+im PR; der Hash macht die Signatur lediglich deterministisch.
 
 ### CLI-Kurzreferenz
 
 ```bash
-bastra commons enable      # clone read-only + flip commons.enabled (restart daemon)
-bastra commons update      # git pull --ff-only the clone
-bastra commons disable     # flip toggle off (clone kept)
-bastra commons status      # enabled-state + clone presence
-bastra commons verify <recipe-id> works|fails ["env note"]   # record + best-effort PR
-
-bastra bridges enable      # flip sharedRecall.enabled (needs commons cloned first)
+bastra bridges enable      # flip sharedRecall.enabled (restart daemon)
 bastra bridges language <tag|auto>   # query-language override (default: auto — every folder)
 bastra bridges live <on|off>         # let bridges widen the query (default off: shadow, logged only)
 bastra bridges mint [days] # mint bridges from in-band reaches
@@ -683,18 +473,10 @@ bastra bridges contribute [days]     # same check, stages passing bridges for a 
 bastra bridges status      # enabled-state, query expansion live/shadow, pool size per language, repo path
 ```
 
-### Lizenzierung
-
-Rezept-**Texte**: CC BY 4.0 (frei wiederverwendbar, Autoren nennen). Code-**Snippets**
-in Rezepten: CC0 1.0 (in jede Codebasis einfügbar, ohne Namensnennung).
-
 ### Wichtige Dateien
 
-- `packages/daemon/src/cli/commons.ts` — enable/update/verify, Verifizierer-ID
-- `packages/daemon/src/commons-store.ts` — Klon-Pfad, Verifikationseinträge, Rangfaktor (liest der Daemon)
-- `packages/daemon/src/cli/bridges.ts` — Bridges-CLI (enable/mint/harvest/contribute)
+- `packages/daemon/src/cli/bridges.ts` — Bridges-CLI (enable/mint/harvest/contribute), Verifizierer-ID
 - `packages/daemon/src/learned-recall/bridges.ts` — Bridge-Typ, Erzeugen, Bereinigen, Pool
-- `packages/daemon/src/learned-recall/pool-path.ts` — Pfad des lokalen Bridge-Pools und sein einmaliger Umzug aus dem Commons-Klon
+- `packages/daemon/src/learned-recall/pool-path.ts` — Pfad des lokalen Bridge-Pools und sein einmaliger Umzug aus dem früheren Commons-Klon
 - `packages/daemon/src/learned-recall/harvest.ts` — Rekonstruktion der Treffer + Ernte
-- `packages/daemon/src/settings.ts` — `getCommonsEnabled` / `getSharedRecallEnabled`
-- `packages/daemon/src/tool-handlers.ts:244` — Recall-Fusion + ID-Kollisionsregel
+- `packages/daemon/src/settings.ts` — `getSharedRecallEnabled`

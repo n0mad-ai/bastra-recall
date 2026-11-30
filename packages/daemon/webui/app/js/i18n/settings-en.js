@@ -218,9 +218,6 @@ export default {
     "Identifier of the experiment plan the results are reported against. Experiments only, otherwise leave empty.",
   "st.k.experiment.registration_version": "Registration version",
   "st.k.experiment.registration_version.d": "Version number of that experiment plan. Experiments only.",
-  "st.k.commons.enabled": "Bastra Commons",
-  "st.k.commons.enabled.d":
-    "Loads the community collection “Bastra Commons” (recipes from other users) as an extra, read-only search source. Your own memories stay untouched. Default: off. Restart required.",
   "st.k.sharedRecall.enabled": "Shared bridges",
   "st.k.sharedRecall.enabled.d":
     "Recall adds learned word bridges, shared via Git, to your search queries so you also find results worded differently. Optional, default: off. Restart required.",

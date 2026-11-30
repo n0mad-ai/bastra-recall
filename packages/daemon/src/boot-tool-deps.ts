@@ -23,8 +23,6 @@ export async function buildToolDeps(opts: {
   vault: Vault;
   search: SearchIndex;
   telemetry: Telemetry;
-  commonsSearch: SearchIndex | null;
-  commonsVerifications: Map<string, { works: number; fails: number }> | null;
   learnedBridges: BridgePool | null;
   sharedRecallLang: SupportedLanguage | null;
   evidenceGateOn: boolean;
@@ -39,8 +37,6 @@ export async function buildToolDeps(opts: {
     vault,
     search,
     telemetry,
-    commonsSearch,
-    commonsVerifications,
     learnedBridges,
     sharedRecallLang,
     evidenceGateOn,
@@ -125,8 +121,6 @@ export async function buildToolDeps(opts: {
     search,
     telemetry,
     vaultPath: vaultPath,
-    commonsSearch,
-    commonsVerifications,
     learnedBridges,
     sharedRecallLang,
     primaryLanguage,

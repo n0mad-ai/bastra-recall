@@ -8,11 +8,8 @@ const en = {
   migrateFailed: (from: string, to: string, message: string) =>
     `! could not copy the bridges pool from ${from} to ${to} (${message})\n`,
   enabled: "✓ shared learned-recall enabled — restart the daemon to load it\n",
-  noClone: "  note: bridges live in the Commons repo — run 'bastra commons enable' to clone it first\n",
-  noPool:
-    "  note: the Commons repo has no bridges/ yet; the pool is empty (recall unchanged) until bridges are added\n",
+  noPool: "  note: no bridges yet; the pool is empty (recall unchanged) until 'bastra bridges mint' adds some\n",
   disabled: "✓ shared learned-recall disabled — restart the daemon to apply\n",
-  update: "bridges sync with the Commons repo — run 'bastra commons update' to pull the latest\n",
   languageOverride: (current: string | null | undefined) =>
     `query-language override: ${current ?? "(auto — every language folder)"}\n`,
   languageCleared: "✓ query-language override cleared — queries consult every language folder\n",
@@ -77,7 +74,7 @@ const en = {
     `pool: ${pool} · repo: ${repo}\n` +
     `${mint}\n`,
   unknownSub: (sub: string) =>
-    `unknown bridges subcommand '${sub}' — use enable|disable|status|language|live|mint|harvest|update|verify|contribute\n`,
+    `unknown bridges subcommand '${sub}' — use enable|disable|status|language|live|mint|harvest|verify|contribute\n`,
 };
 export type BridgesWords = typeof en;
 
@@ -85,11 +82,9 @@ const de: BridgesWords = {
   migrateFailed: (from: string, to: string, message: string) =>
     `! der Brücken-Pool ließ sich nicht von ${from} nach ${to} kopieren (${message})\n`,
   enabled: "✓ gemeinsame gelernte Suche eingeschaltet — den Daemon neu starten, um sie zu laden\n",
-  noClone: "  Hinweis: Brücken liegen im Commons-Repo — zuerst 'bastra commons enable' ausführen, um es zu klonen\n",
   noPool:
-    "  Hinweis: das Commons-Repo hat noch kein bridges/; der Pool bleibt leer (Suche unverändert), bis Brücken dazukommen\n",
+    "  Hinweis: noch keine Brücken; der Pool bleibt leer (Suche unverändert), bis 'bastra bridges mint' welche bildet\n",
   disabled: "✓ gemeinsame gelernte Suche ausgeschaltet — den Daemon neu starten, damit es gilt\n",
-  update: "Brücken kommen mit dem Commons-Repo — 'bastra commons update' holt den neuesten Stand\n",
   languageOverride: (current: string | null | undefined) =>
     `festgelegte Suchsprache: ${current ?? "(automatisch — jeder Sprachordner)"}\n`,
   languageCleared: "✓ festgelegte Suchsprache entfernt — Suchen ziehen jeden Sprachordner heran\n",
@@ -157,7 +152,7 @@ const de: BridgesWords = {
     `Pool: ${pool} · Repo: ${repo}\n` +
     `${mint}\n`,
   unknownSub: (sub: string) =>
-    `unbekannter Brücken-Unterbefehl '${sub}' — möglich sind enable|disable|status|language|live|mint|harvest|update|verify|contribute\n`,
+    `unbekannter Brücken-Unterbefehl '${sub}' — möglich sind enable|disable|status|language|live|mint|harvest|verify|contribute\n`,
 };
 
 export const BRIDGES_WORDS: Readonly<Record<string, BridgesWords>> = { en, de };

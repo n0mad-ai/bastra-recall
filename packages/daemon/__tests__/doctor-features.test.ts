@@ -44,7 +44,6 @@ function allOff(): FeatureState {
     promptImpact: false,
     coverageMap: false,
     docsMode: "off",
-    commons: false,
     bridges: false,
     ui: false,
     archive: "off",
@@ -67,7 +66,6 @@ function allOn(): FeatureState {
     promptImpact: true,
     coverageMap: true,
     docsMode: "suggest",
-    commons: true,
     bridges: true,
     ui: true,
     archive: "bastra",
@@ -155,7 +153,6 @@ test("optional features that are off are marked intentional, never with the off 
     ["change impact in prompts (experimental)", /bastra config set promptImpact\.enabled true/],
     ["coverage map from test runs (experimental)", /bastra config set coverageMap\.enabled true/],
     ["product docs", /bastra config set docs\.mode suggest/],
-    ["Bastra Commons", /bastra commons enable/],
     ["shared recall bridges", /bastra bridges enable/],
     ["vault map", /bastra config set ui\.enabled true/],
     ["archiving rm + git snapshots (Claude Code)", /bastra config set archive\.enabled on/],
@@ -278,6 +275,7 @@ test("collectFeatureState reads settings, the vault marker and the env switches"
       reflex: { enabled: false },
       redaction: { enabled: false },
       docs: { mode: "suggest" },
+      // A file from before Bastra Commons was removed: the stale group is ignored.
       commons: { enabled: true },
     })
   );
@@ -293,7 +291,7 @@ test("collectFeatureState reads settings, the vault marker and the env switches"
   assert.equal(set.redaction, false);
   assert.equal(set.codeAwareness.offByEnv, true);
   assert.equal(set.docsMode, "suggest");
-  assert.equal(set.commons, true);
+  assert.equal("commons" in set, false);
 });
 
 /**

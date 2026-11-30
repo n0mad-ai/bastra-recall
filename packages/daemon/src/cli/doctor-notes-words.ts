@@ -37,7 +37,7 @@ const en = {
   bridgesChurn: (demoted: number, archived: number, days: number) =>
     `· ${demoted} bridge(s) demoted, ${archived} archived in the last ${days} days — ` +
     "fired without leading to a load or acted-on episode (#129), or minted from machine text (#704); " +
-    "see bridges/archive/log.jsonl in the Commons clone, move a file back to restore it",
+    "see bridges/archive/log.jsonl in ~/.bastra/bridges, move a file back to restore it",
   bridgesLive: "· query expansion: live — bridges widen recall queries ('bastra bridges live off' returns to shadow)",
   bridgesShadow:
     "· query expansion: shadow — fires are logged (bridge_expansion, applied: false), the ranking is unchanged; " +
@@ -102,7 +102,7 @@ const de: DoctorNotesWords = {
   bridgesChurn: (demoted, archived, days) =>
     `· ${demoted} Brücke(n) herabgestuft, ${archived} archiviert in den letzten ${days} Tagen — ` +
     "ausgelöst, ohne zu einem Laden oder einer genutzten Episode zu führen (#129), oder aus Maschinentext gebildet (#704); " +
-    "siehe bridges/archive/log.jsonl im Commons-Klon, eine Datei zurückschieben stellt sie wieder her",
+    "siehe bridges/archive/log.jsonl in ~/.bastra/bridges, eine Datei zurückschieben stellt sie wieder her",
   bridgesLive:
     "· Anfrageerweiterung: live — Brücken erweitern Suchanfragen ('bastra bridges live off' schaltet zurück in den Schatten)",
   bridgesShadow:

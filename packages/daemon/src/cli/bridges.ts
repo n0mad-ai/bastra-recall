@@ -1,24 +1,23 @@
 /**
  * `bastra bridges` — the shared learned-recall layer (#120).
  *
- * Bridges live IN the Bastra Commons repo (alongside recipes/ and verifications/),
- * under bridges/<lang>/*.json. So they share the Commons clone, sync, and PR-gated
- * contribution model — `bastra commons enable` clones the repo; `bastra bridges enable`
- * just flips the separate sharedRecall toggle so the daemon loads the bridge pool
- * from that clone and uses it to widen recall queries. The daemon NEVER writes the
- * synced repo; sharing goes through PRs.
+ * The pool lives in `bridgesPath()` (~/.bastra/bridges since #648) under
+ * bridges/<lang>/*.json. `bastra bridges enable` flips the sharedRecall toggle so
+ * the daemon loads that pool and uses it to widen recall queries. Sharing goes
+ * through PRs only.
  *
  * A bridge is a language-tagged vocabulary-expansion rule {lang, trigger_terms,
  * expansion_terms} — no memory id or vault content (see learned-recall/bridges.ts).
  *
  * Local-first: toggle off ⇒ the daemon never builds the pool; nothing leaves the
  * machine. Contribution is opt-in and PR-only — there is no auto-egress.
- * ("Never writes" means the SYNCED content / no egress: local mints — CLI or
- * the daemon's own #353 schedule — write new local bridge files into
- * `bridgesPath()`, ~/.bastra/bridges since #648, outside the clone; they only
- * ever leave via the PR flow.)
+ * (Local mints — CLI or the daemon's own #353 schedule — write new local bridge
+ * files into `bridgesPath()`; they only ever leave via the PR flow.)
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { SearchIndex, Vault } from "@bastra-recall/core";
 import {
@@ -32,8 +31,6 @@ import {
   resolveGenerationModel,
 } from "../settings.js";
 import { envFirst } from "../env.js";
-import { commonsPath } from "../commons-store.js";
-import { COMMONS_REPO_URL, verifierId } from "./commons.js";
 import {
   BridgePool,
   distinctiveTerms,
@@ -55,10 +52,22 @@ import { contributionVerdict, verifyBridges, STRATA, SERVING_K, type VerifyRepor
 import { ollamaChat, listOllamaModels, resolveRerankModel } from "../learned-recall/reranker.js";
 import { isSupportedLanguage, SUPPORTED_LANGUAGES } from "../learned-recall/language.js";
 import { recordRerankVerdicts, type RerankVerdict } from "../training-signal.js"; // #1128-capture
-import { bridgesPath, migrateBridgesPool } from "../learned-recall/pool-path.js";
+import { bridgesPath, legacyPoolRoot, migrateBridgesPool } from "../learned-recall/pool-path.js";
 import { usageWordsIn } from "./usage-words.js";
 import { bridgesWordsIn } from "./bridges-words.js";
 import { taskCliLanguage } from "./task-cli-words.js";
+
+/** Where `bastra bridges contribute` points the reviewed PR. */
+const BRIDGES_CONTRIBUTION_REPO = "https://github.com/n0mad-ai/bastra-commons";
+
+/** Pseudonymous, stable verifier key: a short hash of the git email. The real
+ *  name only appears in the PR; the hash just makes the signature deterministic. */
+function verifierId(): string {
+  const r = spawnSync("git", ["config", "user.email"], { stdio: ["ignore", "pipe", "ignore"], timeout: 5_000 });
+  const email = r.status === 0 ? String(r.stdout).trim() : "";
+  const seed = email || `${homedir()}`;
+  return createHash("sha256").update(seed).digest("hex").slice(0, 12);
+}
 
 /** #129: how deep the held-out check reads the ranking. Beyond it a gold
  *  counts as not found (reciprocal rank 0). */
@@ -81,7 +90,7 @@ export function formatVerifyReport(r: VerifyReport): string {
 
 /** #129: write each eligible bridge, scrubbed and signed with the pseudonymous
  *  verifier id, to <bridgesPath>/contribute/<lang>/<id>.json — the files a PR
- *  would add to the Commons repo. Returns what was staged. */
+ *  would add to the contribution repo. Returns what was staged. */
 function stageContribution(bridges: Bridge[]): Bridge[] {
   const verifier = verifierId();
   const date = new Date().toISOString().slice(0, 10);
@@ -108,29 +117,19 @@ export async function cmdBridges(opts: { sub: string | null; positional?: string
   try {
     migrateBridgesPool();
   } catch (err) {
-    process.stderr.write(w.migrateFailed(commonsPath(), bridgesPath(), (err as Error).message));
+    process.stderr.write(w.migrateFailed(legacyPoolRoot(), bridgesPath(), (err as Error).message));
   }
   switch (sub) {
     case "enable": {
       await setSharedRecallEnabled(true);
-      const cloned = existsSync(join(commonsPath(), ".git"));
       const hasPool = existsSync(join(bridgesPath(), "bridges"));
       process.stdout.write(w.enabled);
-      if (!cloned) {
-        process.stdout.write(w.noClone);
-      } else if (!hasPool) {
-        process.stdout.write(w.noPool);
-      }
+      if (!hasPool) process.stdout.write(w.noPool);
       return 0;
     }
     case "disable": {
       await setSharedRecallEnabled(false);
       process.stdout.write(w.disabled);
-      return 0;
-    }
-    case "update": {
-      // Bridges sync with the Commons repo; there is no separate remote to pull.
-      process.stdout.write(w.update);
       return 0;
     }
     case "language": {
@@ -350,9 +349,7 @@ export async function cmdBridges(opts: { sub: string | null; positional?: string
       process.stdout.write(w.passGate(eligible.length, local.length));
       if (sub === "verify" || eligible.length === 0) return 0;
       const staged = stageContribution(eligible);
-      process.stdout.write(
-        w.staged(staged.length, join(bridgesPath(), "contribute"), COMMONS_REPO_URL.replace(/\.git$/, ""))
-      );
+      process.stdout.write(w.staged(staged.length, join(bridgesPath(), "contribute"), BRIDGES_CONTRIBUTION_REPO));
       return 0;
     }
     case "status": {

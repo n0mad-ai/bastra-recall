@@ -209,9 +209,9 @@ test("recallHandler (#351 guard): a duplicate query is collapsed, the result say
 
 /**
  * Codex-Gegenreview (P0): Zwei Sub-Ergebnisse können BEIDE `score_kind: "rrf"`
- * melden und trotzdem in verschiedenen Zahlenräumen liegen — eine Phrasierung
- * mit Commons-Treffern reicht bis 241.803, eine ohne bis 163.934. Der
- * Best-Score-Merge stellte den Dreiarm-Wert nach vorn, weil seine Skala höher
+ * melden und trotzdem in verschiedenen Zahlenräumen liegen — eine Armmenge mit
+ * einem dritten Arm reicht höher als eine mit zwei. Der Best-Score-Merge
+ * stellte den Dreiarm-Wert nach vorn, weil seine Skala höher
  * reicht, nicht weil er besser passte. Verglichen wird deshalb die ARMMENGE.
  */
 test("verschiedene Armmengen werden über die Ränge fusioniert, nicht über die Zahlen", () => {
@@ -222,9 +222,9 @@ test("verschiedene Armmengen werden über die Ränge fusioniert, nicht über die
     score_version: "rrf-1",
   };
   const dreiarm = {
-    hits: [{ id: "mit-commons", score: 230 }],
+    hits: [{ id: "dreiarm-treffer", score: 230 }],
     score_kind: "rrf" as const,
-    score_arms: ["bm25", "commons", "vector"],
+    score_arms: ["bm25", "extra", "vector"],
     score_version: "rrf-1",
   };
 

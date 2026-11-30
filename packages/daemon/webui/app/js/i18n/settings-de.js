@@ -220,9 +220,6 @@ export default {
     "Kennung der Versuchsplanung, gegen die die Ergebnisse berichtet werden. Nur für Versuche, sonst leer lassen.",
   "st.k.experiment.registration_version": "Registrierungsversion",
   "st.k.experiment.registration_version.d": "Versionsnummer dieser Versuchsplanung. Nur für Versuche.",
-  "st.k.commons.enabled": "Bastra Commons",
-  "st.k.commons.enabled.d":
-    "Lädt die Community-Sammlung „Bastra Commons“ (Rezepte anderer Nutzer) als zusätzliche, schreibgeschützte Suchquelle. Deine eigenen Memories bleiben unverändert. Standard: aus. Neustart nötig.",
   "st.k.sharedRecall.enabled": "Gelernte Brücken",
   "st.k.sharedRecall.enabled.d":
     "Recall ergänzt deine Suchanfragen um gelernte Wortbrücken, die per Git geteilt werden, damit du auch Treffer findest, die anders formuliert sind. Freiwillig, Standard: aus. Neustart nötig.",

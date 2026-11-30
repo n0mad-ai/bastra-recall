@@ -164,15 +164,6 @@ export const SETTINGS_REGISTRY = {
       required: true,
     }),
   },
-  commons: {
-    enabled: setting(bool, {
-      area: "search",
-      label: "Bastra Commons",
-      default: false,
-      restartRequired: true,
-      required: true,
-    }),
-  },
   sharedRecall: {
     enabled: setting(bool, {
       area: "search",

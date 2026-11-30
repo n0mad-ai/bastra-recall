@@ -5,8 +5,8 @@ import { hostPaths, type HostPathOptions } from "../platform-paths.js";
  * Selection lists instead of y/n text prompts: vault location (create the
  * default or pick a folder), AI clients (multiselect, detected ones
  * preselected), stop-hook (claude-code, default on), semantic recall (enable /
- * keyword-only), generation text model (hardware-tiered), Bastra Commons +
- * shared bridges (opt-in, default off), auto-update mode, product-doc capture,
+ * keyword-only), generation text model (hardware-tiered), auto-update mode,
+ * product-doc capture,
  * and — only when this runs from an npx cache — the `bastra` command itself
  * (#317), which npx otherwise leaves off the PATH entirely.
  * Built on @clack/prompts; every prompt is cancellable (Ctrl-C → clean exit,
@@ -43,11 +43,9 @@ import { embeddingsWordsIn } from "./embeddings-words.js";
 import { installWordsIn } from "./install-words.js";
 import { enableSemanticRecall, enableGenerationModel, probeOllama, ollamaModelPresent } from "./ollama.js";
 import { detectHardware, recommendTextModel } from "./hardware.js";
-import { cmdCommons } from "./commons.js";
 import {
   resolveEmbeddingChoice,
   resolveGenerationModel,
-  setSharedRecallEnabled,
   setUpdateMode,
   setDocsMode,
   getUiEnabled,
@@ -519,48 +517,7 @@ export async function runInstallWizard(args: ParsedArgs): Promise<number> {
     }
   }
 
-  // ── 5. Bastra Commons — community recipe vault (read-only) ─────────────────
-  // Folds a public, curated recipe repo into recall as a second read-only index.
-  // Nothing of yours is shared: contributions go through PRs, never auto-egress.
-  let commonsOn = false;
-  {
-    const ans = await p.select({
-      message: w.commons,
-      options: [
-        { value: "off", label: w.notNow, hint: w.commonsLaterHint },
-        { value: "on", label: w.enable, hint: w.commonsOnHint },
-      ],
-      initialValue: "off",
-    });
-    if (bailed(ans)) {
-      p.cancel(w.cancel);
-      return 1;
-    }
-    commonsOn = ans === "on";
-  }
-
-  // ── 6. shared learned-recall bridges (opt-in, contributes via PR) ──────────
-  // Bridges live IN the Commons repo, so they only make sense once Commons is on.
-  // Enabling loads the shared vocabulary-expansion pool; contributing your own
-  // is a separate, explicit, PR-gated step — nothing auto-leaves the machine.
-  let bridgesOn = false;
-  if (commonsOn) {
-    const ans = await p.select({
-      message: w.bridges,
-      options: [
-        { value: "off", label: w.notNow, hint: w.bridgesLaterHint },
-        { value: "on", label: w.enable, hint: w.bridgesOnHint },
-      ],
-      initialValue: "off",
-    });
-    if (bailed(ans)) {
-      p.cancel(w.cancel);
-      return 1;
-    }
-    bridgesOn = ans === "on";
-  }
-
-  // ── 7. auto-update behavior ────────────────────────────────────────────────
+  // ── 5. auto-update behavior ────────────────────────────────────────────────
   let updateMode: UpdateMode = DEFAULT_UPDATE_MODE;
   {
     const ans = await p.select({
@@ -579,7 +536,7 @@ export async function runInstallWizard(args: ParsedArgs): Promise<number> {
     updateMode = ans as UpdateMode;
   }
 
-  // ── 8. product-doc capture ─────────────────────────────────────────────────
+  // ── 6. product-doc capture ─────────────────────────────────────────────────
   let docsMode: DocsMode = DEFAULT_DOCS_MODE;
   {
     const ans = await p.select({
@@ -598,7 +555,7 @@ export async function runInstallWizard(args: ParsedArgs): Promise<number> {
     docsMode = ans as DocsMode;
   }
 
-  // ── 9. vault map UI (#207) ─────────────────────────────────────────────────
+  // ── 7. vault map UI (#207) ─────────────────────────────────────────────────
   const uiBefore = await getUiEnabled();
   let uiOn = uiBefore;
   {
@@ -610,7 +567,7 @@ export async function runInstallWizard(args: ParsedArgs): Promise<number> {
     uiOn = ans === "on";
   }
 
-  // ── 10. the `bastra` command itself (#317) ─────────────────────────────────
+  // ── 8. the `bastra` command itself (#317) ──────────────────────────────────
   // Under npx there is no CLI on PATH when this finishes, and every next step
   // the docs name is a `bastra …` command. Asked here, executed at the very
   // end — and only on an explicit yes: installing globally without being told
@@ -769,27 +726,6 @@ export async function runInstallWizard(args: ParsedArgs): Promise<number> {
     const gr = await enableGenerationModel(textModel, { dryRun: false, language: language.language });
     if (gr.activated) p.log.success(w.textModelResult(gr.message));
     else p.log.warn(w.textModelLater(gr.message, textModel));
-  }
-
-  // Bastra Commons — clone + enable (read-only recall enrichment). cmdCommons
-  // streams git progress to stdout (like the ollama pull above), so no spinner.
-  let commonsOk = false;
-  if (commonsOn) {
-    p.log.step(w.commonsCloning);
-    const rc = await cmdCommons({ sub: "enable" });
-    commonsOk = rc === 0;
-    if (commonsOk) p.log.success(w.commonsOn);
-    else p.log.warn(w.commonsFailed);
-  }
-
-  // Shared learned-recall bridges — a settings toggle only (the pool lives IN the
-  // Commons clone). Enable only when that clone succeeded, else the daemon would
-  // report shared-recall ON with an empty pool and the state would misrepresent disk.
-  if (bridgesOn && commonsOk) {
-    await setSharedRecallEnabled(true);
-    p.log.success(w.bridgesOn);
-  } else if (bridgesOn) {
-    p.log.warn(w.bridgesSkipped);
   }
 
   // Auto-update + product-doc capture: plain settings writes, applied on next boot.

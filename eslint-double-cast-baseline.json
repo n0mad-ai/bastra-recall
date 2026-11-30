@@ -85,7 +85,7 @@
     "packages/daemon/__tests__/rulebook-phase4.test.ts": 1,
     "packages/daemon/__tests__/save-notice-lane.test.ts": 1,
     "packages/daemon/__tests__/save-quality-replaced-claim.test.ts": 5,
-    "packages/daemon/__tests__/score-space-merges.test.ts": 19,
+    "packages/daemon/__tests__/score-space-merges.test.ts": 1,
     "packages/daemon/__tests__/session-assembler.test.ts": 7,
     "packages/daemon/__tests__/session-context.test.ts": 3,
     "packages/daemon/__tests__/session-harvest-end.test.ts": 2,

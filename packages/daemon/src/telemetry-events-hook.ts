@@ -335,16 +335,15 @@ export interface HookRecallEvent extends BaseEvent, DimensionedEvent {
    * „unbekannt", nicht „rrf".
    */
   score_kind?: "rrf" | "bm25";
-  /** Der Raum von `candidate_pool`, SEPARAT geführt: Bei aktiven Commons kommt
-   *  der Pool aus der persönlichen Suche und `top_score` aus der Liste nach der
-   *  Commons-Runde — die beiden können auseinanderfallen. */
+  /** Der Raum von `candidate_pool`, SEPARAT geführt: Pool und `top_score`
+   *  können aus verschiedenen Räumen stammen. */
   candidate_pool_score_kind?: "rrf" | "bm25";
   /**
    * Die ARMMENGE und die FORMELVERSION des `candidate_pool` — dieselbe volle
    * Signatur, die `score_arms`/`score_version` für `top_score` tragen.
    *
    * Codex-Gegenreview (P1): Der Pool trug nur seinen `score_kind`. Gemessen:
-   * `top_score: 150` aus drei Armen (bm25+commons+vector) gegen einen Pool mit
+   * `top_score: 150` aus drei Armen gegen einen Pool mit
    * Spitzenwert 80 aus zwei Armen (bm25+vector) — beide meldeten `"rrf"`, also
    * hielt `extractCandidatePools()` sie für denselben Raum und las 150 als
    * Pool-Score. Ein schwacher persönlicher Recall wurde damit nie zum
@@ -361,8 +360,7 @@ export interface HookRecallEvent extends BaseEvent, DimensionedEvent {
    *  unvergleichbare Räume vergleichbar aussehen. */
   candidate_pool_score_version?: string;
   /** Welche ARME den Score gebildet haben, sortiert — siehe `score-space.ts`.
-   *  Feiner als `score_kind`, und seit dem Commons-Arm die Dimension, an der
-   *  Vergleichbarkeit hängt. */
+   *  Feiner als `score_kind`: die Dimension, an der Vergleichbarkeit hängt. */
   score_arms?: string[];
   /** Version der Score-FORMEL. Ohne sie wäre eine spätere Formeländerung
    *  historisch nicht auswertbar: Zwei Zeilen mit derselben Armmenge sähen

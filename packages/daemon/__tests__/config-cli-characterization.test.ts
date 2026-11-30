@@ -213,7 +213,14 @@ const CASES: Case[] = [
     ],
   },
   // Remaining registry keys (#1510): where the CLI refuses a key, the refusal is the golden value.
-  ...bool("commons.enabled"),
+  // Bastra Commons was removed: its former key is refused as unknown.
+  {
+    name: "commons.enabled (removed)",
+    runs: [
+      ["set", "commons.enabled", "true"],
+      ["get", "commons.enabled"],
+    ],
+  },
   ...bool("sharedRecall.enabled"),
   ...bool("sharedRecall.live"),
   ...bool("evidenceGate.enabled", "BASTRA_EVIDENCE_GATE"),

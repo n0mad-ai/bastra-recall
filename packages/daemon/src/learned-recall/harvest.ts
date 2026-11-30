@@ -331,7 +331,7 @@ interface ScoreSpace {
  * Sind zwei Scores im selben Raum — und damit gegeneinander lesbar?
  *
  * Codex-Gegenreview (P1): Vorher wurde nur `score_kind` verglichen. Gemessen:
- * `top_score: 150` aus drei Armen (bm25+commons+vector, Skala bis 241.803)
+ * `top_score: 150` aus drei Armen (Skala bis 241.803)
  * gegen einen Pool mit Spitzenwert 80 aus zwei Armen (bm25+vector, Skala bis
  * 163.934) — beide melden `"rrf"`, also galten sie als derselbe Raum und die
  * 150 wurde als Pool-Score gelesen. Ein eigentlich schwacher persönlicher
@@ -383,8 +383,8 @@ export function extractCandidatePools(events: TelemetryEvent[]): CandidatePoolEn
       .map((p) => ({ id: p.id as string, score: p.score as number }));
     if (pool.length === 0) continue;
     // Zweiter Gegenreview: `top_score` und `candidate_pool` können aus
-    // verschiedenen Räumen kommen (Commons-Recall: der Pool aus der
-    // persönlichen Suche, `top_score` aus der Liste danach). Nur wenn beide
+    // verschiedenen Räumen kommen (ältere Events: der Pool aus der
+    // persönlichen Suche, `top_score` aus einer Liste danach). Nur wenn beide
     // denselben Raum nennen, darf `top_score` gegen den Pool gelesen werden;
     // sonst zählt der Pool-Spitzenwert, der garantiert im Pool-Raum liegt.
     //

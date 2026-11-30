@@ -7,7 +7,6 @@ import { searchDrafts, withDraftBudget, type DraftHit } from "./draft-search.js"
 import { missingVaultReason } from "./vault-presence.js";
 import { randomUUID } from "node:crypto";
 import { parseRecallArgs } from "./recall-args.js";
-import { scopeEquals } from "@bastra-recall/core/scope";
 import {
   hasUnresolvedConflict,
   type Memory,
@@ -27,8 +26,6 @@ import { armsOf, currentScoreVersion } from "./score-space.js";
 export { armsOf, SCORE_VERSION, currentScoreVersion } from "./score-space.js";
 import { computeSalienceShadow } from "./salience-shadow.js";
 import { computeTrustShadow, trustRankMode, usageForShadow } from "./trust-shadow.js";
-import { commonsRankFactor } from "./commons-store.js";
-import { fuseCommonsHits } from "./commons-fusion.js";
 import { expandQuery } from "./learned-recall/bridges.js";
 import { mergeBatchResults, dedupeQueries, batchDuplicateNote, withSupersession } from "./recall-batch.js";
 import { fitRecallWithReflexToBudget } from "./recall-budget.js";
@@ -77,10 +74,9 @@ export interface RecallResult {
   /**
    * P0/Codex-Gegenreview: WELCHE Arme diese Zahl gebildet haben, sortiert.
    *
-   * `score_kind: "rrf"` allein reicht seit dem Commons-Arm nicht mehr: Es
-   * bezeichnet BM25+Vector (Obergrenze 163.934), BM25+Vector+Commons
-   * (241.803) und den Kollaps-Pfad aus persönlichem Listenrang plus Commons
-   * (159.836). Zwei Scores sind nur innerhalb DERSELBEN Armmenge vergleichbar
+   * `score_kind: "rrf"` allein reicht nicht: Es bezeichnet BM25+Vector
+   * (Obergrenze 163.934) ebenso wie einen einarmigen Rang. Zwei Scores sind
+   * nur innerhalb DERSELBEN Armmenge vergleichbar
    * — wer Ergebnisse verschiedener Armmengen zusammenführt, muss über die
    * Ränge fusionieren statt über die Zahlen (siehe `recall-batch.ts`).
    */
@@ -409,7 +405,7 @@ async function recallAgainstVault(
   // Backfill-Batch den Breaker öffnen und einen gesunden Hybrid-Recall
   // fälschlich als degraded loggen (bzw. ein Probe-Erfolg das Umgekehrte).
   const embeddingDegraded = deps.search.hasEmbeddings() && (deps.embeddingDegraded?.() ?? false);
-  let rawHits = deps.search.hasEmbeddings()
+  const rawHits = deps.search.hasEmbeddings()
     ? await deps.search.recallHybrid(expansion.query, recallOpts)
     : deps.search.recall(expansion.query, recallOpts);
 
@@ -418,58 +414,18 @@ async function recallAgainstVault(
   // Telemetrie am häufigsten auftrat: Der Vector-Arm lief in seine Deadline,
   // `recallHybrid` fiel auf rohes BM25 zurück, und der Handler nannte das
   // Ergebnis trotzdem hybrid.
-  // MUSS vor der Commons-Runde stehen: Die Fusion braucht die Antwort auf
-  // „liegen die persönlichen Scores schon auf der RRF-Skala?", um zwischen
-  // Addieren und Rang-Kollaps zu wählen (commons-fusion.ts).
   const degradedDuringCall = collector.degraded();
   const hybridActive = deps.search.hasEmbeddings() && !embeddingDegraded && degradedDuringCall === undefined;
-  // #121: der geloggte Kandidaten-Pool kommt aus der PERSÖNLICHEN Suche, also
-  // aus deren Raum — die Commons-Runde unten schreibt ihn nicht mit um.
+  // #121: der geloggte Kandidaten-Pool kommt aus derselben Suche, also aus
+  // deren Raum.
   const candidatePoolKind: "rrf" | "bm25" = hybridActive ? "rrf" : "bm25";
   // Codex-Gegenreview (P1): Der Pool trug bisher nur seinen `score_kind`.
   // Gemessen: `top_score: 150` aus drei Armen gegen einen Pool mit Spitzenwert
   // 80 aus zwei Armen — beide meldeten `"rrf"`, und `extractCandidatePools()`
   // las deshalb die 150 als Pool-Score. Der Pool braucht dieselbe volle
-  // Signatur wie der Haupt-Score. `commonsFused: false` ist kein Vergessen:
-  // Der Pool stammt aus der PERSÖNLICHEN Suche, die Commons-Runde schreibt ihn
-  // nicht mit um.
-  const candidatePoolArms = armsOf({ hybridActive, commonsFused: false });
+  // Signatur wie der Haupt-Score.
+  const candidatePoolArms = armsOf({ hybridActive });
 
-  // Bastra Commons (read-only Zusatz-Index): zweite BM25-Runde, per RRF über
-  // die RÄNGE fusioniert. Bei ID-Kollision gewinnt das persönliche Memory. Ein
-  // expliziter scope-Filter (außer "commons") überspringt die Fusion.
-  //
-  // Codex-Gegenreview: Vorher wurden die rohen Commons-BM25-Scores mit 0.8
-  // gedämpft und dann NUMERISCH gegen die persönlichen RRF-Scores sortiert.
-  // Das ist ein Vergleich zwischen zwei Skalen: die persönliche ist bei 163.934
-  // gedeckelt, die Commons-Skala nach oben offen — 80 % eines sechsstelligen
-  // BM25-Werts ist immer noch sechsstellig und gewann jedes Mal. Seit der
-  // Rang-Fusion (`commons-fusion.ts`) liegt alles in EINEM Raum.
-  //
-  // Zweiter Gegenreview: Commons zählt jetzt als DRITTER ARM auf den
-  // bestehenden persönlichen RRF-Score, statt die persönliche Liste erneut auf
-  // Listenränge zu kollabieren — sonst verlor ein beidarmiger Rang-1-Treffer
-  // die Hälfte seines Scores (163.934 → 81.967) und fiel unter jedes
-  // REQUIRED-Band, obwohl Commons zu ihm nichts beigetragen hatte.
-  let commonsFused = false;
-  let commonsOnly: Set<string> | undefined;
-  if (deps.commonsSearch && (!args.scope || scopeEquals(args.scope, "commons"))) {
-    const commonsHits = deps.commonsSearch.recall(query, { k: recallOpts.k, type: args.type });
-    if (commonsHits.length > 0) {
-      const ownIds = new Set(rawHits.map((hit) => hit.id));
-      commonsOnly = new Set(commonsHits.map((hit) => hit.id).filter((id) => !ownIds.has(id)));
-      rawHits = fuseCommonsHits(
-        rawHits,
-        commonsHits,
-        (id) => {
-          const v = deps.commonsVerifications?.get(id) ?? { works: 0, fails: 0 };
-          return commonsRankFactor(v.works, v.fails);
-        },
-        { personalFused: hybridActive }
-      ).slice(0, recallOpts.k ?? 5);
-      commonsFused = true;
-    }
-  }
   const latencyMs = Date.now() - t0;
 
   // Prong 3 (#50 / #9): Sub-Floor-Rauschen gar nicht erst zurückgeben.
@@ -484,15 +440,9 @@ async function recallAgainstVault(
   // UND KEIN zurückgegebener Hit lexikalisch anknüpft (weder recall_when- noch
   // Titel-Match). Rein informativ, filtert nichts.
   // `weak_result` und `no_home` sind für den fusionierten Pfad definiert — auf
-  // der rohen Skala sagen sie nichts. `hybridActive` steht oben, vor der
-  // Commons-Runde, weil die Fusion die Antwort selbst braucht.
+  // der rohen Skala sagen sie nichts.
   // Codex-Gegenreview: `score_kind` beschreibt die ZAHL, die serviert wird.
-  // Lief die Commons-Rang-Fusion, sind ALLE Scores auf die RRF-Skala
-  // umgeschrieben (auch die eines degradierten persönlichen Arms) — dann gibt
-  // es keinen rohen, unbegrenzten Wert mehr, den ein Band falsch lesen könnte.
-  // `weak_result`/`no_home` bleiben an `hybridActive` hängen: die beantworten
-  // eine andere Frage (waren sich zwei PERSÖNLICHE Arme einig?).
-  const scoreKind: "rrf" | "bm25" = hybridActive || commonsFused ? "rrf" : "bm25";
+  const scoreKind: "rrf" | "bm25" = hybridActive ? "rrf" : "bm25";
   // #421: derselbe Projekt-Scope-Filter wie auf dem Hook-Weg
   // (`recall-pipeline.ts`), vor den Ehrlichkeitsflags, damit sie das
   // beschreiben, was serviert wird. „Ohne Fusion" heißt hier: die servierte
@@ -518,13 +468,9 @@ async function recallAgainstVault(
     deps.vault,
     floor
   ).map((h) => withUpdated(withSupersession(h, deps.vault, sources.get(h.id)), deps.vault.get(h.id)));
-  // Codex-Gegenreview (P0): `score_kind: "rrf"` bezeichnet inzwischen MEHRERE
-  // verschiedene Zahlen — BM25+Vector (≤163.934), BM25+Vector+Commons
-  // (≤241.803) und den Kollaps-Pfad aus persönlichem Listenrang + Commons
-  // (≤159.836). Zwei „rrf"-Scores sind nur dann vergleichbar, wenn ihre
-  // ARMMENGE dieselbe ist; ohne diese Angabe stellte der Batch-Merge einen
-  // Dreiarm-Wert vor einen Zweiarm-Wert, ohne dass er besser passte.
-  const scoreArms = armsOf({ hybridActive, commonsFused });
+  // Codex-Gegenreview (P0): Zwei „rrf"-Scores sind nur dann vergleichbar,
+  // wenn ihre ARMMENGE dieselbe ist.
+  const scoreArms = armsOf({ hybridActive });
   const weakResult = isWeakResult(hits, hybridActive);
   // #230: the stricter claim — not just "nothing anchored" but "this fact has
   // no home here". Strict subset of weakResult, so it can only ever narrow it.
@@ -555,12 +501,7 @@ async function recallAgainstVault(
   // #487: die projizierten Treffer in Rangfolge — was das Budget gleich
   // beschneidet, ist genau das, was der Aufrufer sonst bekäme.
   const projected = (full ? hits : hits.map(toToolHit))
-    .map((hit) =>
-      withUpdated(
-        withSupersession(hit, deps.vault, sources.get(hit.id)),
-        commonsOnly?.has(hit.id) ? deps.commonsSearch?.loadFull(hit.id) : deps.vault.get(hit.id)
-      )
-    )
+    .map((hit) => withUpdated(withSupersession(hit, deps.vault, sources.get(hit.id)), deps.vault.get(hit.id)))
     .map(flagConflict);
   const budgeted = fitRecallWithReflexToBudget(
     projected,
@@ -645,10 +586,8 @@ async function recallAgainstVault(
           : undefined,
       candidate_pool: candidatePool.length > 0 ? candidatePool : undefined,
       // Zweiter Gegenreview: `top_score` und `candidate_pool` sind Zahlen,
-      // und eine Zahl ohne ihren Raum ist in der Auswertung wertlos. Bei
-      // aktiven Commons stammen die beiden sogar aus VERSCHIEDENEN Räumen —
-      // der Pool aus der persönlichen Suche, `top_score` aus der Liste nach
-      // der Commons-Runde. Ohne diese Felder lernte die Floor-Kalibrierung
+      // und eine Zahl ohne ihren Raum ist in der Auswertung wertlos. Ohne
+      // diese Felder lernte die Floor-Kalibrierung
       // und das Bridge-Harvesting „schwache" Fälle aus rohen BM25-Werten.
       score_kind: scoreKind,
       score_arms: scoreArms,

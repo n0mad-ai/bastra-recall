@@ -19,7 +19,6 @@ import { cmdEmbeddings } from "./cli/embeddings-cmd.js";
 import { cmdModels, modelNoticeAfterCommand } from "./cli/models-cmd.js";
 import { cmdToken } from "./cli/token.js";
 import { cmdOAuth } from "./cli/oauth-cmd.js";
-import { cmdCommons } from "./cli/commons.js";
 import { cmdCode } from "./cli/code-cmd.js";
 import { cmdBridges } from "./cli/bridges.js";
 import { cmdMap } from "./cli/map-cmd.js";
@@ -125,8 +124,6 @@ async function dispatch(args: ReturnType<typeof parseArgs>): Promise<number> {
       return cmdToken({ sub: args.surface, json: args.json, origin: args.origin });
     case "oauth":
       return cmdOAuth({ sub: args.surface, positional: args.positional, json: args.json });
-    case "commons":
-      return cmdCommons({ sub: args.surface, positional: args.positional });
     case "code":
       return cmdCode({ sub: args.surface, positional: args.positional, yes: args.yes });
     case "bridges":

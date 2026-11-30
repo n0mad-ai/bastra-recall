@@ -173,11 +173,9 @@ export function assembleHookRecallPayload(input: HookRecallPayloadInput) {
       ...(hookProject !== null ? { project_known: vaultKnowsProject(vault, hookProject) } : {}),
       score_kind: hybridActiveAtRecall ? ("rrf" as const) : ("bm25" as const),
       // Dieselbe Angabe wie auf dem MCP-Pfad: `score_kind` allein macht zwei
-      // Zahlen nicht vergleichbar, die Armmenge tut es. Der Hook-Pfad kennt
-      // keine Commons — hier sind es immer die persönlichen Arme, und genau
-      // das muss auf der Leitung stehen, statt vom Konsumenten geraten zu
-      // werden.
-      score_arms: armsOf({ hybridActive: hybridActiveAtRecall, commonsFused: false }),
+      // Zahlen nicht vergleichbar, die Armmenge tut es. Das muss auf der
+      // Leitung stehen, statt vom Konsumenten geraten zu werden.
+      score_arms: armsOf({ hybridActive: hybridActiveAtRecall }),
       // Keine Formelversion auf einer rohen Skala — siehe recall-handler.ts.
       ...(hybridActiveAtRecall ? { score_version: currentScoreVersion() } : { unfused: true }),
       // #342: name the reason on the wire too. `unfused` says the bands do

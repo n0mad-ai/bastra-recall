@@ -101,10 +101,6 @@ Commands:
                              edits one, and adds find_code. Off until enabled;
                              Graphify builds a local code map, sends nothing
                              anywhere (macOS/Linux)
-  commons <enable|update|disable|status|verify>
-                             Bastra Commons: community-proven recipes as a
-                             read-only second recall index (git-synced);
-                             'verify' submits a works/fails record as a PR
   bridges <enable|disable|status|language|live|mint|harvest>
                              Shared learned-recall: opt-in vocabulary
                              bridges that widen recall (off by default;
@@ -261,7 +257,6 @@ export function commandHelp(language: HelpLanguage): Record<string, string> {
     models: setup.models,
     token: setup.token,
     oauth: setup.oauth,
-    commons: memory.commons,
     bridges: memory.bridges,
     map: memory.map,
     ui: memory.ui,

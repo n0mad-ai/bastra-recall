@@ -29,8 +29,8 @@ Later owner decisions take precedence over this plan where the two differ (#1476
 - **Free and paid, 10.11. / 14.11. / 16.11.2026:** free Recall manages tasks and
   surfaces due ones; Recall starting an agent by itself, a hosted agent, the phone and
   connections to mail, calendar and other services belong to the paid tier, Recall Pulse.
-  Writing documents and OCR belong to Recall Pulse too. Commons stays free, off by
-  default and on hold. What is free stays free.
+  Writing documents and OCR belong to Recall Pulse too. Commons was removed
+  (owner decision, 30.11.2026). What is free stays free.
 - **Code awareness, 25.09.2026:** frozen in [milestone #29](https://github.com/n0mad-ai/bastra-recall/milestone/29)
   and marked experimental; bug fixes, further work only when time allows.
 - **V3 milestone, 14.11.2026:** milestone #31 was closed, because V2 and V3 are one plan.
@@ -210,7 +210,7 @@ Spätere Entscheidungen des Product Owners gehen diesem Plan vor, wo beide sich 
   Aufgaben und meldet fällige; dass Recall selbst einen Agenten startet, ein gehosteter
   Agent, das Handy und Verbindungen zu Mail, Kalender und anderen Diensten gehören zur
   bezahlten Stufe Recall Pulse. Dokumente schreiben und OCR gehören ebenfalls zu
-  Recall Pulse. Commons bleibt frei, standardmäßig aus und ruht. Was frei ist, bleibt frei.
+  Recall Pulse. Commons wurde entfernt (Owner-Entscheid, 30.11.2026). Was frei ist, bleibt frei.
 - **Code-Awareness, 25.09.2026:** eingefroren in [Milestone #29](https://github.com/n0mad-ai/bastra-recall/milestone/29)
   und als experimentell markiert; Fehlerbehebungen, Weiterbau nur bei Zeit.
 - **V3-Milestone, 14.11.2026:** Milestone #31 wurde geschlossen, weil V2 und V3 ein Plan sind.

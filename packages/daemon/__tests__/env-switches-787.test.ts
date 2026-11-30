@@ -11,7 +11,6 @@ import assert from "node:assert/strict";
 import { banterModeFromEnv } from "@bastra-recall/core";
 import { gitShim, gitShimSwitchedOff, rmShim, rmShimSwitchedOff } from "../src/bash-pre-patterns.js";
 import { archiveMaxItem } from "../src/rm-archive.js";
-import { commonsRepoRefusal } from "../src/cli/commons.js";
 import { daemonOrigin } from "../src/daemon-spawn-env.js";
 import { queryRouterMode } from "../src/http-hook-routes.js";
 import { salienceRankMode } from "../src/salience-shadow.js";
@@ -67,13 +66,10 @@ test("rm/git shim and 'shim switched off' are complements for every off and on w
 });
 
 test('opt-ins that only took "1" take every on word, and nothing else', () => {
-  const foreign = "https://example.com/someone/commons.git";
   for (const v of ON) {
-    withEnv({ BASTRA_ALLOW_REMOTE_COMMONS: v }, () => assert.equal(commonsRepoRefusal(foreign), null, v));
     assert.equal(daemonOrigin({ BASTRA_AUTOSTART_MANAGED: v }).startedBy, "launchagent", v);
   }
   for (const v of [undefined, "", "maybe", ...OFF]) {
-    withEnv({ BASTRA_ALLOW_REMOTE_COMMONS: v }, () => assert.notEqual(commonsRepoRefusal(foreign), null, String(v)));
     assert.equal(daemonOrigin({ BASTRA_AUTOSTART_MANAGED: v }).startedBy, "direct", String(v));
   }
 });

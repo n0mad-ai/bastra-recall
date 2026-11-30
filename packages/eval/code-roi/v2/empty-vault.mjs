@@ -67,7 +67,7 @@ export function emptyVaultRecallPayload() {
     latency_ms: 0,
     recall_id: randomUUID(),
     score_kind: "bm25",
-    score_arms: armsOf({ hybridActive: false, commonsFused: false }),
+    score_arms: armsOf({ hybridActive: false }),
     unfused: true,
     degraded: "vector-arm-empty",
   };

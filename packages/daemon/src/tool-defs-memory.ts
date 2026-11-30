@@ -120,7 +120,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
       "when the prompt touches a stored lesson, decision, preference or project fact; before save_memory, to avoid a duplicate.\n\n" +
       "SCORES: read `score_kind` first.\n" +
       '- "rrf" (hybrid BM25 + vector; a scaled rank sum, not a similarity, so a top hit is high by construction): >= ~100 with a title/recall_when match → load and apply before acting; 30-100 → load if the summary is directly relevant; < 30 → usually noise. ' +
-      'Under `score_version: "rrf-2"` rank 1 in both arms is 163.934 (241.803 with the Bastra Commons as third arm), rank 1 in one arm only ≈ 65.6 (BM25) or 98.4 (vector); `rrf-1`: 81.967 for either. Compare scores only within the same `score_arms` and `score_version`.\n' +
+      'Under `score_version: "rrf-2"` rank 1 in both arms is 163.934, rank 1 in one arm only ≈ 65.6 (BM25) or 98.4 (vector); `rrf-1`: 81.967 for either. Compare scores only within the same `score_arms` and `score_version`.\n' +
       '- "bm25" (`unfused: true`; `degraded` says why the vector arm did not run): raw scores on an open scale. Judge hits by title, summary, recall_when match and order, never by the number.\n' +
       '- A batch with `merged_by: "query-rank-fusion"` is unfused too: its order counts, its numbers are no band.\n' +
       "`weak_result: true` means no hit matches by title or recall_when; prefer not to load them. " +

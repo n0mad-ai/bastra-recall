@@ -52,7 +52,7 @@ test("registry presentation matches the existing defaults and special environmen
   const entry = (key: string) => settingEntries().find((e) => e.key === key)!;
   const settings = parseStoredSettings({ update: { mode: "auto" }, generation: { model: "stored:4b" } });
   assert.equal(entry("update.mode").env, "BASTRA_UPDATE_CHECK");
-  assert.equal(entry("commons.enabled").env, undefined);
+  assert.equal(entry("sharedRecall.enabled").env, undefined);
   assert.equal(effectiveSetting(entry("evidenceGate.enabled"), settings, {}).value, true);
   assert.equal(effectiveSetting(entry("update.mode"), settings, { BASTRA_UPDATE_CHECK: "on" }).value, "auto");
   assert.equal(effectiveSetting(entry("update.mode"), settings, { BASTRA_UPDATE_CHECK: "off" }).value, "off");

@@ -192,16 +192,15 @@ export interface RecallEvent extends BaseEvent, DimensionedEvent {
    * „unbekannt", nicht „rrf".
    */
   score_kind?: "rrf" | "bm25";
-  /** Der Raum von `candidate_pool`, SEPARAT geführt: Bei aktiven Commons kommt
-   *  der Pool aus der persönlichen Suche und `top_score` aus der Liste nach der
-   *  Commons-Runde — die beiden können auseinanderfallen. */
+  /** Der Raum von `candidate_pool`, SEPARAT geführt: Pool und `top_score`
+   *  können aus verschiedenen Räumen stammen. */
   candidate_pool_score_kind?: "rrf" | "bm25";
   /**
    * Die ARMMENGE und die FORMELVERSION des `candidate_pool` — dieselbe volle
    * Signatur, die `score_arms`/`score_version` für `top_score` tragen.
    *
    * Codex-Gegenreview (P1): Der Pool trug nur seinen `score_kind`. Gemessen:
-   * `top_score: 150` aus drei Armen (bm25+commons+vector) gegen einen Pool mit
+   * `top_score: 150` aus drei Armen gegen einen Pool mit
    * Spitzenwert 80 aus zwei Armen (bm25+vector) — beide meldeten `"rrf"`, also
    * hielt `extractCandidatePools()` sie für denselben Raum und las 150 als
    * Pool-Score. Ein schwacher persönlicher Recall wurde damit nie zum
@@ -221,9 +220,8 @@ export interface RecallEvent extends BaseEvent, DimensionedEvent {
    * Welche ARME den ausgelieferten Score gebildet haben, sortiert.
    *
    * Codex-Gegenreview (P0): `score_kind: "rrf"` steht für mehrere verschiedene
-   * Zahlen — BM25+Vector, BM25+Commons, Vector+Commons, Hop+Commons. Die
-   * Obergrenze unterscheidet sich (163.934 gegen 241.803), also sind zwei
-   * `rrf`-Werte nur dann vergleichbar, wenn ihre Armmenge identisch ist. Für
+   * Zahlen, also sind zwei `rrf`-Werte nur dann vergleichbar, wenn ihre
+   * Armmenge identisch ist. Für
    * die Auswertung ist das die entscheidende Dimension, nicht `score_kind`.
    */
   score_arms?: string[];

@@ -249,7 +249,7 @@ export function bridgeLanguage(text: string): string {
 }
 
 /** A bridge folder name: a 2–3 letter language code ("de", "en", "und", and
- *  whatever a Commons clone adds). The shape check keeps a cloned file's `lang`
+ *  whatever else a bridge file carries). The shape check keeps a file's `lang`
  *  out of path tricks without naming languages. */
 export function isBridgeLanguage(v: unknown): v is string {
   return typeof v === "string" && /^[a-z]{2,3}$/.test(v);

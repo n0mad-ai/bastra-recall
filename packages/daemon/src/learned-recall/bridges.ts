@@ -14,11 +14,11 @@
  * query without a configured language override consults every folder: the
  * trigger rule (two shared trigger terms) is the match, and trigger terms are
  * words of the language they were minted from. Before, only de/en queries could
- * mint or fire at all. Bridges are loaded read-only from a git-synced clone
- * (mirroring Bastra Commons) and never written there by the daemon.
+ * mint or fire at all. Bridges are loaded read-only from the local pool
+ * (`bridgesPath()`).
  *
  * The shared/contribution path is privacy-sensitive: scrubBridge() is a best-effort
- * filter, and the real guarantee is the same PR review gate Commons uses. The local
+ * filter, and the real guarantee is the PR review gate. The local
  * pool (this machine only) and the contribution path are independent — toggle off
  * means neither runs.
  *
@@ -52,7 +52,7 @@ export interface Bridge {
    *  CONFIRMED_BRIDGE_EVIDENCE or more exempts it from the TTL (#672); only demotion (#129) takes it down. */
   evidence: number;
   /** #672: ISO timestamp of the first local write. Optional and additive — files
-   *  written before #672 (all confirmed) and cloned Commons bridges have none.
+   *  written before #672 (all confirmed) and contributed bridges have none.
    *  An unconfirmed local bridge older than UNCONFIRMED_BRIDGE_TTL_DAYS by this
    *  stamp is dropped at the next mint pass. */
   first_seen?: string;
@@ -62,7 +62,7 @@ export interface Bridge {
    *  query only at unconfirmed weight; one more window without an outcome moves
    *  it to archive/, an outcome clears the stamp. Optional and additive. */
   demoted_at?: string;
-  /** Pseudonymous contributor hash (Commons verifierId shape). Absent for local mints. */
+  /** Pseudonymous contributor hash (`verifierId` in cli/bridges.ts). Absent for local mints. */
   verifier?: string;
   date?: string;
 }
@@ -369,8 +369,8 @@ export function mintBridge(
 
 // Terms that look like identifiers, paths, secrets, or proper-noun-ish leakage are
 // dropped before a bridge can be contributed. This is BEST-EFFORT — the real
-// guarantee is the PR review gate (a human sees every contributed bridge), same as
-// Commons. We never auto-egress; this only shapes what a deliberate contribution
+// guarantee is the PR review gate (a human sees every contributed bridge). We
+// never auto-egress; this only shapes what a deliberate contribution
 // would carry.
 const LOOKS_SENSITIVE = [
   /\d/, // any digit → ids, versions, dates, ticket numbers
@@ -467,7 +467,7 @@ function hasFullWeight(b: Pick<Bridge, "evidence" | "demoted_at">): boolean {
 
 /** #672: an unconfirmed LOCAL bridge whose first_seen is older than the TTL.
  *  Only bridges this machine stamped can expire: no first_seen (pre-#672 or
- *  cloned) or a verifier (a Commons contribution) is never ours to drop. */
+ *  cloned) or a verifier (a contribution) is never ours to drop. */
 export function isExpiredUnconfirmed(
   b: Pick<Bridge, "evidence" | "first_seen" | "verifier">,
   now: Date,
@@ -500,7 +500,7 @@ const byWeight = (a: Bridge, c: Bridge): number =>
 
 /**
  * A read-only set of bridges, filed by language folder. Built once at daemon boot
- * from <root>/bridges/<lang>/*.json (mirroring the Commons recipes layout). Never written.
+ * from <root>/bridges/<lang>/*.json. Never written.
  */
 export class BridgePool {
   /** Every folder's bridges in one list, pre-sorted — the default (#707). */

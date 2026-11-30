@@ -81,7 +81,6 @@ const CLI_COMMANDS = new Set([
   "models",
   "token",
   "oauth",
-  "commons",
   "bridges",
   "map",
   "ui",
@@ -142,7 +141,7 @@ async function main(): Promise<void> {
 
   // The start-up phases (#1039), in their original order. Each module holds
   // its phase verbatim; the values that cross phases are passed explicitly.
-  const { vault, search, commonsSearch, commonsVerifications } = await openStorage({ vaultPath: VAULT_PATH! });
+  const { vault, search } = await openStorage({ vaultPath: VAULT_PATH! });
   const { evidenceGateOn, learnedBridges, sharedRecallLang } = await resolveRecallOptions();
   const { telemetry } = await startTelemetry({ vaultPath: VAULT_PATH!, vault, search });
   const {
@@ -183,8 +182,6 @@ async function main(): Promise<void> {
     vault,
     search,
     telemetry,
-    commonsSearch,
-    commonsVerifications,
     learnedBridges,
     sharedRecallLang,
     evidenceGateOn,

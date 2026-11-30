@@ -478,6 +478,22 @@ until a new design replaces it; this name is independent of the product version.
   write, provisional harvest rows and their settlement, the harvest block
   formatter and the pending save-advice filter. Old relay rows still read;
   Curator notices are unchanged (#1757).
+- **Bastra Commons is gone.** The `bastra commons` command (`enable`, `update`,
+  `disable`, `status`, `verify`), the `commons.enabled` setting, its web UI
+  switch, the setup wizard question and the read-only recipe index in `recall`
+  and `load_memory` are removed. Recall fuses only its own two arms again:
+  `score_arms` is `["bm25","vector"]` or `["bm25"]`, and the `rrf` evidence of
+  a hit no longer carries `rank_commons`, `commons_weight`, `personal_score` or
+  `rank_personal_list`. Learned bridges (`bastra bridges`, `sharedRecall.*`) are
+  unchanged; their docs moved to `docs/learned-bridges.md`, and
+  `bastra bridges update`, which only pointed at the Commons repo, is gone.
+  Existing installs: a stored `commons.enabled` (on or off) is ignored without
+  a warning and dropped by the next settings write; `bastra config set
+  commons.enabled …` is refused as an unknown key. Recall never touches an
+  existing Commons checkout — it stays in `~/.bastra/commons` (or wherever
+  `BASTRA_COMMONS_PATH` pointed), and you can delete that folder by hand. A
+  bridge pool that still sits there from before #648 is copied to
+  `~/.bastra/bridges` once, as before.
 
 ### Fixed
 

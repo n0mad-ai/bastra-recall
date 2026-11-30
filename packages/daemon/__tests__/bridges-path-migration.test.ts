@@ -10,8 +10,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { bridgesPath, migrateBridgesPool } from "../src/learned-recall/pool-path.js";
-import { commonsPath } from "../src/commons-store.js";
+import { bridgesPath, legacyPoolRoot, migrateBridgesPool } from "../src/learned-recall/pool-path.js";
 
 function restoreEnv(saved: { c: string | undefined; b: string | undefined }): void {
   if (saved.c === undefined) delete process.env.BASTRA_COMMONS_PATH;
@@ -49,7 +48,7 @@ test("the default pool lives in ~/.bastra/bridges, not in the Commons root", () 
   delete process.env.BASTRA_BRIDGES_PATH;
   try {
     assert.equal(bridgesPath(), join(homedir(), ".bastra", "bridges"));
-    assert.notEqual(bridgesPath(), commonsPath());
+    assert.notEqual(bridgesPath(), legacyPoolRoot());
   } finally {
     restoreEnv(saved);
   }

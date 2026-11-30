@@ -1,5 +1,5 @@
 /**
- * Zwei Score-Räume, vier Merge-Pfade (Codex-Gegenreview).
+ * Zwei Score-Räume, drei Merge-Pfade (Codex-Gegenreview).
  *
  * Läuft der Vektor-Arm, ist `score` eine skalierte Rang-Summe mit Obergrenze
  * 163.934 — die Bänder 50/100 bedeuten dort etwas. Fällt der Arm aus, kommen
@@ -9,10 +9,9 @@
  * Jeder Merge, der beide Räume numerisch vergleicht, wirft diese Information
  * weg und lässt den unbegrenzten Raum gewinnen — 405585 schlägt 160 immer,
  * ohne dass 405585 etwas Besseres wäre. Genau das prüfen die Tests hier, in
- * derselben Reihenfolge wie die vier Befunde:
+ * derselben Reihenfolge wie die Befunde:
  *
  *   1. mergeBatchResults        — Batch-Queries mit ungleich degradierten Armen
- *   2. fuseCommonsHits          — persönliche RRF-Scores gegen Commons-BM25
  *   3. /hook/recall content-arm — Prompt- und Content-Recall degradieren einzeln
  *   4. mergeHookRecallHits      — Belege aus dem Verlierer im Score-Gewinner
  *
@@ -34,7 +33,6 @@ import {
 } from "@bastra-recall/core";
 import { RRF_K, RRF_SCALE } from "@bastra-recall/core/rrf";
 import { mergeBatchResults } from "../src/recall-batch.js";
-import { fuseCommonsHits } from "../src/commons-fusion.js";
 import { mergeHookRecallHits } from "../src/http.js";
 import { recallHandler, type ToolDeps } from "../src/tool-handlers.js";
 import { startHttpServer } from "../src/http.js";
@@ -140,85 +138,6 @@ test("Befund 1 — mergeBatchResults: gleicher Raum behält den Best-Score-Merge
   assert.equal(merged.merged_by, "score");
   assert.equal(merged.score_kind, "rrf");
   assert.equal(merged.unfused, undefined);
-});
-
-// ─── Befund 2: Commons ─────────────────────────────────────────────────────
-
-test("Befund 2 — fuseCommonsHits: Commons ist eine zweite Rangliste, kein zweiter Zahlenraum", () => {
-  const personal = [
-    { id: "own", score: 160 } as unknown as RecallHit,
-    { id: "own2", score: 90 } as unknown as RecallHit,
-  ];
-  const commons = [{ id: "recipe", score: 405585 } as unknown as RecallHit];
-  const fused = fuseCommonsHits(personal, commons, () => 0.8, { personalFused: false });
-
-  assert.equal(
-    fused[0]!.id,
-    "own",
-    "ein sechsstelliger BM25-Wert kauft keinen Rang — 0.8 × sechsstellig ist sechsstellig"
-  );
-  assert.equal(fused[0]!.score, Math.round((RRF_SCALE / (RRF_K + 1)) * 1000) / 1000);
-  // Rang 1 im Commons-Index (×0.8) landet hinter Rang 2 der persönlichen
-  // Liste — der Rohwert 405585 kauft keinen einzigen Platz.
-  assert.equal(fused[2]!.id, "recipe");
-  assert.equal(fused[2]!.score, Math.round(0.8 * (RRF_SCALE / (RRF_K + 1)) * 1000) / 1000);
-  for (const h of fused) {
-    assert.ok(h.score <= (2 * RRF_SCALE) / (RRF_K + 1), "alles liegt unter der RRF-Obergrenze");
-  }
-});
-
-test("Befund 2 — fuseCommonsHits: ID-Kollision behält das persönliche Memory und zählt beide Ränge", () => {
-  const personal = [{ id: "same", score: 120, scope: "personal" } as unknown as RecallHit];
-  const commons = [{ id: "same", score: 7, scope: "commons" } as unknown as RecallHit];
-  const fused = fuseCommonsHits(personal, commons, () => 0.8, { personalFused: false });
-  assert.equal(fused.length, 1, "keine Duplikate");
-  assert.equal(fused[0]!.scope, "personal", "der persönliche Treffer gewinnt die Kollision");
-  assert.equal(
-    fused[0]!.score,
-    Math.round(1.8 * (RRF_SCALE / (RRF_K + 1)) * 1000) / 1000,
-    "Übereinstimmung beider Ranglisten hebt — genau das kann RRF und die Multiplikation nicht"
-  );
-});
-
-test("Befund 2 — recallHandler: der Commons-Treffer erreicht den Caller auf der fusionierten Skala", async () => {
-  const dirP = await mkdtemp(join(tmpdir(), "bastra-commons-fuse-p-"));
-  const dirC = await mkdtemp(join(tmpdir(), "bastra-commons-fuse-c-"));
-  try {
-    await writeFile(join(dirP, "own.md"), memoryMd("own-note", "flux compensator drift tuning", "Body own."), "utf8");
-    await writeFile(
-      join(dirC, "recipe.md"),
-      memoryMd("spinner-recipe", "button spinner clipped width jumps", "Body recipe."),
-      "utf8"
-    );
-
-    const vault = new Vault(dirP);
-    await vault.init();
-    const search = new SearchIndex(vault);
-    search.start();
-    const commonsVault = new Vault(dirC);
-    await commonsVault.init();
-    const commonsSearch = new SearchIndex(commonsVault);
-    commonsSearch.start();
-    const deps: ToolDeps = { vault, search, telemetry: new Telemetry(), vaultPath: dirP, commonsSearch };
-
-    const res = await recallHandler(deps, { query: "button spinner clipped width jumps", k: 5 });
-    const recipe = (res.hits as { id: string; score: number }[]).find((h) => h.id === "spinner-recipe");
-    assert.ok(recipe, "das Rezept muss weiterhin auftauchen");
-    assert.equal(
-      recipe.score,
-      Math.round(0.8 * (RRF_SCALE / (RRF_K + 1)) * 1000) / 1000,
-      "kein roher BM25-Wert × 0.8 mehr, sondern der gewichtete Rang-Beitrag"
-    );
-    assert.equal(res.score_kind, "rrf", "die servierte Zahl liegt in der fusionierten Rang-Skala");
-
-    search.stop();
-    commonsSearch.stop();
-    await vault.stop?.();
-    await commonsVault.stop?.();
-  } finally {
-    await rm(dirP, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-    await rm(dirC, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  }
 });
 
 // ─── Befund 4: Evidence-Bundle ─────────────────────────────────────────────
@@ -373,119 +292,6 @@ test("Befund 3 — /hook/recall: ein degradierter Content-Arm mischt seine rohen
   }
 });
 
-// ─── Befund A: Commons darf die persönliche Arm-Einigung nicht einebnen ────
-
-test("Befund A — fuseCommonsHits(personalFused): der persönliche Score überlebt die Commons-Runde", () => {
-  // Rang 1 in BEIDEN persönlichen Armen = 163.934. Die alte Fassung reduzierte
-  // diesen Treffer auf seinen LISTENRANG und servierte 81.967 — die Einigung
-  // zweier Arme war weg, obwohl Commons zu diesem Hit gar nichts gesagt hat.
-  const twoArmed = (2 * RRF_SCALE) / (RRF_K + 1);
-  const oneArmed = RRF_SCALE / (RRF_K + 1);
-  const personal = [
-    {
-      id: "own",
-      score: Math.round(twoArmed * 1000) / 1000,
-      rrf: { rank_bm25: 1, rank_vector: 1, raw: 1 / 3 },
-    } as unknown as RecallHit,
-  ];
-  const commons = [{ id: "recipe", score: 405585 } as unknown as RecallHit];
-
-  const fused = fuseCommonsHits(personal, commons, () => 0.8, { personalFused: true });
-
-  assert.equal(fused[0]!.id, "own");
-  assert.equal(
-    fused[0]!.score,
-    Math.round(twoArmed * 1000) / 1000,
-    "unverändert — Commons hat zu diesem Hit nichts beigetragen"
-  );
-  assert.equal(fused[1]!.id, "recipe");
-  assert.equal(fused[1]!.score, Math.round(0.8 * oneArmed * 1000) / 1000);
-});
-
-test("Befund A — fuseCommonsHits(personalFused): die ID-Kollision addiert auf den bestehenden Score", () => {
-  const oneArmed = RRF_SCALE / (RRF_K + 1);
-  const personal = [
-    {
-      id: "same",
-      score: 163.934,
-      scope: "personal",
-      rrf: { rank_bm25: 1, rank_vector: 1, raw: 1 / 3 },
-    } as unknown as RecallHit,
-  ];
-  const fused = fuseCommonsHits(personal, [{ id: "same", score: 7 } as unknown as RecallHit], () => 0.8, {
-    personalFused: true,
-  });
-  assert.equal(fused.length, 1);
-  assert.equal(fused[0]!.scope, "personal");
-  assert.equal(fused[0]!.score, Math.round((163.934 + 0.8 * oneArmed) * 1000) / 1000);
-});
-
-test("Befund A — fuseCommonsHits(personalFused): der rrf-Beleg überlebt, sonst kippt no_home", () => {
-  // `isNoHome` verlangt den `rrf`-Block. Wurde er beim Commons-Merge entfernt,
-  // meldete derselbe Recall mit aktivierten Commons plötzlich no_home=false.
-  const personal = [
-    { id: "own", score: 81.967, rrf: { rank_bm25: 1, rank_vector: null, raw: 1 / 6 } } as unknown as RecallHit,
-  ];
-  const fused = fuseCommonsHits(personal, [{ id: "recipe", score: 5 } as unknown as RecallHit], () => 0.8, {
-    personalFused: true,
-  });
-  const own = fused.find((h) => h.id === "own")!;
-  assert.deepEqual(
-    own.rrf,
-    { rank_bm25: 1, rank_vector: null, raw: 1 / 6 },
-    "der Beleg beschreibt weiterhin den persönlichen Anteil"
-  );
-});
-
-test("Befund A — recallHandler: ein REQUIRED-Treffer bleibt mit Commons REQUIRED", async () => {
-  const dirP = await mkdtemp(join(tmpdir(), "bastra-commons-req-p-"));
-  const dirC = await mkdtemp(join(tmpdir(), "bastra-commons-req-c-"));
-  try {
-    await writeFile(join(dirP, "own.md"), memoryMd("own-note", "flux compensator drift tuning", "Body own."), "utf8");
-    await writeFile(
-      join(dirC, "recipe.md"),
-      memoryMd("spinner-recipe", "flux compensator drift tuning", "Body recipe."),
-      "utf8"
-    );
-
-    const vault = new Vault(dirP);
-    await vault.init();
-    const search = new SearchIndex(vault);
-    search.start();
-    const provider = new SelectiveSlowProvider();
-    const emb = new EmbeddingIndex(vault, provider, join(dirP, ".bastra", "embeddings.json"));
-    await emb.start();
-    search.useEmbeddings(emb);
-    const commonsVault = new Vault(dirC);
-    await commonsVault.init();
-    const commonsSearch = new SearchIndex(commonsVault);
-    commonsSearch.start();
-    const deps: ToolDeps = { vault, search, telemetry: new Telemetry(), vaultPath: dirP, commonsSearch };
-
-    const res = await recallHandler(deps, { query: "flux compensator drift tuning", k: 5, min_score: 100 });
-    const hits = res.hits as { id: string; score: number }[];
-    assert.ok(
-      hits.some((h) => h.id === "own-note"),
-      "das persönliche Memory ist Rang 1 in beiden Armen — mit min_score=100 darf Commons es nicht wegdrücken"
-    );
-    assert.equal(
-      hits.find((h) => h.id === "own-note")!.score,
-      Math.round(RRF_CEILING * 1000) / 1000,
-      "der Score ist exakt der beidarmige Anker — die Commons-Runde lässt ihn unangetastet"
-    );
-    assert.equal(res.score_kind, "rrf");
-
-    commonsSearch.stop();
-    await emb.stop();
-    search.stop();
-    await vault.stop?.();
-    await commonsVault.stop?.();
-  } finally {
-    await rm(dirP, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-    await rm(dirC, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  }
-});
-
 // ─── Befund B: gemischter Batch trägt den Raum pro Hit ────────────────────
 
 test("Befund B — mergeBatchResults: im gemischten Batch nennt JEDER Hit seinen Raum", () => {
@@ -557,124 +363,6 @@ test("Befund C — recall-Event trägt den Raum von top_score UND candidate_pool
   }
 });
 
-// ─── Befund D: Scope-Identität ist eine Entscheidung, nicht ein === ────────
-
-test("Befund D — recallHandler: scope 'Commons' zählt als Commons-Scope", async () => {
-  const dirP = await mkdtemp(join(tmpdir(), "bastra-commons-case-p-"));
-  const dirC = await mkdtemp(join(tmpdir(), "bastra-commons-case-c-"));
-  try {
-    await writeFile(
-      join(dirC, "recipe.md"),
-      memoryMd("spinner-recipe", "button spinner clipped width jumps", "Body recipe."),
-      "utf8"
-    );
-    const vault = new Vault(dirP);
-    await vault.init();
-    const search = new SearchIndex(vault);
-    search.start();
-    const commonsVault = new Vault(dirC);
-    await commonsVault.init();
-    const commonsSearch = new SearchIndex(commonsVault);
-    commonsSearch.start();
-    const deps: ToolDeps = { vault, search, telemetry: new Telemetry(), vaultPath: dirP, commonsSearch };
-
-    const res = await recallHandler(deps, { query: "button spinner clipped width jumps", k: 5, scope: "Commons" });
-    assert.ok(
-      (res.hits as { id: string }[]).some((h) => h.id === "spinner-recipe"),
-      "eine großgeschriebene Schreibweise desselben Scopes darf den Commons-Index nicht abschalten"
-    );
-
-    commonsSearch.stop();
-    search.stop();
-    await vault.stop?.();
-    await commonsVault.stop?.();
-  } finally {
-    await rm(dirP, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-    await rm(dirC, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  }
-});
-
-/**
- * Codex-Gegenreview: Auf dem KOLLAPS-Pfad (persönlicher Arm degradiert) plus
- * Commons-ID-Übereinstimmung fehlte das Evidence-Bundle vollständig. Heraus kam
- * `147.541` — und kein `rrf`, kein `rank_commons`, kein `personal_score`, die
- * diese Zahl erklärt hätten.
- *
- * Die Ränge, aus denen der Score hier gebildet wird, sind bekannt; also gehören
- * sie auch in den Beleg. `rank_bm25`/`rank_vector` bleiben `null`: Auf diesem
- * Pfad geht nicht der persönliche Zahlenwert ein, sondern nur sein LISTENRANG.
- */
-test("Befund E — fuseCommonsHits(collapse): der Score erklärt sich auch auf dem Kollaps-Pfad", () => {
-  const personal = [{ id: "same", score: 120, scope: "personal" } as unknown as RecallHit];
-  const commons = [{ id: "same", score: 7, scope: "commons" } as unknown as RecallHit];
-  const fused = fuseCommonsHits(personal, commons, () => 0.8, { personalFused: false });
-
-  const rrf = fused[0]!.rrf;
-  assert.ok(rrf, "ohne Beleg ist die Zahl unerklärt");
-  assert.equal(rrf!.rank_personal_list, 1, "Rang 1 in der persönlichen Liste");
-  assert.equal(rrf!.rank_bm25, null, "der persönliche ZAHLENWERT geht hier nicht ein");
-  assert.equal(rrf!.rank_vector, null);
-  assert.equal(rrf!.rank_commons, 1);
-  assert.equal(rrf!.commons_weight, 0.8);
-  assert.equal(
-    rrf!.personal_score,
-    Math.round((RRF_SCALE / (RRF_K + 1)) * 1000) / 1000,
-    "der Anteil ohne Commons muss ablesbar bleiben"
-  );
-  // Und der Beleg muss die ausgelieferte Zahl auch wirklich tragen.
-  assert.equal(fused[0]!.score, Math.round((rrf!.personal_score! + 0.8 * (RRF_SCALE / (RRF_K + 1))) * 1000) / 1000);
-});
-
-/**
- * Codex-Gegenreview (Vertragsfehler): `rrf.raw` erklärte den ausgelieferten
- * Score nicht mehr.
- *
- * `fuseCommonsHits` addierte den Commons-Beitrag auf den Score, ließ das
- * Beleg-Feld aber stehen. Gemessen: ausgeliefert `225.574`, während
- * `rrf.raw × RRF_SCALE` weiter `160` ergab; auf dem Kollapspfad `147.541`
- * gegen `81.967`. Der dokumentierte Vertrag in `search.ts` lautet aber
- * „unskalierter RRF-Wert vor der RRF_SCALE-Skalierung, die `score` ergibt".
- *
- * Der Vertrag ist zugunsten des MITFÜHRENS entschieden: `raw` erklärt die Zahl,
- * die wirklich rausgeht; wer den Anteil ohne Commons will, liest
- * `personal_score`.
- */
-const reconstructed = (hit: RecallHit): number => Math.round(hit.rrf!.raw * RRF_SCALE * 1000) / 1000;
-
-test("Befund F — fuseCommonsHits(personalFused): rrf.raw × RRF_SCALE ergibt wieder den Score", () => {
-  const personal = [
-    { id: "same", score: 163.934, rrf: { rank_bm25: 1, rank_vector: 1, raw: 2 / (RRF_K + 1) } } as unknown as RecallHit,
-  ];
-  const fused = fuseCommonsHits(personal, [{ id: "same", score: 405585 } as unknown as RecallHit], () => 0.8, {
-    personalFused: true,
-  });
-
-  const hit = fused[0]!;
-  assert.ok(hit.rrf, "ohne Beleg ist die Zahl unerklärt");
-  assert.equal(reconstructed(hit), hit.score, "der Beleg muss den ausgelieferten Score tragen");
-  assert.equal(hit.rrf!.personal_score, 163.934, "und der Anteil ohne Commons bleibt getrennt lesbar");
-});
-
-test("Befund F — fuseCommonsHits(collapse): rrf.raw trägt auch den kollabierten Score", () => {
-  const personal = [{ id: "same", score: 120, scope: "personal" } as unknown as RecallHit];
-  const fused = fuseCommonsHits(personal, [{ id: "same", score: 7 } as unknown as RecallHit], () => 0.8, {
-    personalFused: false,
-  });
-
-  const hit = fused[0]!;
-  assert.equal(reconstructed(hit), hit.score);
-});
-
-test("Befund F — fuseCommonsHits: ein Treffer NUR aus den Commons erklärt sich ebenfalls", () => {
-  const fused = fuseCommonsHits([], [{ id: "recipe", score: 405585 } as unknown as RecallHit], () => 0.95, {
-    personalFused: true,
-  });
-
-  const hit = fused[0]!;
-  assert.equal(reconstructed(hit), hit.score);
-  assert.equal(hit.rrf!.personal_score, 0);
-});
-
 // ─── Befund P1: der Candidate-Pool trägt seine Armmenge ───────────────────
 
 /** Baut ein recall-Event mit frei wählbarer Signatur für top_score und Pool. */
@@ -692,8 +380,8 @@ function poolEvent(over: Record<string, unknown>): TelemetryEvent {
 }
 
 test("Befund P1 — extractCandidatePools: drei Arme im top_score sind kein Pool-Score", () => {
-  // Die gemessene Gegenprobe: top_score 150 aus bm25+commons+vector (Skala bis
-  // 241.803), Pool-Spitzenwert 80 aus bm25+vector (bis 163.934). Beide melden
+  // Die gemessene Gegenprobe: top_score 150 aus drei Armen (höhere Skala),
+  // Pool-Spitzenwert 80 aus bm25+vector (bis 163.934). Beide melden
   // `"rrf"` — vorher galten sie deshalb als derselbe Raum und der Harvester las
   // 150. Der `< maxScore`-Schnitt (100) sah damit einen starken Treffer, den es
   // im Pool-Raum nie gab, und der schwache Recall ging nie ins Reranking.
@@ -701,7 +389,7 @@ test("Befund P1 — extractCandidatePools: drei Arme im top_score sind kein Pool
     poolEvent({
       top_score: 150,
       score_kind: "rrf",
-      score_arms: ["bm25", "commons", "vector"],
+      score_arms: ["bm25", "extra", "vector"],
       score_version: "rrf-1",
       candidate_pool_score_kind: "rrf",
       candidate_pool_score_arms: ["bm25", "vector"],
