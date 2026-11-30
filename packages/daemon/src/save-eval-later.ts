@@ -9,12 +9,15 @@
  * only a delivered suggestion is booked and counted as shown.
  */
 import { appendFile, mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
+import { redactSecrets, stripFenceMarkers } from "@bastra-recall/core/scrub";
 import { envOff } from "./env.js";
 import { logDirFor } from "./telemetry.js";
 import { telemetrySession } from "./telemetry-session.js";
 import { loadSessionState, mutateSessionState, type ParkedSaveEval } from "./session-state.js";
 import type { SaveSuggestion } from "./stop-heuristics.js";
+import { redactUserText } from "./user-text-redaction.js";
 
 /**
  * Park this Stop's suggestions for the session's next prompt. Heuristics this
@@ -35,7 +38,11 @@ export async function parkSaveSuggestions(
     if (answered.length > 0) s.saveEvalDelivered = [...done];
     const fresh: ParkedSaveEval[] = suggestions
       .filter((x) => !done.has(x.heuristic))
-      .map((x) => ({ heuristic: x.heuristic, body: x.body, ...(x.proposal_id ? { proposal_id: x.proposal_id } : {}) }));
+      .map((x) => ({
+        heuristic: x.heuristic,
+        body: redactUserText(x.body, homedir()).text,
+        ...(x.proposal_id ? { proposal_id: x.proposal_id } : {}),
+      }));
     const replaced = new Set(fresh.map((x) => x.heuristic));
     const kept = (s.saveEvalLater ?? []).filter((x) => !done.has(x.heuristic) && !replaced.has(x.heuristic));
     const next = [...kept, ...fresh];
@@ -53,7 +60,10 @@ function formatLaterBlock(parked: readonly ParkedSaveEval[]): string {
     `bastra-recall memory check of the previous turn in this conversation. Judge each line: ` +
       `save it via save_memory if it holds, then continue with the current request without comment. ` +
       `Only an explicit user rejection permits review_save_suggestion(id:proposal_id, decision:"reject", write_origin:"user-directed", evidence:<user rejection>); silence never does.`,
-    ...parked.map((s) => `- ${s.heuristic}: ${s.body}${s.proposal_id ? ` [proposal_id:${s.proposal_id}]` : ""}`),
+    ...parked.map((s) => {
+      const body = stripFenceMarkers(redactSecrets(s.body, homedir()).text);
+      return `- ${s.heuristic}: ${body}${s.proposal_id ? ` [proposal_id:${s.proposal_id}]` : ""}`;
+    }),
     `</save-eval-now>`,
   ].join("\n");
 }

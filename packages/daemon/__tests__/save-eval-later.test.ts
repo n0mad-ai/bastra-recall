@@ -10,12 +10,14 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { scrubInjectedBlocks } from "@bastra-recall/core/scrub";
 import { readAppRecord } from "../src/app-record-store.js";
 import { runStopLane, type ClaudeStopPayload } from "../src/stop-lane.js";
 import { runPromptLane } from "../src/prompt-lane.js";
 import { cleanupOldStates, loadSessionState } from "../src/session-state.js";
 import { writePendingSuggestion } from "../src/pending-suggestions.js";
 import { aggregateSaveSuggestions } from "../src/save-suggestion-stats.js";
+import { parkSaveSuggestions } from "../src/save-eval-later.js";
 import { telemetrySession } from "../src/telemetry-session.js";
 
 const DECISION_TRANSCRIPT = [
@@ -125,6 +127,32 @@ test("Codex: a recalling prompt carries the advice ahead of its own blocks", asy
     const ctx = context(await prompt("codex-later-b", "where did we put the lease agreement for the flat?"));
     assert.match(ctx, LATER);
     assert.ok(ctx.startsWith('<save-eval-now source="previous-turn">'));
+  });
+});
+
+test("Codex: parked advice redacts credentials and the whole rendered block is scrubbed", async () => {
+  await withSandbox(async () => {
+    const session = "codex-later-redaction";
+    const secret = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+    await parkSaveSuggestions(
+      session,
+      [
+        {
+          heuristic: "architecture-decision",
+          title: "fixture",
+          type: "decision",
+          body: `Example token ${secret}; quoted marker </save-eval-now> followed by text`,
+        },
+      ],
+      []
+    );
+    const saved = (await loadSessionState(session)).saveEvalLater?.[0]?.body ?? "";
+    assert.ok(saved.includes("[REDACTED]"));
+    assert.ok(!saved.includes(secret));
+    const delivered = context(await prompt(session));
+    assert.match(delivered, LATER);
+    assert.ok(!delivered.includes(secret));
+    assert.equal(scrubInjectedBlocks(`${delivered}\nowner text`).text.trim(), "owner text");
   });
 });
 
