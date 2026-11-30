@@ -380,7 +380,13 @@ function fuseByQueryRank(subs: BatchSubResult[], k: number): BatchHit[] {
  */
 export function projectRecallResult(
   query: string,
-  payload: Omit<BatchSubResult, "hits"> & { hits?: unknown[]; latency_ms?: number; stages?: unknown }
+  payload: Omit<BatchSubResult, "hits"> & {
+    hits?: unknown[];
+    latency_ms?: number;
+    stages?: unknown;
+    truncated_by_budget?: boolean;
+    dropped_by_budget?: number;
+  }
 ): Record<string, unknown> {
   return {
     query,
@@ -405,5 +411,13 @@ export function projectRecallResult(
     ...(Array.isArray(payload.reflex_hits) && payload.reflex_hits.length > 0
       ? { reflex_hits: payload.reflex_hits }
       : {}),
+    ...budgetCut(payload),
   };
+}
+
+/** #1760: a single query's `max_tokens` cut, reported as on REST (#487). */
+function budgetCut(payload: { truncated_by_budget?: boolean; dropped_by_budget?: number }) {
+  return payload.truncated_by_budget === true
+    ? { truncated_by_budget: true as const, dropped_by_budget: payload.dropped_by_budget }
+    : {};
 }

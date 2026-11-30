@@ -251,6 +251,9 @@ interface HookRecallDonePayload {
   vault_availability?: { not_loaded: number; cloud_only: number; warning: string | null };
   /** #421: Pool-Reflexe, von `projectRecallResult` durchgereicht. */
   reflex_hits?: Array<{ id: string; score: number } & Record<string, unknown>>;
+  /** #1760: set by the hook pipeline when `max_tokens` dropped hits (#487). */
+  truncated_by_budget?: boolean;
+  dropped_by_budget?: number;
 }
 
 /**
