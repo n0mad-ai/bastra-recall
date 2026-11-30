@@ -130,7 +130,6 @@
     "packages/statusline/src/config/loader.ts": 3,
     "packages/statusline/src/panel/claude-data.ts": 8,
     "packages/statusline/src/panel/ensure-target.ts": 1,
-    "packages/statusline/src/panel/follow.ts": 4,
     "packages/statusline/src/panel/install-codex-hook.ts": 3,
     "packages/statusline/src/recall-panel.ts": 3,
     "tools/model-compare/common.mts": 6,
