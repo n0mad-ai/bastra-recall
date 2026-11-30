@@ -437,7 +437,7 @@ test("loaded titles are collected per turn from tool results, never from argumen
   assert.equal(nativeSnapshot(native).usage5h, null);
 });
 
-test("a followed pane resolves the tab to its current session across Claude and Codex", () => {
+test("a followed pane resolves the tab to its current session across Claude and Codex", async () => {
   const claude = {
     activeSessionsBySurface: { "AAA": { sessionId: "new", updatedAt: 20 } },
     sessions: {
@@ -453,21 +453,27 @@ test("a followed pane resolves the tab to its current session across Claude and 
       c2: { sessionId: "c2", surfaceId: "AAA", updatedAt: 15 },
     },
   };
-  assert.deepEqual(sessionForSurface({ claude, codex }, "aaa"), {
+  assert.deepEqual(await sessionForSurface({ claude, codex }, "aaa"), {
     client: "claude",
     sessionId: "new",
     transcript: "/t",
   }); // active marker beats a newer stale record
-  assert.deepEqual(sessionForSurface({ claude, codex }, "BBB"), { client: "codex", sessionId: "c1", transcript: "/r" });
+  assert.deepEqual(await sessionForSurface({ claude, codex }, "BBB"), {
+    client: "codex",
+    sessionId: "c1",
+    transcript: "/r",
+  });
   assert.equal(
-    sessionForSurface(
-      { claude, codex: { sessions: { c2: { sessionId: "c2", surfaceId: "AAA", updatedAt: 25 } } } },
-      "AAA"
+    (
+      await sessionForSurface(
+        { claude, codex: { sessions: { c2: { sessionId: "c2", surfaceId: "AAA", updatedAt: 25 } } } },
+        "AAA"
+      )
     ).client,
     "codex"
   ); // newest client in the tab wins
-  assert.equal(sessionForSurface({ claude, codex }, "CCC"), null);
-  assert.equal(sessionForSurface({}, "AAA"), null);
+  assert.equal(await sessionForSurface({ claude, codex }, "CCC"), null);
+  assert.equal(await sessionForSurface({}, "AAA"), null);
 });
 
 test("unknown Recall counts are a dash in every design, never a zero-padded dash", () => {

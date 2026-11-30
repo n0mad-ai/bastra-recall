@@ -2,6 +2,8 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
+import { pidAlive } from "../utils/tick-cache";
 
 export interface FollowTarget {
   client: "claude" | "codex";
@@ -9,11 +11,33 @@ export interface FollowTarget {
   transcript: string | null;
 }
 type Stores = Partial<Record<FollowTarget["client"], any>>;
+const execFileAsync = promisify(execFile);
+
+async function codexSessionEnded(record: any): Promise<boolean> {
+  if (record?.hookEventName === "SessionEnd") return true;
+  const pid = record?.pid;
+  if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
+  if (!pidAlive(pid)) return true;
+  if (!Number.isFinite(record.pidStartSeconds)) return false;
+
+  // A reused PID is a different process generation. cmux timestamps the original process in Unix seconds.
+  try {
+    const { stdout } = await execFileAsync("ps", ["-p", String(pid), "-o", "stat=", "-o", "lstart="], {
+      env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
+      timeout: 500,
+    });
+    const [state, ...date] = stdout.trim().split(/\s+/);
+    const started = Date.parse(`${date.join(" ")} UTC`) / 1000;
+    return state?.startsWith("Z") === true || (Number.isFinite(started) && started !== record.pidStartSeconds);
+  } catch {
+    return !pidAlive(pid);
+  }
+}
 
 /** The session cmux last recorded for this surface, across both clients. Newest record wins. */
-export function sessionForSurface(stores: Stores, surface: string): FollowTarget | null {
+export async function sessionForSurface(stores: Stores, surface: string): Promise<FollowTarget | null> {
   const key = surface.toLowerCase();
-  let best: (FollowTarget & { at: number }) | null = null;
+  let best: (FollowTarget & { at: number; record: any }) | null = null;
   for (const client of ["claude", "codex"] as const) {
     const store = stores[client];
     const records = (Object.values(store?.sessions ?? {}) as any[])
@@ -34,14 +58,18 @@ export function sessionForSurface(stores: Stores, surface: string): FollowTarget
       sessionId,
       transcript: typeof record?.transcriptPath === "string" ? record.transcriptPath : null,
       at,
+      record,
     };
   }
-  return best && { client: best.client, sessionId: best.sessionId, transcript: best.transcript };
+  // Check the winner only. Once the most recent session ends, an older record is still history.
+  if (!best || (best.client === "codex" && (await codexSessionEnded(best.record)))) return null;
+  return { client: best.client, sessionId: best.sessionId, transcript: best.transcript };
 }
 
 /** Follows one cmux pane: whichever tab is selected there, and whichever session runs in it. */
 export class PaneFollower {
   private surface: string | null = null;
+  private target: FollowTarget | null = null;
   private checkedAt = 0;
   constructor(
     readonly workspace: string,
@@ -69,11 +97,13 @@ export class PaneFollower {
     );
   }
   async poll(now = Date.now()): Promise<FollowTarget | null> {
-    if (now - this.checkedAt >= 1000) {
-      this.checkedAt = now;
-      this.surface = await this.selected();
+    if (now - this.checkedAt < 1000) return this.target;
+    this.checkedAt = now;
+    this.surface = await this.selected();
+    if (!this.surface) {
+      this.target = null;
+      return null;
     }
-    if (!this.surface) return null;
     const stores: Stores = {};
     for (const client of ["claude", "codex"] as const) {
       try {
@@ -84,6 +114,7 @@ export class PaneFollower {
         /* client not in use */
       }
     }
-    return sessionForSurface(stores, this.surface);
+    this.target = await sessionForSurface(stores, this.surface);
+    return this.target;
   }
 }
