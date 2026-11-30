@@ -87,6 +87,44 @@ test("#456: an installed copy is measured against the source — up to date, sta
   }
 });
 
+test("#1765: an update removes a retired reference file and keeps files the user added", async () => {
+  const root = await mkdtemp(join(tmpdir(), "bastra-bundle-retired-"));
+  try {
+    const src = join(root, "src");
+    const dst = join(root, "dst");
+    await seed(src);
+    // An installation from before the Commons removal: current payload plus
+    // commons.md, and a file the user put there.
+    await copySkill({ dryRun: false }, { sourceDir: src, targetDir: dst });
+    await writeFile(join(dst, "commons.md"), "# commons\n", "utf8");
+    await writeFile(join(dst, "my-notes.md"), "# mine\n", "utf8");
+
+    const before = await inspectSkillInstall(src, dst);
+    assert.equal(before.status, "stale");
+    assert.deepEqual(before.retired, ["commons.md"]);
+    assert.match(describeSkillInstall(before, dst), /^STALE — no longer shipped: commons\.md/);
+    assert.match(describeSkillInstall(before, dst, "de"), /^VERALTET — nicht mehr ausgeliefert: commons\.md/);
+
+    const plan = await copySkill({ dryRun: true }, { sourceDir: src, targetDir: dst });
+    assert.equal(plan.status, "would-install");
+    assert.match(plan.detail, /would remove commons\.md/);
+    assert.ok(existsSync(join(dst, "commons.md")), "a dry run removes nothing");
+
+    const fix = await copySkill({ dryRun: false }, { sourceDir: src, targetDir: dst });
+    assert.equal(fix.status, "installed");
+    assert.match(fix.detail, /removed commons\.md/);
+    assert.ok(!existsSync(join(dst, "commons.md")), "the retired reference file is gone");
+    assert.equal(await readFile(join(dst, "my-notes.md"), "utf8"), "# mine\n", "a user file stays untouched");
+
+    const after = await inspectSkillInstall(src, dst);
+    assert.equal(after.status, "up-to-date");
+    assert.deepEqual(after.retired, []);
+    assert.equal((await copySkill({ dryRun: false }, { sourceDir: src, targetDir: dst })).status, "already-installed");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("#456: the bundle revision changes with any payload byte and ignores non-payload neighbours", async () => {
   const root = await mkdtemp(join(tmpdir(), "bastra-bundle-rev-"));
   try {
