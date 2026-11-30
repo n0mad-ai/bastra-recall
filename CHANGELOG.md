@@ -100,12 +100,13 @@ until a new design replaces it; this name is independent of the product version.
   isolates its application state, and reports aggregate replay and explicit
   replacement-chain routing counts without exposing stored text or IDs.
 
-- Task reports show one state in the list and the head: New, In progress,
-  Handed over, Done, Question. An agent closing the last handed-over note
-  signs the report off and marks it read; a follow-up report with questions
-  (`task_report_save` `follow_up_of`) shows as Question on the original
-  while any follow-up with questions in its chain remains open. A live
-  follow-up remains visible through an outdated intermediate report (#1657).
+- Task reports show their state in the list and the reader. An agent closing
+  the last handed-over note signs the report off and marks it read. The earlier
+  report links to its open follow-up (set with `task_report_save` and
+  `follow_up_of`) and keeps its own state. The follow-up carries the Question
+  badge. When both are visible in the list, their status dots are connected.
+  A live follow-up remains visible through an outdated intermediate report
+  (#1657).
 
 - **Answer a question in a task report.** Questions ending with answer
   options such as `[? Yes | No]` offer answer buttons, a free answer and a
@@ -257,9 +258,12 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Changed
 
-- The `recall` tool returns the same fields per hit over REST and over the
-  stdio forwarder: the lean fields plus `matched_recall_when` and
-  `anchor_strength`. The forwarder no longer sends `revision`, `write_origin`,
+- The `recall` tool shares argument validation and core hit fields over REST
+  and the stdio forwarder, including `matched_recall_when` and `anchor_strength`.
+  REST still adds `conflict: true` for hits with an unresolved conflict. Set
+  `min_score` explicitly to use the same score floor. REST defaults to the
+  configured floor (normally 30) and stdio defaults to 0. The forwarder no
+  longer sends `revision`, `write_origin`,
   `validator` or `recall_mode` with its hits (`revision` comes from
   `load_memory`), and the answer's `query` now counts inside `max_tokens`.
   Short or identifier-shaped tool queries search hybrid on both transports;
@@ -394,8 +398,7 @@ until a new design replaces it; this name is independent of the product version.
   what is measured, with its limits (LongMemEval-S retrieval, the own gold set,
   abstention) and links to the registrations (#1477); what is free and what
   belongs to Recall Pulse (#1475). CONTRIBUTING.md states that document
-  writing and OCR were never free. Commons is described as on hold: off by
-  default and not developed further for now (#1498). The V2 evolution plan
+  writing and OCR were never free. The V2 evolution plan
   lists the owner decisions that replace its older release and approval rules
   (#1476).
 - **`bastra tasks` speaks your language as a whole.** Its questions, lists,
@@ -491,6 +494,10 @@ until a new design replaces it; this name is independent of the product version.
 - **`GET /ui/skills` is gone.** Nothing called it anymore: the map only
   declares skills (`POST /ui/skills`, unchanged), and `bastra skills` lists
   them. The address now answers like any unknown `/ui` route (#1561).
+- Removed `POST /ui/settings/logout`, `POST /ui/tasks/logout` and
+  `POST /ui/assistant-address/setup`. The Assistant Address form still uses
+  `POST /ui/assistant-address` with the name and system consent, and
+  `bastra address setup` remains available (#1522).
 - Removed the retired `bastra tasks keys`, `approve` and `deny` subcommands.
   They now return the normal unknown-subcommand error (#1514).
 - Removed the README banner (#1565).
@@ -516,6 +523,10 @@ until a new design replaces it; this name is independent of the product version.
   `~/.bastra/bridges` once, as before.
 
 ### Fixed
+
+- The cmux live panel returns to its waiting state when the Codex process
+  exits, even without a final hook event. It still follows a new session
+  started in the same pane (#1766).
 
 - A `recall` answer with `max_tokens` stays within the budget for very long
   queries. Both transports return the trimmed query they measured. If the
@@ -909,8 +920,7 @@ until a new design replaces it; this name is independent of the product version.
   `verbosity` and near-duplicate `queries`, as over REST: a score floor and
   `verbosity: "full"` were dropped before, and a batch of remixed phrasings
   fanned out unchanged. Automatic hook hints send none of these and are
-  unchanged. Conflict flags and Commons hits still exist only over REST
-  (#1727).
+  unchanged (#1727).
 - Report answer options: the daemon's question check now reads the separator
   before a `[? A | B]` marker the way the reader does (rendered text), so a
   space inside bold, code, link or emphasis text, or a nonbreaking space, no

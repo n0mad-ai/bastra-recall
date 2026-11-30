@@ -566,7 +566,12 @@ test("the first explicit-any baseline accepts only the reviewed snapshot when th
   const root = await fixture(t);
   await rm(join(root, "eslint-any-baseline.json"));
   await commitBaselines(root);
-  const baseline = await readFile(join(repository, "eslint-any-baseline.json"), "utf8");
+  // The working baseline shrinks. The first-install gate still checks the original reviewed bytes.
+  const reviewedSnapshot = await readFile(
+    new URL("./fixtures/lint-ratchet/initial-explicit-any.json", import.meta.url),
+    "utf8"
+  );
+  const baseline = reviewedSnapshot.replaceAll("\r\n", "\n");
   await put(root, "eslint-any-baseline.json", baseline);
   assert.equal(tool(root, "check-lint-baselines.mjs").status, 0);
   const widened = JSON.parse(baseline);

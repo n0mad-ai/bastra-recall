@@ -546,6 +546,8 @@ In addition, `GET`/`POST /settings/docs` reads/writes the product-docs settings 
 
 **Liveness:** `GET /health` (token-free on loopback) and `GET /api/v1/health` (token + CORS, for browsers) return the same document — `ok`, `version`, `vault_size`, `uptime_seconds`, `started_at`, and the semantic-recall state (`on` / `off` / `degraded`). Neither counts as activity, so probing does not keep the daemon from its idle shutdown. A daemon whose `uptime_seconds` keeps resetting is restarting behind your back.
 
+With 1.3.0, explicit `recall` calls through REST and the local stdio MCP forwarder accept the same search options and share the core hit fields. REST can additionally return `conflict: true` for a memory with an unresolved conflict, while stdio leaves out that flag. Set `min_score` explicitly to apply the same floor to both calls. REST defaults to the configured floor (normally 30) and stdio defaults to 0. With an embedding provider available, both use hybrid search even for short queries and identifiers. The returned `query` counts toward `max_tokens`; a very long query can be shortened in the answer to fit. Use `load_memory` to get a hit’s revision before editing it. Automatic hook hints retain their own search routing. [Hook and tool payloads](./hooks.md).
+
 Auth and CORS:
 
 - **Token:** `bastra token` prints the daemon's API token, minting one on first use (`bastra token rotate` issues a fresh one; `bastra token clear` removes it, locking out browser/REST clients). It's stored in `cli-settings.json`; the daemon reads it at startup, so restart after issuing, rotating, or clearing. `bastra` (the status panel) and `bastra status` show whether a token is set, without printing it. `BASTRA_API_TOKEN` overrides it.
@@ -1264,6 +1266,8 @@ Endpoints (alle `POST`, JSON-Body):
 Zusätzlich liest/schreibt `GET`/`POST /settings/docs` die Produkt-Doku-Settings (`{mode, language}`) — loopback-only wie `/hook/*`, gedacht für lokale UIs wie die Options-Pane der Bastra Mac-App.
 
 **Liveness:** `GET /health` (auf Loopback ohne Token) und `GET /api/v1/health` (Token + CORS, für Browser) liefern dasselbe Dokument — `ok`, `version`, `vault_size`, `uptime_seconds`, `started_at` und den Zustand des semantischen Recalls (`on` / `off` / `degraded`). Beide zählen nicht als Aktivität, ein Polling hält den Daemon also nicht vom Idle-Shutdown ab. Ein Daemon, dessen `uptime_seconds` immer wieder zurückspringt, startet unbemerkt neu.
+
+Mit 1.3.0 akzeptieren ausdrückliche `recall`-Aufrufe über REST und den lokalen stdio-MCP-Forwarder dieselben Suchoptionen und teilen die grundlegenden Trefferfelder. REST kann für eine Erinnerung mit ungelöstem Konflikt zusätzlich `conflict: true` liefern. Stdio lässt dieses Feld weg. Setze `min_score` ausdrücklich, damit für beide Aufrufe dieselbe Grenze gilt. REST verwendet standardmäßig die konfigurierte Grenze (normalerweise 30), stdio den Wert 0. Ist ein Embedding-Anbieter verfügbar, suchen beide auch bei kurzen Anfragen und Bezeichnern hybrid. Das zurückgegebene Feld `query` zählt zu `max_tokens`. Eine sehr lange Anfrage kann in der Antwort gekürzt werden, damit sie hineinpasst. Vor einer Änderung liefert `load_memory` die Revision des Treffers. Automatische Hook-Hinweise behalten ihre eigene Suchsteuerung. [Daten für Hooks und Werkzeuge](./hooks.md).
 
 Auth und CORS:
 

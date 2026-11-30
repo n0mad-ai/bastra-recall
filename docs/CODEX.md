@@ -34,7 +34,7 @@ On the first Codex start, review and trust the displayed Bastra hooks (nine on v
 |---|---|
 | `SessionStart` | project-aware startup context, conventions, and pending guidance; includes `fork` |
 | `PreToolUse: *` (verified 0.162.1/0.166.0 only) | one-time must-load/reflex gate after confirmed state persistence; Recall tools remain exempt |
-| `UserPromptSubmit` | recall for lookup, claim, and reflex signals |
+| `UserPromptSubmit` | recall for lookup, claim, and reflex signals, plus any save suggestion from an earlier turn that fits |
 | `PreToolUse: apply_patch` | normalize patch targets and content into the existing Write/Edit lane |
 | `PreToolUse: update_plan` | normalize plan steps into the existing topology/Todo lane — needs `tools.update_plan.enabled = true` in `~/.codex/config.toml`; Codex has shipped the planning tool off by default since 0.152.0, so `bastra install codex` sets the key itself (a commented block that `bastra uninstall codex` removes again; a value you set to `false` is left alone) (#506) |
 | `PreToolUse: Bash` | check risky or destructive commands before execution |
@@ -43,6 +43,8 @@ On the first Codex start, review and trust the displayed Bastra hooks (nine on v
 | `Stop` | quiet save evaluation; disabled by `--no-stop-hook` |
 
 Every hook path is fail-open: an unreachable daemon must not block a Codex turn. Injected blocks carry `surface="codex"`, and telemetry uses the distinct `codex` client value. The current Codex JSONL transcript shape is supported additively; because OpenAI marks it unstable, older shapes and empty fallbacks remain available.
+
+With 1.3.0, a save suggestion from Codex’s Stop hook can appear when you next send a prompt in the same conversation. Active conventions and other prompt context get space first. If the suggestion does not fit, Recall holds it for a later prompt in that conversation. The save confirmation after a successful write has its own PostToolUse hook. [Delivery details](./hooks.md).
 
 ### Gate evidence and compatibility (#1304)
 
@@ -143,13 +145,15 @@ Beim ersten Codex-Start die angezeigten Bastra-Hooks prüfen und vertrauen (neun
 |---|---|
 | `SessionStart` | projektbewusster Startkontext, Konventionen und offene Hinweise; einschließlich `fork` |
 | `PreToolUse: *` (nur verifiziertes 0.162.1/0.166.0) | einmaliges Must-load-/Reflex-Gate nach bestätigtem Schreiben des Zustands; Recall-Werkzeuge bleiben ausgenommen |
-| `UserPromptSubmit` | Recall bei Lookup-, Claim- und Reflex-Signalen |
+| `UserPromptSubmit` | Recall bei Lookup-, Claim- und Reflex-Signalen sowie ein Speichervorschlag aus einer früheren Runde, wenn er Platz findet |
 | `PreToolUse: apply_patch` | Patch-Ziele und Inhalt in die vorhandene Write/Edit-Lane normalisieren |
 | `PreToolUse: update_plan` | Plan-Schritte in die vorhandene Topologie-/Todo-Lane normalisieren — braucht `tools.update_plan.enabled = true` in `~/.codex/config.toml`; seit Codex 0.152.0 ist das Planungs-Tool per Default aus, deshalb setzt `bastra install codex` den Schlüssel selbst (kommentierter Block, `bastra uninstall codex` nimmt ihn zurück; ein von dir auf `false` gesetzter Wert bleibt unangetastet) (#506) |
 | `PreToolUse: Bash` | riskante oder destruktive Befehle vor Ausführung prüfen |
 | `PostToolUse: Bash` | Fehlschläge und Act-Signale erfassen; beliebige Codex-JSON-Antwortwerte unterstützen |
 | `PostToolUse: Recall-Schreibwerkzeuge` | bestätigte Speicherungen/Änderungen melden; `bastra install codex` erneut ausführen und den neuen Eintrag in `/hooks` bestätigen. `BASTRA_SAVE_NOTICE=0` deaktiviert ihn; ein allein fehlender Hinweis lässt gesunde Recall-Hooks aktiv. [Kompatibilität und Darstellungsgrenzen](./codex-save-notice.md#deutsch) |
 | `Stop` | stille Save-Evaluation; bei `--no-stop-hook` deaktiviert |
+
+Mit 1.3.0 kann ein Speichervorschlag aus dem Stop-Hook erscheinen, wenn du in derselben Codex-Unterhaltung die nächste Nachricht sendest. Aktive Konventionen und der übrige Kontext haben Vorrang. Fehlt Platz, hält Recall den Vorschlag bis zu einer späteren Nachricht in dieser Unterhaltung zurück. Die Bestätigung nach einem erfolgreichen Speichern hat ihren eigenen PostToolUse-Hook. [Details zur Auslieferung](./hooks.md).
 
 Alle Hook-Pfade sind fail-open: Ein nicht erreichbarer Daemon darf keinen Codex-Turn blockieren. Injizierte Blöcke tragen `surface="codex"`, Telemetrie verwendet den getrennten Client-Wert `codex`. Das aktuelle Codex-JSONL-Transkriptformat wird additiv unterstützt; weil OpenAI es als instabil kennzeichnet, bleiben ältere Formate und leere Fallbacks erhalten.
 
