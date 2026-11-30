@@ -237,6 +237,20 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Changed
 
+- The `recall` tool returns the same fields per hit over REST and over the
+  stdio forwarder: the lean fields plus `matched_recall_when` and
+  `anchor_strength`. The forwarder no longer sends `revision`, `write_origin`,
+  `validator` or `recall_mode` with its hits (`revision` comes from
+  `load_memory`), and the answer's `query` now counts inside `max_tokens`.
+  Short or identifier-shaped tool queries search hybrid on both transports;
+  the query router now applies to the automatic hint lanes only. Automatic
+  hook hints are unchanged (#1727).
+
+- Codex save advice from the previous turn gets its room after the active
+  conventions and the prompt's other blocks. When it no longer fits, it waits
+  for a later prompt of the same conversation and is not counted as shown
+  (#1758).
+
 - Codex gets save suggestions again: Codex cannot show them in the same
   response, so the next prompt of the same conversation carries them, once per
   suggestion type. Another conversation and the next session start never see

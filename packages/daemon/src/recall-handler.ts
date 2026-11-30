@@ -222,6 +222,18 @@ export function toLeanHit(
   };
 }
 
+/** #1727 (owner decision 2026-11-30): the recall tool's lean hit, the same
+ *  on REST and over the stdio forwarder: the lean fields plus whether a
+ *  trigger phrase matched (`matched_recall_when`) and how firmly
+ *  (`anchor_strength`, only when a trigger term matched). */
+export function toToolHit(hit: RecallHit) {
+  return {
+    ...toLeanHit(hit),
+    matched_recall_when: hit.matched_recall_when ?? false,
+    ...(hit.anchor_strength ? { anchor_strength: hit.anchor_strength } : {}),
+  };
+}
+
 /** #1299: the day the memory was last written (`updated`), so a caller can
  *  tell the newest of several similar hits apart. `updated`, not `created`:
  *  a note that was corrected or extended later is as current as its last
@@ -542,7 +554,7 @@ async function recallAgainstVault(
     hasUnresolvedConflict(deps.vault.get(h.id)?.body) ? { ...h, conflict: true } : h;
   // #487: die projizierten Treffer in Rangfolge — was das Budget gleich
   // beschneidet, ist genau das, was der Aufrufer sonst bekäme.
-  const projected = (full ? hits : hits.map(toLeanHit))
+  const projected = (full ? hits : hits.map(toToolHit))
     .map((hit) =>
       withUpdated(
         withSupersession(hit, deps.vault, sources.get(hit.id)),

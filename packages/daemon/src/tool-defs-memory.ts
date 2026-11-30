@@ -114,7 +114,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
     name: "recall",
     annotations: READ_ONLY,
     description:
-      "Search the memory vault. Returns lean CANDIDATES (id, title, type, scope, summary, score, updated = day last written), no bodies: call load_memory only for the hits you need.\n\n" +
+      "Search the memory vault. Returns lean CANDIDATES (id, title, type, scope, summary, score, updated = day last written, matched_recall_when = a trigger phrase matched, anchor_strength strong|weak), no bodies: call load_memory only for the hits you need.\n\n" +
       "WHEN TO CALL (recall is part of acting, not a separate step): at session start (active project, user preferences); " +
       "before writing or editing a file (describe what you are about to write); before a multi-step plan or recommendation; " +
       "when the prompt touches a stored lesson, decision, preference or project fact; before save_memory, to avoid a duplicate.\n\n" +
@@ -125,7 +125,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
       '- A batch with `merged_by: "query-rank-fusion"` is unfused too: its order counts, its numbers are no band.\n' +
       "`weak_result: true` means no hit matches by title or recall_when; prefer not to load them. " +
       '`weak_result` (like the bands) only exists on that hybrid path: without an embedding model (`score_kind: "bm25"`) it never appears, so its absence there is no sign of a match. ' +
-      "Never ignore a `lesson` hit with a strong recall_when match.\n" +
+      'Never ignore a `lesson` hit with `anchor_strength: "strong"`.\n' +
       "This tool applies no evidence gate: it returns up to k hits above `min_score`. The evidence gate only filters what the hooks inject into the prompt.",
     inputSchema: {
       type: "object",
@@ -164,7 +164,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
           type: "string",
           enum: ["lean", "full"],
           description:
-            "'lean' (default): id, title, type, scope, summary, score, updated. 'full' adds matched_terms, mode, hop, topic_path and timings (debugging).",
+            "'lean' (default): id, title, type, scope, summary, score, updated, matched_recall_when, anchor_strength. 'full' adds matched_terms, mode, hop, topic_path and timings (debugging).",
         },
         min_score: {
           type: "number",

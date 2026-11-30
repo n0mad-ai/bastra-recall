@@ -16,7 +16,8 @@ import { scrubInjectedBlocks } from "@bastra-recall/core/scrub";
 import { readAppRecord } from "../src/app-record-store.js";
 import { runStopLane, type ClaudeStopPayload } from "../src/stop-lane.js";
 import { runPromptLane } from "../src/prompt-lane.js";
-import { cleanupOldStates, loadSessionState } from "../src/session-state.js";
+import { cleanupOldStates, loadSessionState, mutateSessionState } from "../src/session-state.js";
+import { formatActiveConventionsBlock } from "../src/prompt-format.js";
 import { writePendingSuggestion } from "../src/pending-suggestions.js";
 import { aggregateSaveSuggestions } from "../src/save-suggestion-stats.js";
 import { parkSaveSuggestions } from "../src/save-eval-later.js";
@@ -222,6 +223,51 @@ test("#1758: a prompt response that never reaches the transport hands the advice
     assert.match(context(await prompt(session)), LATER, "the next prompt of the session carries it");
     assert.equal((await events(dir)).filter((r) => r.kind === "save_eval_delivered").length, 1);
     assert.equal(await prompt(session), "{}", "and only once");
+  });
+});
+
+test("#1758: with tight room the active conventions come first and the advice waits for the next prompt", async () => {
+  await withSandbox(async (dir) => {
+    const session = "codex-later-tight";
+    await codexStop(session);
+    // Enough active conventions that their block fits the prompt budget
+    // (10000 characters, no rulebook notice here) but leaves less room than
+    // the advice block needs.
+    const conventions = Array.from({ length: 200 }, (_, i) => ({
+      id: `fixture-rule-${String(i).padStart(3, "0")}-${"x".repeat(40)}`,
+      revision: null,
+      setAt: 1,
+    }));
+    const blockOf = (n: number) =>
+      formatActiveConventionsBlock(
+        { task: "none", generation: 0, conventions: conventions.slice(0, n), changed: [], receipt: null } as never,
+        "codex"
+      )!;
+    let n = 1;
+    while (blockOf(n + 1).length + 1 <= 9999) n++;
+    const full = blockOf(n);
+    assert.ok(9999 - (full.length + 1) < 300, `fixture: ${9999 - full.length - 1} characters left`);
+    await mutateSessionState(session, (s) => {
+      s.activeConventions = conventions.slice(0, n);
+    });
+
+    const first = context(await prompt(session, "where did we put the lease agreement for the flat?"));
+    assert.ok(first.includes(full), "the active conventions are complete");
+    assert.doesNotMatch(first, LATER, "the advice does not fit and waits");
+    assert.equal((await loadSessionState(session)).saveEvalLater?.length, 1, "still parked");
+    assert.equal(
+      (await events(dir)).some((r) => r.kind === "save_eval_delivered"),
+      false,
+      "a waiting advice is not counted as shown"
+    );
+
+    // The conventions repeat as a short "unchanged" line now, so there is room.
+    const second = context(await prompt(session));
+    assert.match(second, /<active-conventions /, "the conventions stay present");
+    assert.equal(second.match(/<save-eval-now /g)?.length, 1, "the advice arrives once");
+    assert.equal((await loadSessionState(session)).saveEvalLater, undefined);
+    assert.doesNotMatch(context(await prompt(session)), LATER, "and only once");
+    assert.equal((await events(dir)).filter((r) => r.kind === "save_eval_delivered").length, 1);
   });
 });
 
