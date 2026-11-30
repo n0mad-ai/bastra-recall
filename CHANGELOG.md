@@ -257,6 +257,12 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Changed
 
+- Codex gets save suggestions again: Codex cannot show them in the same
+  response, so the next prompt of the same conversation carries them, once per
+  suggestion type. Another conversation and the next session start never see
+  them; suggestions their conversation never shows expire with it. Only shown
+  suggestions count in the save-suggestion statistics.
+
 - Reports view: every state has its own colour on the row's dot and label —
   Question amber, In progress amber with the dashed frame of a draft, Handed
   over a quiet light grey, New cyan, Done green. Rows waiting on someone carry
@@ -477,6 +483,10 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Fixed
 
+- The Stop hook and the session harvest no longer queue save suggestions,
+  quotes or topic-drift notices that session start skips. They no longer push
+  Curator notices out of the five-entry queue (#1749).
+
 - The Question badge appears on the report that asks. Visible follow-ups with
   open questions sit below the original report, connected by their status dots.
 
@@ -485,6 +495,11 @@ until a new design replaces it; this name is independent of the product version.
 - Regular vault reconciliation stays on every minute by default and can be
   disabled in Settings. The learning job runs on its daily schedule and
   holds fewer telemetry records in memory (#1683).
+- The daily learning job again learns from older owner prompts that record
+  their origin only in the event's dimensions, as the full run does (#1752).
+- Session start: the "more reminders are overdue" line now fits inside the
+  delivery budget in every language; fewer cards are chosen to make room
+  (#1750).
 - A returning local daemon clears its own offline statusline markers (#1694).
 - Session start: a section the context cap (#1336) cuts is no longer booked
   as delivered. Remaining curator hints can be retried later and undisplayed
@@ -670,11 +685,12 @@ until a new design replaces it; this name is independent of the product version.
   later version adds instead of refusing the whole store, so going back one
   version no longer locks you out of your reports from now on. Going back to
   1.2.1 itself is the exception, because its store check is still strict:
-  while any report carries a note (done notes included) or `follow_up_of`,
-  a 1.2.1 daemon
+  while any report carries a note (done notes included), `follow_up_of` or
+  is marked outdated, a 1.2.1 daemon
   refuses the whole report store ("Task report store unreadable"). Nothing is
   overwritten or lost, and this release reads the store as before; removing
-  the notes and `follow_up_of` links, or the reports that carry them, before
+  the notes, `follow_up_of` links and outdated marks, or the reports that
+  carry them, before
   going back avoids it
   (#1611). Search
   handles Unicode compatibility letters regardless of case, and older search

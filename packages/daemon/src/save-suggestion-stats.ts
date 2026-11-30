@@ -15,7 +15,8 @@
  */
 
 export interface SaveSuggestionStats {
-  /** Sessions with at least one `save_eval_call` that suggested a save. */
+  /** Sessions shown at least one save suggestion: a Stop delivered in the same
+   *  turn, or a Codex prompt carried it (`save_eval_delivered`). */
   suggestedSessions: number;
   /** Of those, sessions with a `save_memory` row at any point in the window. */
   savedSessions: number;
@@ -37,12 +38,23 @@ function joinSessionKey(e: Row): string | null {
   return null;
 }
 
+/** Stop rows whose suggestions did not reach the session in that Stop: parked
+ *  for the next Codex prompt (counted by its `save_eval_delivered` row), never
+ *  delivered, or relayed to another session's start (`pending`, before #1749). */
+const NOT_SHOWN_BY_STOP = new Set(["next-prompt", "undelivered", "pending"]);
+
+/** Did this row put a suggestion in front of its own session? */
+function shownSuggestion(e: Row): boolean {
+  if (typeof e.suggested_count !== "number" || e.suggested_count <= 0) return false;
+  if (e.kind === "save_eval_delivered") return true;
+  return e.kind === "save_eval_call" && !NOT_SHOWN_BY_STOP.has(e.delivery as string);
+}
+
 /** Null when the window holds no suggestion — there is no rate to report. */
 export function aggregateSaveSuggestions(events: readonly Row[]): SaveSuggestionStats | null {
   const firstSuggestion = new Map<string, string>();
   for (const e of events) {
-    if (e.kind !== "save_eval_call") continue;
-    if (typeof e.suggested_count !== "number" || e.suggested_count <= 0) continue;
+    if (!shownSuggestion(e)) continue;
     const sid = joinSessionKey(e);
     const ts = typeof e.ts === "string" ? e.ts : null;
     if (!sid || !ts) continue;
@@ -92,7 +104,7 @@ export interface HarvestStats {
   /** Rows with `skipped_reason`: sessions whose transcript this host could not
    *  read. Not among the sessions read. */
   skippedSessions: number;
-  /** Quotes relayed, and quotes dropped because the vault already held them. */
+  /** Quotes found, and quotes dropped because the vault already held them. */
   candidates: number;
   stored: number;
   /** Harvest passes started by a SessionEnd instead of the idle window. */

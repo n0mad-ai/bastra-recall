@@ -103,3 +103,48 @@ test("an unanswered overdue item outlives the delivery cap at session start only
   });
   assert.equal((await due("session", now)).cards.length, 0, "an acknowledged item is omitted");
 });
+
+test("#1750: the overdue overflow line fits inside the delivery budget in every language", async () => {
+  const root = await mkdtemp(join(tmpdir(), "task-session-overflow-"));
+  const ctx = { path: join(root, "tasks.json"), authPath: join(root, "auth.json"), now: () => 3000 };
+  const owner = await mintTaskCredential(ctx.authPath, { actor_id: "owner", domains: ["personal"], role: "owner" });
+  await callTaskCrud(ctx, `Bearer ${owner.token}`, "task_create", {
+    idempotency_key: "overflow",
+    original_request: "Remind me of the invented appointment",
+    goal: "Invented appointment",
+    resolution_condition: "User reacts",
+    schedule: { kind: "instant", at: 2000 },
+    timezone: "Europe/Berlin",
+    scope: { kind: "personal", name: "fixture" },
+    owner_domains: ["personal"],
+    arm: true,
+    notification_policy: { muted: false, retry_interval_ms: 60000, max_attempts: 2 },
+  });
+  await reconcileTaskTime(ctx);
+  const agent = await mintTaskCredential(ctx.authPath, { actor_id: "agent", domains: ["personal"], role: "agent" });
+  const principal = await authenticateTask(`Bearer ${agent.token}`, ctx.authPath);
+  const base = await readTaskStore(ctx.path);
+  const [task] = base.tasks;
+  const [occurrence] = base.occurrences;
+  // Card sizes sweep across the budget edge so one run lands just below it.
+  let checked = 0;
+  for (let filler = 0; filler <= 300; filler++) {
+    const store = structuredClone(base);
+    store.tasks = [];
+    store.occurrences = [];
+    for (let i = 1; i <= 5; i++) {
+      const id = `fixture-${i}`;
+      store.tasks.push({ ...task, id, original_request: `${task.original_request} ${"x".repeat(filler)}` });
+      store.occurrences.push({ ...occurrence, id, task_id: id });
+    }
+    for (const language of ["en", "de"]) {
+      const input = taskDueInput.parse({ session: "s", channel: "session", max_bytes: 2048 });
+      const projection = taskDueProjection(store, principal, input, 3000, true, language);
+      if (!projection.overdue_overflow) continue;
+      checked++;
+      const bytes = Buffer.byteLength(taskDueText(projection, language));
+      assert.ok(bytes <= 2048, `${language}, filler ${filler}: ${bytes} bytes`);
+    }
+  }
+  assert.ok(checked > 0, "the sweep produced overdue overflow lines");
+});

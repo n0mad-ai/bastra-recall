@@ -1,4 +1,3 @@
-import { readAppRecord } from "../src/app-record-store.js";
 import { telemetrySession } from "../src/telemetry-session.js";
 /**
  * #675: after-session harvest — the Stop lane books a session, a daemon job
@@ -176,7 +175,7 @@ function claudeJsonl(rows: { role: string; content: unknown }[]): string {
   return rows.map((r) => JSON.stringify({ type: r.role, message: { role: r.role, content: r.content } })).join("\n");
 }
 
-test("end to end: Stop books, the job waits for quiet, relays once, and never re-harvests old turns", async () => {
+test("end to end: Stop books, the job waits for quiet, harvests once, and never re-harvests old turns", async () => {
   await sandbox(async (dir) => {
     const transcript = join(dir, "sess.jsonl");
     await writeFile(
@@ -215,15 +214,8 @@ test("end to end: Stop books, the job waits for quiet, relays once, and never re
     const old = new Date(booked - 1000);
     await utimes(transcript, old, old);
     assert.deepEqual(await runSessionHarvest({ loadTurns, now: later }), { harvested: 1, candidates: 1, stored: 0 });
-    const pending = JSON.parse(readAppRecord("pending-suggestions", join(dir, "pending.json"))) as {
-      blocks: string;
-      lane?: string;
-    }[];
-    assert.equal(pending.length, 1);
-    assert.equal(pending[0].lane, undefined, "recency lane (#513)");
-    assert.match(pending[0].blocks, /<session-harvest session="harvest-" project="release-tool">/);
-    assert.match(pending[0].blocks, /\[answer\] \(answering: "Should the script tag the release too\?"\)/);
-    assert.match(pending[0].blocks, /always sign the tag/);
+    // #1749: session starts skip harvest blocks, so the pass queues none.
+    assert.equal(existsSync(join(dir, "pending.json")), false);
 
     // A second pass finds nothing new to do.
     assert.deepEqual(await runSessionHarvest({ loadTurns, now: later + 1000 }), {

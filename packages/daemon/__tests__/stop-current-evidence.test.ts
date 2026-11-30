@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { readAppRecord } from "../src/app-record-store.js";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -404,23 +404,35 @@ test("#1390 drift requests only clusters containing a successfully written curre
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const base = "http://127.0.0.1:" + (server.address() as { port: number }).port;
+    const logDir = join(process.env.BASTRA_HOOK_STATE_DIR!, "logs");
+    const telemetry = { BASTRA_TELEMETRY: process.env.BASTRA_TELEMETRY, BASTRA_LOG_PATH: process.env.BASTRA_LOG_PATH };
+    Object.assign(process.env, { BASTRA_TELEMETRY: "on", BASTRA_LOG_PATH: logDir });
+    const driftKeys = async () => {
+      const rows: { kind?: string; drift_keys?: string[] }[] = [];
+      for (const f of await readdir(logDir))
+        for (const l of (await readFile(join(logDir, f), "utf8")).split("\n")) if (l.trim()) rows.push(JSON.parse(l));
+      return rows.filter((r) => r.kind === "save_eval_call").map((r) => r.drift_keys);
+    };
     try {
       const run = (transcript: unknown[]) =>
         runStopLane({ session_id: sid, bastra_client: "claude-code", hook_event_name: "Stop", transcript }, base);
       assert.equal(await run([user("Status"), assistant("Done")]), "{}");
-      assert.throws(() => readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!), {
-        code: "ENOENT",
-      });
       await run([
         user("Work"),
         call("mcp__bastra_recall__save_memory"),
         result(JSON.stringify({ id: "written-id", file_path: "/invented/written-id.md" })),
         assistant("Saved"),
       ]);
-      const pending = readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!);
-      assert.match(pending, /written-id/);
-      assert.doesNotMatch(pending, /old-id/);
+      assert.deepEqual(await driftKeys(), [[], ["current:5"]]);
+      // #1749: measured only; session starts skip drift notices, so none is queued.
+      assert.throws(() => readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!), {
+        code: "ENOENT",
+      });
     } finally {
+      for (const [k, v] of Object.entries(telemetry)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   }));

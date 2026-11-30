@@ -376,9 +376,9 @@ export async function collectFeatureState(
     codeAwareness: { repos: (await enabledRepos(undefined, env)).length, offByEnv: codeAwarenessDisabledByEnv(env) },
     promptImpact: await getPromptImpactEnabled(undefined, env),
     coverageMap: await getCoverageMapEnabled(undefined, env),
-    docsMode: settings.docs?.mode ?? "off",
-    commons: settings.commons?.enabled ?? false,
-    bridges: settings.sharedRecall?.enabled ?? false,
+    docsMode: settings.docs?.mode ?? SETTINGS_REGISTRY.docs.mode.default,
+    commons: settings.commons?.enabled ?? SETTINGS_REGISTRY.commons.enabled.default,
+    bridges: settings.sharedRecall?.enabled ?? SETTINGS_REGISTRY.sharedRecall.enabled.default,
     ui: settings.ui?.enabled ?? SETTINGS_REGISTRY.ui.enabled.default,
     androidApp: androidAppOn(settings),
     // This shell's env; the daemon reads its own (a LaunchAgent may differ).

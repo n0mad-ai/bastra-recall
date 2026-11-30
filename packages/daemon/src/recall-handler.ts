@@ -6,7 +6,7 @@
 import { searchDrafts, withDraftBudget, type DraftHit } from "./draft-search.js";
 import { missingVaultReason } from "./vault-presence.js";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
+import { parseRecallArgs } from "./recall-args.js";
 import { scopeEquals } from "@bastra-recall/core/scope";
 import {
   hasUnresolvedConflict,
@@ -37,60 +37,7 @@ import type { ToolDeps } from "./tool-deps.js";
 import type { PrivateAccess } from "./private-access.js";
 import { dimensionHints, type DimensionHints } from "./telemetry-dimensions.js";
 
-export const RecallArgs = z.object({
-  query: z.string().min(1).optional(),
-  /** #351 batch mode: 2-4 phrasings, one round trip. Exactly one of
-   *  query/queries must be present (enforced below). */
-  queries: z.array(z.string().min(1)).min(2).max(4).optional(),
-  /** #351: set internally on batched sub-recalls so telemetry can count the
-   *  batch width (query_count on the recall event). */
-  batch_of: z.number().int().min(2).max(4).optional(),
-  /** Internal, batch only: highest pairwise content-token overlap across the
-   *  submitted queries — logged so "the model remixes instead of
-   *  paraphrasing" (zzalli) stays measurable, not anecdotal. */
-  batch_overlap: z.number().min(0).max(1).optional(),
-  /** Internal, batch only: how many near-duplicate queries the guard
-   *  collapsed before searching. */
-  batch_collapsed: z.number().int().min(0).optional(),
-  k: z.number().int().min(1).max(20).optional(),
-  scope: z.string().optional(),
-  type: z.string().optional(),
-  /**
-   * Multi-Hop-Recall (#30 / #51). Default `0`. Bei `1` liefert der Server
-   * zusätzlich zu den direkten Treffern deren 1-Hop-Nachbarn (Memories,
-   * die per `related_via` verbunden sind), mit reduziertem Score und
-   * `hop: "1-hop"` im Result. Höhere Hop-Tiefen werden aktuell nicht
-   * unterstützt — der Wert ist auf 0 oder 1 begrenzt.
-   */
-  expand_hops: z.number().int().min(0).max(1).optional(),
-  /**
-   * Payload-Verbosity (#50). Default `"lean"` — pro Hit nur
-   * `id, title, type, scope, summary, score, updated`; `matched_terms`, `mode`,
-   * `hop`, `topic_path` und der `stages`-Block fallen weg. Das Modell stockt
-   * bei Bedarf via `load_memory` auf (Multistep-Validation). `"full"` liefert
-   * alle Felder — für die Mac-App / Debug.
-   */
-  verbosity: z.enum(["lean", "full"]).optional(),
-  /**
-   * Score-Floor (#50 / #9). Default `BASTRA_RECALL_FLOOR` (30, spiegelt den
-   * Hook + die SKILL.md-Linie „score < 30 = noise"). Hits darunter werden
-   * gar nicht erst zurückgegeben, damit Tail-Rauschen keinen Context frisst.
-   * Caller können enger ziehen.
-   */
-  min_score: z.number().min(0).optional(),
-  /**
-   * Kontextbudget dieses Aufrufs in geschätzten Token (#487). Ohne Angabe
-   * unbegrenzt — die Antwort ist dann byte-gleich zu der vor #487.
-   *
-   * Gesetzt werden die Treffer nach Ranking und Score-Floor in RANGFOLGE
-   * ausgegeben, bis das geschätzte Payload das Budget überschritte; der Rest
-   * fällt weg und die Antwort sagt es (`truncated_by_budget`,
-   * `dropped_by_budget`). `k` bleibt die harte Obergrenze: Das Budget kann nur
-   * zusätzlich streichen. Geschätzt wird mit dem Schätzer des Governors
-   * (#266/#458), damit Aufruf- und Sitzungsbudget dieselbe Zahl meinen.
-   */
-  max_tokens: z.number().int().min(1).optional(),
-});
+export { RecallArgs } from "./recall-args.js";
 
 // ─── Recall ──────────────────────────────────────────────────────
 
@@ -324,18 +271,16 @@ async function recallAgainstVault(
   } & DimensionHints &
     PrivateAccess = {}
 ): Promise<RecallResult & { stages?: RecallStageTimings }> {
-  const parsed = RecallArgs.safeParse(rawArgs);
-  if (!parsed.success) throw new Error(parsed.error.message);
+  const args = parseRecallArgs(rawArgs);
 
   // #351 batch mode: run each phrasing through the full single pipeline
   // (own recall_id + telemetry — the reach-join and bridge minting key on
   // per-query events), then merge by best original score (recall-batch.ts).
-  if (parsed.data.queries) {
-    if (parsed.data.query) throw new Error("pass query OR queries, not both");
+  if (args.queries) {
     // #487: Das Budget gilt für die GEMERGTE Antwort, nicht je Phrasierung —
     // deshalb reist `max_tokens` nicht in die Sub-Recalls mit. Drei Sub-Calls,
     // jeder für sich im Budget, ergeben zusammen das Dreifache.
-    const { queries, max_tokens, ...rest } = parsed.data;
+    const { queries, max_tokens, ...rest } = args;
     // zzalli's #351 field report: on convoluted prompts models send concept
     // remixes instead of paraphrases. Near-duplicates are collapsed BEFORE
     // searching (they pay latency and buy no fusion gain); the note teaches.
@@ -368,7 +313,7 @@ async function recallAgainstVault(
         )
       )
     );
-    const merged = mergeBatchResults(kept, subs as Parameters<typeof mergeBatchResults>[1], parsed.data.k ?? 5);
+    const merged = mergeBatchResults(kept, subs as Parameters<typeof mergeBatchResults>[1], args.k ?? 5);
     // #487: dieselbe Regel wie einarmig, angewandt auf die gemergte Liste —
     // die Hits sind hier bereits projiziert, die Rangfolge steht.
     // #421: Reflex-Treffer bleiben im Batch erhalten — sonst verlöre ein
@@ -411,7 +356,7 @@ async function recallAgainstVault(
     );
     return withDraftBudget(batchPayload, batchDrafts ?? [], max_tokens);
   }
-  const query = parsed.data.query;
+  const query = args.query;
   if (!query) throw new Error("query or queries required");
 
   const t0 = Date.now();
@@ -426,15 +371,15 @@ async function recallAgainstVault(
     // ohne dass der Benutzer den Term je geschrieben hat. Ranking bleibt auf der
     // erweiterten Query.
     authored_query: query,
-    k: parsed.data.k,
-    scope: parsed.data.scope,
-    type: parsed.data.type,
+    k: args.k,
+    scope: args.scope,
+    type: args.type,
     // Sensitivity-Filter (#58/#464): Default `false` — externe MCP-Caller
     // (Claude Code, Cursor, …) sehen nie `sensitivity: private` Memories.
     // Die Erlaubnis kommt vom Transport (private-access.ts), nie aus den
     // Argumenten: als Schema-Feld hätte der Request-Body sie selbst vergeben.
     allow_private: options.trustedPrivate ?? false,
-    expand_hops: parsed.data.expand_hops as 0 | 1 | undefined,
+    expand_hops: args.expand_hops as 0 | 1 | undefined,
     onStage: collector.listener,
     onCandidatePool: (pool: RecallHit[]) => {
       candidatePool = telemetryCandidatePool(pool, deps.vault); // #1128-capture
@@ -496,8 +441,8 @@ async function recallAgainstVault(
   // REQUIRED-Band, obwohl Commons zu ihm nichts beigetragen hatte.
   let commonsFused = false;
   let commonsOnly: Set<string> | undefined;
-  if (deps.commonsSearch && (!parsed.data.scope || scopeEquals(parsed.data.scope, "commons"))) {
-    const commonsHits = deps.commonsSearch.recall(query, { k: recallOpts.k, type: parsed.data.type });
+  if (deps.commonsSearch && (!args.scope || scopeEquals(args.scope, "commons"))) {
+    const commonsHits = deps.commonsSearch.recall(query, { k: recallOpts.k, type: args.type });
     if (commonsHits.length > 0) {
       const ownIds = new Set(rawHits.map((hit) => hit.id));
       commonsOnly = new Set(commonsHits.map((hit) => hit.id).filter((id) => !ownIds.has(id)));
@@ -516,7 +461,7 @@ async function recallAgainstVault(
   const latencyMs = Date.now() - t0;
 
   // Prong 3 (#50 / #9): Sub-Floor-Rauschen gar nicht erst zurückgeben.
-  const floor = parsed.data.min_score ?? RECALL_FLOOR;
+  const floor = args.min_score ?? RECALL_FLOOR;
   let hits = rawHits.filter((h) => h.score >= floor);
   const droppedBelowFloor = rawHits.length - hits.length;
 
@@ -542,7 +487,7 @@ async function recallAgainstVault(
   // Zahl liegt auf der rohen Skala — dort trägt der Anker-Bypass nicht.
   const scopeFilter = applyCallerScopeFilter(hits, {
     project: options.project ?? null,
-    explicitScope: parsed.data.scope !== undefined,
+    explicitScope: args.scope !== undefined,
     unfused: scoreKind === "bm25",
     vault: deps.vault,
   });
@@ -589,7 +534,7 @@ async function recallAgainstVault(
 
   // Prong 1 (#50): lean-by-default. `verbosity: "full"` liefert alle
   // Felder + den stages-Block (Mac-App / Debug).
-  const full = parsed.data.verbosity === "full";
+  const full = args.verbosity === "full";
   // #205: ein Hit auf ein Memory mit ungelöstem Konflikt-Block trägt das
   // Flag — das Modell kann „der Vault widerspricht sich hier" sagen, statt
   // selbstbewusst eine Seite zu servieren. Nur gesetzt wenn true (lean).
@@ -608,7 +553,7 @@ async function recallAgainstVault(
   const budgeted = fitRecallWithReflexToBudget(
     projected,
     reflexHits,
-    parsed.data.max_tokens,
+    args.max_tokens,
     (emitted, emittedReflex, dropped) => ({
       query: query,
       vault_size: deps.vault.size(),
@@ -639,7 +584,7 @@ async function recallAgainstVault(
   const result = budgeted.payload;
   // #1128-capture: only what this caller finally received, after the budget cut.
   // One phrasing of a batch records nothing; the batch does, for the merged answer.
-  if (parsed.data.batch_of === undefined) {
+  if (args.batch_of === undefined) {
     deps.telemetry.recordRecallHits(
       options.session_id ?? callerSessionStore.getStore() ?? null,
       (result.hits as { id: string }[]).map((hit, i) => ({ id: hit.id, recall_id: recallId, rank: i + 1 }))
@@ -656,13 +601,13 @@ async function recallAgainstVault(
       ...dimensionHints(options),
       session_id: options.session_id ?? undefined,
       // #351: batch width when this recall is one phrasing of a batch.
-      query_count: parsed.data.batch_of,
+      query_count: args.batch_of,
       batch_id: options.batchId,
-      batch_overlap: parsed.data.batch_overlap,
-      batch_collapsed: parsed.data.batch_collapsed,
-      k: parsed.data.k ?? null,
-      scope: parsed.data.scope ?? null,
-      type: parsed.data.type ?? null,
+      batch_overlap: args.batch_overlap,
+      batch_collapsed: args.batch_collapsed,
+      k: args.k ?? null,
+      scope: args.scope ?? null,
+      type: args.type ?? null,
       vault_size: deps.vault.size(),
       hit_count: hits.length,
       top_score: hits[0]?.score ?? null,
@@ -721,7 +666,7 @@ async function recallAgainstVault(
       presentation: full ? "full" : "lean",
       // #487: das ANGEFORDERTE Budget neben dem AUSGELIEFERTEN Payload —
       // ohne beide Zahlen kann #457 die Ersparnis niemandem zuordnen.
-      max_tokens: parsed.data.max_tokens,
+      max_tokens: args.max_tokens,
       dropped_by_budget: budgeted.dropped > 0 ? budgeted.dropped : undefined,
     })
   );
@@ -732,6 +677,6 @@ async function recallAgainstVault(
       query,
       hits.map((hit) => ({ ...hit, body: deps.vault.get(hit.id)?.body }))
     ),
-    parsed.data.max_tokens
+    args.max_tokens
   );
 }

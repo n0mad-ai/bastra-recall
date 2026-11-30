@@ -2,13 +2,13 @@ import { readAppRecord } from "../src/app-record-store.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   noteSessionForHarvest,
   runSessionHarvest,
   harvestCandidates,
-  formatHarvestBlock,
   type HarvestPassResult,
 } from "../src/session-harvest.js";
 import { listDrafts, expireDrafts, upsertDraft, captureDraft } from "../src/draft-store.js";
@@ -137,7 +137,7 @@ async function tree(dir: string): Promise<unknown> {
       ])
   );
 }
-test("B1 leaves the vault byte-identical and the existing shape relay unchanged", () =>
+test("B1 leaves the vault byte-identical and queues nothing for a session start (#1749)", () =>
   isolated(async (dir, harvest) => {
     const vault = join(dir, "vault");
     await mkdir(join(vault, "memories"), { recursive: true });
@@ -145,10 +145,10 @@ test("B1 leaves the vault byte-identical and the existing shape relay unchanged"
     const before = await tree(vault);
     const rows = [a("Which database should staging use?"), u(task)];
     const turns = parseTranscriptFile(rows.map((r) => JSON.stringify(r)).join("\n"));
-    const expected = formatHarvestBlock({ session_id: "relay" }, harvestCandidates(turns));
-    await harvest("relay", rows);
+    assert.equal(harvestCandidates(turns).length, 1, "the shape is still found");
+    assert.equal((await harvest("relay", rows)).candidates, 1);
     assert.deepEqual(await tree(vault), before);
-    assert.equal(JSON.parse(await readAppRecord("pending-suggestions", join(dir, "pending.json")))[0].blocks, expected);
+    assert.equal(existsSync(join(dir, "pending.json")), false);
     assert.equal((await listDrafts(now + 1))[0].kind, "answer");
   }));
 
@@ -239,14 +239,10 @@ test("B1 capture writes redacted bounded text and telemetry contains only counts
     assert.deepEqual(repeated.draft_ids, [rows[0].id]);
   }));
 
-test("B1 draft-store errors preserve the shape relay and record a text-free failure", () =>
+test("B1 draft-store errors keep the pass running and record a text-free failure", () =>
   isolated(async (dir, harvest) => {
     await writeFile(join(dir, "drafts.json"), "{malformed");
-    await harvest("broken", [a("Which database should staging use?"), u(task)]);
-    assert.match(
-      JSON.parse(await readAppRecord("pending-suggestions", join(dir, "pending.json")))[0].blocks,
-      /staging uses/
-    );
+    assert.equal((await harvest("broken", [a("Which database should staging use?"), u(task)])).harvested, 1);
     assert.equal(await readAppRecord("drafts", join(dir, "drafts.json")), "{malformed");
     const files = await readdir(join(dir, "logs"));
     const logs = (await Promise.all(files.map((f) => readFile(join(dir, "logs", f), "utf8")))).join("");

@@ -173,7 +173,7 @@ test("a deferred hook write does not keep a short-lived process open", () =>
     assert.equal(stdout.trim(), "hook returned");
     assert.equal(await readFile(pathLockFilePath(path), "utf8"), "held fixture lock");
   }));
-test("the actual Stop response skips busy relay contention and writes later", () =>
+test("#1749: the actual Stop response neither waits for a busy relay nor writes to it later", () =>
   fixture(async (path) => {
     const turns = [
       { role: "assistant", content: "Which architecture?\n1. Polling\n2. Queue" },
@@ -193,12 +193,8 @@ test("the actual Stop response skips busy relay contention and writes later", ()
     } finally {
       await unlink(pathLockFilePath(path));
     }
-    const deadline = Date.now() + 2000;
-    while (Date.now() < deadline) {
-      if (JSON.parse(readAppRecord("pending-suggestions", path)).length) break;
-      await delay(20);
-    }
-    assert.match(readAppRecord("pending-suggestions", path), /architecture-decision/);
+    await delay(200);
+    assert.doesNotMatch(readAppRecord("pending-suggestions", path), /architecture-decision/);
   }));
 test("draft deletion failure leaves the validated relay unchanged", (t) =>
   fixture(async (path, drafts) => {

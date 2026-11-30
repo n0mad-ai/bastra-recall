@@ -70,10 +70,10 @@ test("explicit dismissal is exact, project-bound, durable and reversible; silenc
 });
 
 import { evaluateHeuristics } from "../src/stop-heuristics.js";
-import { runStopLane } from "../src/stop-lane.js";
+import { formatSuggestion, runStopLane } from "../src/stop-lane.js";
 import { filterPendingSaveSuggestions } from "../src/save-suggestion-review.js";
 import { projectForFilter } from "../src/scope-filter.js";
-import { takePendingRelay } from "../src/pending-suggestions.js";
+import { loadSessionState } from "../src/session-state.js";
 import { cmdSaveSuggestions } from "../src/cli/save-suggestions-cmd.js";
 import { parseArgs } from "../src/cli/commands.js";
 import { dispatchApi } from "../src/http-api-routes.js";
@@ -131,7 +131,7 @@ test("source identities survive neutral tool additions and distinguish full ques
     evaluateHeuristics(native(["C", "D"]))[0].proposal_evidence
   );
 });
-test("same-turn and pending re-enqueue honor exact explicit rejection and project-bound reset", () =>
+test("same-turn and Codex next-prompt delivery honor exact explicit rejection and project-bound reset", () =>
   isolated(async (dir) => {
     // #1488: the project is a temp folder with its own `.git`, so the test also
     // holds in a copy of this code without `.git` (archive, tarball).
@@ -157,16 +157,16 @@ test("same-turn and pending re-enqueue honor exact explicit rejection and projec
       await runStopLane({ ...payload, session_id: "real-review-c", bastra_client: "codex" }, "http://127.0.0.1:1"),
       "{}"
     );
+    assert.equal((await loadSessionState("real-review-c")).saveEvalLater, undefined, "a rejection parks nothing");
     await reviewSaveSuggestion(project, { id, decision: "reset", write_origin: "user-directed" });
     await runStopLane({ ...payload, session_id: "real-review-d", bastra_client: "codex" }, "http://127.0.0.1:1");
-    const relay = await takePendingRelay();
-    assert.equal(relay.recency.length, 1);
+    const parked = (await loadSessionState("real-review-d")).saveEvalLater ?? [];
+    assert.equal(parked.length, 1, "Codex parks it for the next prompt of its session");
+    assert.equal(parked[0].proposal_id, id);
+    const block = formatSuggestion({ ...evaluateHeuristics(choice())[0], proposal_id: id });
     await reviewSaveSuggestion(project, decision);
-    assert.equal((await filterPendingSaveSuggestions(project, relay.recency[0].blocks)).trim(), "");
-    assert.equal(
-      await filterPendingSaveSuggestions("another-project", relay.recency[0].blocks),
-      relay.recency[0].blocks
-    );
+    assert.equal((await filterPendingSaveSuggestions(project, block)).trim(), "");
+    assert.equal(await filterPendingSaveSuggestions("another-project", block), block);
     await assert.rejects(() => reviewSaveSuggestion("another-project", decision));
   }));
 test("CLI requires explicit origin/evidence and supports reviewable dry runs", async (t) => {

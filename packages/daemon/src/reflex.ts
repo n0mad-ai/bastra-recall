@@ -41,6 +41,7 @@ import {
 import type { Vault, Memory } from "@bastra-recall/core";
 import { envFirst, envInt, isOffValue } from "./env.js";
 import { readSettings } from "./settings.js";
+import { SETTINGS_REGISTRY } from "./settings-registry.js";
 import { fireAndForget, type Telemetry } from "./telemetry.js";
 import { truncateSummary } from "./tool-handlers.js";
 
@@ -48,7 +49,6 @@ import { truncateSummary } from "./tool-handlers.js";
 // `anchorStrength` in search.ts braucht denselben Begriff von "Allerweltswort"
 // für die Zweierregel. Ein Alias hier, damit der lokale Name unverändert bleibt.
 const MIN_TOKEN_LEN = MIN_SIGNIFICANT_TOKEN_LEN;
-const DEFAULT_MAX_PER_TURN = 2;
 
 /** #707: „oder"/„or"/„или" … aus den Sprachdaten, plus die strukturellen
  *  Trenner „/" und „|" (nur freistehend — `src/app` bleibt ein Token). */
@@ -320,8 +320,14 @@ export function matchReflexPool(
 export async function reflexConfig(): Promise<{ enabled: boolean; maxPerTurn: number }> {
   const settings = await readSettings().catch(() => undefined);
   const envMode = envFirst("BASTRA_REFLEX");
-  const enabled = envMode !== undefined ? !isOffValue(envMode) : (settings?.reflex?.enabled ?? true);
-  const raw = envInt("BASTRA_REFLEX_MAX_PER_TURN", settings?.reflex?.maxPerTurn ?? DEFAULT_MAX_PER_TURN);
+  const enabled =
+    envMode !== undefined
+      ? !isOffValue(envMode)
+      : (settings?.reflex?.enabled ?? SETTINGS_REGISTRY.reflex.enabled.default);
+  const raw = envInt(
+    "BASTRA_REFLEX_MAX_PER_TURN",
+    settings?.reflex?.maxPerTurn ?? SETTINGS_REGISTRY.reflex.maxPerTurn.default
+  );
   const maxPerTurn = Math.min(Math.max(Math.trunc(raw), 1), 5);
   return { enabled, maxPerTurn };
 }

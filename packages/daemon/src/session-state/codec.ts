@@ -14,6 +14,7 @@ import type {
   ActiveConvention,
   ArtifactReceipt,
   ConventionValidator,
+  ParkedSaveEval,
   PendingMustLoad,
   SessionState,
   ShownEntry,
@@ -108,11 +109,25 @@ function decodeAgentToolCalls(raw: unknown): Record<string, number> | undefined 
   return counts;
 }
 
-/** Save-eval deliveries, session-start constants and the gate lane's conventions. */
-function decodeConventionSections(parsed: Parsed, state: SessionState): void {
+/** Save-eval deliveries and the Codex advice parked for the next prompt (save-eval-later.ts). */
+function decodeSaveEvalSections(parsed: Parsed, state: SessionState): void {
   if (Array.isArray(parsed.saveEvalDelivered)) {
     state.saveEvalDelivered = parsed.saveEvalDelivered.filter(isString);
   }
+  if (Array.isArray(parsed.saveEvalLater)) {
+    state.saveEvalLater = parsed.saveEvalLater.filter(
+      (e): e is ParkedSaveEval =>
+        !!e &&
+        typeof e.heuristic === "string" &&
+        typeof e.body === "string" &&
+        (e.proposal_id === undefined || typeof e.proposal_id === "string")
+    );
+  }
+}
+
+/** Save-eval deliveries, session-start constants and the gate lane's conventions. */
+function decodeConventionSections(parsed: Parsed, state: SessionState): void {
+  decodeSaveEvalSections(parsed, state);
   // #509: same reason — a resume must still see what the context carries.
   if (parsed.constants && typeof parsed.constants === "object") {
     const constants: Record<string, string> = {};

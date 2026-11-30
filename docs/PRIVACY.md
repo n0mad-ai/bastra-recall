@@ -61,9 +61,11 @@ its permissions.
 
 `BASTRA_DRAFTS_PATH` relocates the draft store and its vector/decision sidecars;
 `BASTRA_PENDING_SUGGESTIONS_PATH` and `BASTRA_HARVEST_QUEUE_PATH` can relocate the
-relay and queue. Normal harvest relay entries are consumed at the next session
-start; entries older than seven days are dropped on that read. The same relay
-also holds trends, which retire by counted sessions and can last longer.
+relay and queue. The harvest no longer writes relay entries (#1749); older
+ones are consumed at the next session start, and entries older than seven days
+are dropped on that read. The same relay also holds trends, which retire by
+counted sessions and can last longer. A Codex save suggestion waits in that
+session's local hook state until its next prompt and expires with that state.
 Without another read, old relay rows can remain on disk.
 
 Recognizable credentials are redacted before storage; useful paths and variable
@@ -252,10 +254,12 @@ auf 0600 begrenzt; reines Lesen ändert ihre Rechte nicht.
 
 `BASTRA_DRAFTS_PATH` verlegt die Entwurfsablage samt Vektor-/Entscheidungsdateien;
 `BASTRA_PENDING_SUGGESTIONS_PATH` und `BASTRA_HARVEST_QUEUE_PATH` können Relay und
-Queue verlegen. Normale Harvest-Relay-Einträge werden beim nächsten Sitzungsstart
-konsumiert; Einträge über sieben Tage werden bei dieser Lesung verworfen.
-Derselbe Relay hält auch Trends, die nach gezählten Sitzungen stillgelegt werden
-und länger bleiben können. Ohne weitere Lesung können alte Relay-Zeilen auf der
+Queue verlegen. Der Harvest schreibt keine Relay-Einträge mehr (#1749); ältere
+werden beim nächsten Sitzungsstart konsumiert, und Einträge über sieben Tage
+werden bei dieser Lesung verworfen. Derselbe Relay hält auch Trends, die nach
+gezählten Sitzungen stillgelegt werden und länger bleiben können. Ein
+Codex-Speichervorschlag wartet im lokalen Hook-Zustand seiner Session bis zum
+nächsten Prompt und verfällt mit diesem Zustand. Ohne weitere Lesung können alte Relay-Zeilen auf der
 Platte bleiben.
 
 Erkennbare Zugangsdaten werden vor dem Speichern geschwärzt; nützliche Pfade und

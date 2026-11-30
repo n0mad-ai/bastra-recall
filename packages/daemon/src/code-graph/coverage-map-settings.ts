@@ -17,8 +17,9 @@ import { mutateSettings, readSettings, settingsFilePath } from "../settings.js";
 import { isOffValue, isOnValue } from "../env.js";
 import { foldCoverage } from "./coverage-map.js";
 import { isRepoEnabledSync } from "./enabled-repos.js";
+import { SETTINGS_REGISTRY } from "../settings-registry.js";
 
-export const COVERAGE_MAP_DEFAULT = false;
+export const COVERAGE_MAP_DEFAULT = SETTINGS_REGISTRY.coverageMap.enabled.default;
 
 export async function getCoverageMapEnabled(
   path: string = settingsFilePath(),

@@ -73,6 +73,7 @@ import {
 } from "./prompt-lane-search.js";
 import type { ConventionSource } from "./convention-source.js";
 import { runTaskStep } from "./prompt-task.js";
+import { takeSaveSuggestions } from "./save-eval-later.js";
 
 // #680: classification, formatting, telemetry and the loopback call live in
 // their own modules; the lane's public surface is re-exported unchanged.
@@ -342,10 +343,16 @@ async function runPromptLaneInner(
     return "{}";
   }
 
+  // Codex save advice the last Stop of THIS session parked (save-eval-later.ts).
+  // Taken first, so it holds its room before the other blocks fill the budget.
+  const later = turn.replay
+    ? null
+    : turn.budget.fit(await takeSaveSuggestions(turn.sessionKey, payload.session_id ?? null, turn.budget.remaining));
+
   // #151: gate before any recall work — the saved tokens surface in stats
   // via status:"gated" + gated:true.
-  if (isTrivialPrompt(prompt)) return deliverTrivialTurn(turn, prompt);
-  return runRecallTurn(turn, prompt, reflexPool);
+  if (isTrivialPrompt(prompt)) return deliverTrivialTurn(turn, prompt, later);
+  return runRecallTurn(turn, prompt, later, reflexPool);
 }
 
 /**
@@ -356,7 +363,7 @@ async function runPromptLaneInner(
  * lane. The gate is asked only once a block is actually parked, so a trivial
  * prompt still costs the one state read it always did.
  */
-async function deliverTrivialTurn(turn: PromptTurn, prompt: string): Promise<string> {
+async function deliverTrivialTurn(turn: PromptTurn, prompt: string, later: string | null): Promise<string> {
   await emitTelemetry(turn, gatedRow(turn, prompt.length, {}));
   const trivialSnapshot = await loadSessionState(turn.sessionKey);
   const parkedForTrivial =
@@ -369,9 +376,9 @@ async function deliverTrivialTurn(turn: PromptTurn, prompt: string): Promise<str
   // Explicit task state stays visible even when the prompt skips recall.
   // Prompt words never approve copy; rulebook_check reports that decision.
   const taskBlock = await taskBlockFor(turn, await loadSessionState(turn.sessionKey));
-  const trivialBlocks = [parkedForTrivial?.note ?? null, taskBlock]
-    .map((b) => turn.budget.fit(b))
-    .filter((b): b is string => b !== null);
+  const trivialBlocks = [later, ...[parkedForTrivial?.note ?? null, taskBlock].map((b) => turn.budget.fit(b))].filter(
+    (b): b is string => b !== null
+  );
   if (trivialBlocks.length === 0) return "{}";
   if (taskBlock !== null && !turn.replay)
     recordBudgetShadow(turn.payload.session_id ?? null, "prompt_hook_call", Math.ceil(taskBlock.length / 4));
@@ -397,7 +404,12 @@ interface RecallEmit {
 }
 
 /** The full turn: search, select, back off, fit, book, emit. */
-async function runRecallTurn(turn: PromptTurn, prompt: string, reflexPool?: () => string[]): Promise<string> {
+async function runRecallTurn(
+  turn: PromptTurn,
+  prompt: string,
+  later: string | null,
+  reflexPool?: () => string[]
+): Promise<string> {
   const search = await runPromptSearch({
     payload: turn.payload,
     prompt,
@@ -431,6 +443,7 @@ async function runRecallTurn(turn: PromptTurn, prompt: string, reflexPool?: () =
   // what the agent just did, and it is worth reading before the next thing is
   // done on top of it.
   const blocks = [
+    later,
     takenBoundary?.note ?? null,
     impact.block,
     emit.reflexBlock,

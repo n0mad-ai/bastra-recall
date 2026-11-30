@@ -1,4 +1,10 @@
-import { settingEntries, settingEntry, storedSetting, applySettingChanges } from "../settings-registry.js";
+import {
+  settingEntries,
+  settingEntry,
+  storedSetting,
+  applySettingChanges,
+  SETTINGS_REGISTRY,
+} from "../settings-registry.js";
 import { readSettings, mutateSettings } from "../settings.js";
 import {
   envSettingSpecs,
@@ -148,7 +154,10 @@ const GETTERS: Record<string, { read: () => Promise<string>; env?: string }> = {
   "ui.enabled": { read: async () => `${await getUiEnabled()}` },
   "archive.enabled": { read: async () => `${await getArchiveEnabled()}`, env: "BASTRA_RM_ARCHIVES" },
   "reflex.enabled": { read: async () => `${await getReflexEnabled()}`, env: "BASTRA_REFLEX" },
-  "battery.saver": { read: async () => `${(await getBatterySaver()) ?? false}`, env: "BASTRA_BATTERY_SAVER" },
+  "battery.saver": {
+    read: async () => `${(await getBatterySaver()) ?? SETTINGS_REGISTRY.battery.saver.default}`,
+    env: "BASTRA_BATTERY_SAVER",
+  },
   // The file value alone: the env override is named below, not folded in.
   "promptImpact.enabled": {
     read: async () => `${await getPromptImpactEnabled(settingsFilePath(), {})}`,
@@ -180,7 +189,10 @@ const GETTERS: Record<string, { read: () => Promise<string>; env?: string }> = {
     },
     env: "BASTRA_ARCHIVE_MAX_ITEM",
   },
-  "size.guide": { read: async () => `${(await getSizeGuide()) ?? "(unset — default 500)"}`, env: "BASTRA_SIZE_GUIDE" },
+  "size.guide": {
+    read: async () => `${(await getSizeGuide()) ?? `(unset — default ${SETTINGS_REGISTRY.size.guide.default})`}`,
+    env: "BASTRA_SIZE_GUIDE",
+  },
   "language.primary": {
     read: async () => (await getPrimaryLanguage()) ?? "(unset — memories authored in English by default)",
   },

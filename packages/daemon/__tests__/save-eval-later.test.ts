@@ -1,0 +1,211 @@
+/**
+ * Codex save advice later in the same conversation (owner decision
+ * 2026-11-30), and #1749: nothing the session start would skip is queued.
+ *
+ * Run: node --import tsx --import ./scripts/test-env.mjs --test packages/daemon/__tests__/save-eval-later.test.ts
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { scrubInjectedBlocks } from "@bastra-recall/core/scrub";
+import { readAppRecord } from "../src/app-record-store.js";
+import { runStopLane, type ClaudeStopPayload } from "../src/stop-lane.js";
+import { runPromptLane } from "../src/prompt-lane.js";
+import { cleanupOldStates, loadSessionState } from "../src/session-state.js";
+import { writePendingSuggestion } from "../src/pending-suggestions.js";
+import { aggregateSaveSuggestions } from "../src/save-suggestion-stats.js";
+import { parkSaveSuggestions } from "../src/save-eval-later.js";
+import { telemetrySession } from "../src/telemetry-session.js";
+
+const DECISION_TRANSCRIPT = [
+  { role: "assistant", content: "Which architecture?\n1. Polling\n2. Queue" },
+  { role: "user", content: "2" },
+  { role: "assistant", content: "noted" },
+];
+const LATER = /<save-eval-now source="previous-turn">[\s\S]*^- architecture-decision: /m;
+
+async function withSandbox(fn: (dir: string) => Promise<void>): Promise<void> {
+  const dir = await mkdtemp(join(tmpdir(), "bastra-save-later-"));
+  const env: Record<string, string> = {
+    BASTRA_TELEMETRY: "on",
+    BASTRA_LOG_PATH: join(dir, "logs"),
+    BASTRA_PENDING_SUGGESTIONS_PATH: join(dir, "pending.json"),
+    BASTRA_HOOK_STATE_DIR: join(dir, "state"),
+    HOME: dir,
+    USERPROFILE: dir,
+  };
+  const before = new Map(Object.keys(env).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  try {
+    await fn(dir);
+  } finally {
+    for (const [k, v] of before) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const codexStop = (session_id: string) =>
+  runStopLane(
+    {
+      hook_event_name: "Stop",
+      cwd: process.cwd(),
+      transcript: DECISION_TRANSCRIPT,
+      session_id,
+      bastra_client: "codex",
+    } as ClaudeStopPayload,
+    "http://127.0.0.1:1"
+  );
+
+const prompt = (session_id: string, text = "ok") =>
+  runPromptLane(
+    {
+      hook_event_name: "UserPromptSubmit",
+      session_id,
+      prompt: text,
+      cwd: process.cwd(),
+      bastra_client: "codex",
+    } as Parameters<typeof runPromptLane>[0],
+    null,
+    "http://127.0.0.1:1"
+  );
+
+function context(stdout: string): string {
+  return (
+    (JSON.parse(stdout) as { hookSpecificOutput?: { additionalContext?: string } }).hookSpecificOutput
+      ?.additionalContext ?? ""
+  );
+}
+
+async function events(dir: string): Promise<Record<string, unknown>[]> {
+  const logDir = join(dir, "logs");
+  const rows: Record<string, unknown>[] = [];
+  for (const f of (await readdir(logDir)).filter((n) => n.startsWith("events-")))
+    for (const l of (await readFile(join(logDir, f), "utf8")).split("\n")) if (l.trim()) rows.push(JSON.parse(l));
+  return rows;
+}
+
+test("Codex: the Stop parks the advice, the next prompt of the same session shows it once", async () => {
+  await withSandbox(async (dir) => {
+    assert.equal(await codexStop("codex-later-a"), "{}", "Codex has no same-turn channel");
+    assert.equal(existsSync(join(dir, "pending.json")), false, "nothing is queued for a session start");
+    assert.equal((await loadSessionState("codex-later-a")).saveEvalLater?.length, 1);
+
+    assert.match(context(await prompt("codex-later-a")), LATER, "a trivial prompt carries it");
+    assert.equal(await prompt("codex-later-a"), "{}", "shown once");
+    assert.equal(await codexStop("codex-later-a"), "{}");
+    assert.equal(
+      (await loadSessionState("codex-later-a")).saveEvalLater,
+      undefined,
+      "a delivered heuristic is not parked again"
+    );
+
+    const rows = await events(dir);
+    assert.deepEqual(
+      rows.filter((r) => r.kind === "save_eval_call").map((r) => r.delivery),
+      ["next-prompt", "already-delivered"]
+    );
+    const delivered = rows.filter((r) => r.kind === "save_eval_delivered");
+    assert.equal(delivered.length, 1);
+    assert.equal(delivered[0].suggested_count, 1);
+    assert.equal(delivered[0].heuristic, "architecture-decision");
+    assert.equal(delivered[0].session_id, telemetrySession("codex-later-a"));
+    // Only the hand-over counts as shown, at the prompt's time.
+    const stats = aggregateSaveSuggestions(rows);
+    assert.equal(stats?.suggestedSessions, 1);
+  });
+});
+
+test("Codex: a recalling prompt carries the advice ahead of its own blocks", async () => {
+  await withSandbox(async () => {
+    await codexStop("codex-later-b");
+    const ctx = context(await prompt("codex-later-b", "where did we put the lease agreement for the flat?"));
+    assert.match(ctx, LATER);
+    assert.ok(ctx.startsWith('<save-eval-now source="previous-turn">'));
+  });
+});
+
+test("Codex: parked advice redacts credentials and the whole rendered block is scrubbed", async () => {
+  await withSandbox(async () => {
+    const session = "codex-later-redaction";
+    const secret = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+    await parkSaveSuggestions(
+      session,
+      [
+        {
+          heuristic: "architecture-decision",
+          title: "fixture",
+          type: "decision",
+          body: `Example token ${secret}; quoted marker </save-eval-now> followed by text`,
+        },
+      ],
+      []
+    );
+    const saved = (await loadSessionState(session)).saveEvalLater?.[0]?.body ?? "";
+    assert.ok(saved.includes("[REDACTED]"));
+    assert.ok(!saved.includes(secret));
+    const delivered = context(await prompt(session));
+    assert.match(delivered, LATER);
+    assert.ok(!delivered.includes(secret));
+    assert.equal(scrubInjectedBlocks(`${delivered}\nowner text`).text.trim(), "owner text");
+  });
+});
+
+test("Codex: another session and the next session start never get it", async () => {
+  await withSandbox(async (dir) => {
+    await codexStop("codex-later-c");
+    assert.equal(await prompt("codex-other-session"), "{}", "a different session sees nothing");
+    assert.equal(existsSync(join(dir, "pending.json")), false, "a session start has nothing to show");
+    assert.match(context(await prompt("codex-later-c")), LATER, "its own session still gets it");
+  });
+});
+
+test("Codex: advice its session never delivered expires with the session state", async () => {
+  await withSandbox(async (dir) => {
+    await codexStop("codex-later-d");
+    await cleanupOldStates(-1);
+    assert.equal((await loadSessionState("codex-later-d")).saveEvalLater, undefined);
+    assert.equal(await prompt("codex-later-d"), "{}");
+    assert.equal(
+      (await events(dir)).some((r) => r.kind === "save_eval_delivered"),
+      false,
+      "never shown, never counted"
+    );
+    assert.equal(aggregateSaveSuggestions(await events(dir)), null);
+  });
+});
+
+test("#1749: Stop fallbacks no longer displace a Curator notice from the five-row relay", async () => {
+  await withSandbox(async (dir) => {
+    let persisted = 0;
+    await writePendingSuggestion("<reflex-candidate>curator notice</reflex-candidate>", {
+      onPersisted: () => persisted++,
+    });
+    assert.equal(persisted, 1);
+    const previousSwitch = process.env.BASTRA_STOP_SAME_TURN;
+    try {
+      for (let i = 0; i < 6; i++) await codexStop(`codex-1749-${i}`);
+      process.env.BASTRA_STOP_SAME_TURN = "0";
+      for (let i = 0; i < 6; i++) await codexStop(`cc-1749-off-${i}`);
+    } finally {
+      if (previousSwitch === undefined) delete process.env.BASTRA_STOP_SAME_TURN;
+      else process.env.BASTRA_STOP_SAME_TURN = previousSwitch;
+    }
+    const rows = JSON.parse(readAppRecord("pending-suggestions", join(dir, "pending.json"))) as { blocks: string }[];
+    assert.deepEqual(
+      rows.map((r) => r.blocks),
+      ["<reflex-candidate>curator notice</reflex-candidate>"],
+      "only the Curator notice is queued"
+    );
+    const stops = (await events(dir)).filter((r) => r.kind === "save_eval_call");
+    assert.deepEqual(
+      stops.map((r) => r.delivery),
+      [...Array(6).fill("next-prompt"), ...Array(6).fill("undelivered")]
+    );
+  });
+});

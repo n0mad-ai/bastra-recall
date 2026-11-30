@@ -31,7 +31,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { envFirst, envOff } from "./env.js";
 import { defaultLogDir } from "./telemetry.js";
-import { writePendingFromHook } from "./pending-suggestions.js";
+import { parkSaveSuggestions } from "./save-eval-later.js";
 import { hookClientEvidence } from "./hook-surface.js";
 import { getDocsMode, getPrimaryLanguage } from "./settings.js";
 import { enqueueForPath } from "./code-graph/service.js";
@@ -50,7 +50,6 @@ import {
   currentCorrectionReminderSuggestions,
   dropSuggestionsAfterSave,
   evaluateHeuristics,
-  formatSuggestion,
   type SaveSuggestion,
 } from "./stop-heuristics.js";
 import { formatRepairBlock, formatSameTurnBlock, repairNotice, sameTurnNotice } from "./stop-lane-same-turn.js";
@@ -346,18 +345,9 @@ async function evaluateStop(
 
   let stdout = "{}";
   let delivery: SaveEvalDelivery | null = null;
-  if (suggestions.length > 0 || answered.length > 0 || drift.length > 0) {
-    // #48 Redesign: Stop-Hooks haben keinen stillen Output-Kanal — das
-    // einzige sichtbare Feld (systemMessage) rendert Claude Code 1:1 in den
-    // Chat (die „Zeichenflut", die den Hook deaktiviert hat). Stattdessen:
-    // Vorschläge in die Pending-Datei schreiben; der SessionStart-Hook der
-    // nächsten Session injiziert sie still als additionalContext. stdout
-    // bleibt IMMER leer.
-    // #513: was diese Session ausgelöst hat, ist heiß (recency, einmal
-    // zeigen). Der Taxonomie-Drift beschreibt dagegen, was im Vault immer
-    // wieder auftaucht — er gehört in die Trends-Spur, unter einem festen
-    // Schlüssel, damit neue Zählungen die Zeile ersetzen statt sie zu stapeln.
-    //
+  // The drift clusters are only measured (telemetry below): session starts
+  // skip `<taxonomy-drift>`, so the Stop no longer queues one (#1749).
+  if (suggestions.length > 0 || answered.length > 0) {
     // #662: Claude Code's Stop takes `hookSpecificOutput.additionalContext` —
     // non-error feedback Claude reads IN THIS TURN. Claude Code prints it to
     // the user in full as "Stop hook feedback" (#757, measured on 2.1.286;
@@ -367,31 +357,27 @@ async function evaluateStop(
     // suggestion relayed there cannot be acted on. A Claude Code session with
     // an id therefore gets its suggestions here, once per heuristic per
     // session (the windows re-fire on every Stop, and each delivery extends
-    // the turn). Codex, a payload without a session id, or the off switch keep
-    // the pending relay.
-    if (suggestions.length > 0 || answered.length > 0) {
-      const sameTurn = await takeSameTurnSuggestions(payload, suggestions, answered);
-      if (suggestions.length === 0) {
-        delivery = "already-saved";
-      } else if (sameTurn === null) {
-        await writePendingFromHook(suggestions.map(formatSuggestion).join("\n"));
-        delivery = "pending";
-      } else if (sameTurn.length > 0) {
-        stdout = JSON.stringify({
-          systemMessage: sameTurnNotice(await getPrimaryLanguage().catch(() => undefined)),
-          hookSpecificOutput: { hookEventName: "Stop", additionalContext: formatSameTurnBlock(sameTurn) },
-        });
-        delivery = "same-turn";
-      } else {
-        delivery = "already-delivered";
-      }
-    }
-    if (drift.length > 0) {
-      await writePendingFromHook(formatDriftBlock(drift), {
-        lane: "trends",
-        key: "taxonomy-drift",
-        clusters: Object.fromEntries(drift.map((c) => [`${c.kind}:${c.key}`, c.count])),
+    // the turn). Codex has no same-turn channel: the suggestion waits for the
+    // next prompt of the same session (save-eval-later.ts). A payload without
+    // a session id or the off switch delivers nothing, and nothing is queued
+    // for a later session start, which would skip it (#1749).
+    const sameTurn = await takeSameTurnSuggestions(payload, suggestions, answered);
+    const parked =
+      sameTurn === "next-prompt" ? await parkSaveSuggestions(payload.session_id!, suggestions, answered) : 0;
+    if (suggestions.length === 0) {
+      delivery = "already-saved";
+    } else if (sameTurn === "next-prompt") {
+      delivery = parked > 0 ? "next-prompt" : "already-delivered";
+    } else if (sameTurn === null) {
+      delivery = "undelivered";
+    } else if (sameTurn.length > 0) {
+      stdout = JSON.stringify({
+        systemMessage: sameTurnNotice(await getPrimaryLanguage().catch(() => undefined)),
+        hookSpecificOutput: { hookEventName: "Stop", additionalContext: formatSameTurnBlock(sameTurn) },
       });
+      delivery = "same-turn";
+    } else {
+      delivery = "already-delivered";
     }
   }
 
@@ -409,27 +395,29 @@ async function evaluateStop(
   return stdout;
 }
 
-/** #662: where this Stop's save suggestions went. */
-type SaveEvalDelivery = "same-turn" | "pending" | "already-delivered" | "already-saved";
+/** #662: where this Stop's save suggestions went. `next-prompt`: parked for
+ *  the same Codex session; `undelivered`: no session id or the off switch. */
+type SaveEvalDelivery = "same-turn" | "next-prompt" | "undelivered" | "already-delivered" | "already-saved";
 
 /**
- * #662: the suggestions this Stop may hand to the running Claude Code turn, or
- * `null` when the same-turn path does not apply (Codex, no session id,
- * `BASTRA_STOP_SAME_TURN=0`) and the pending relay takes them. Heuristics
- * already delivered to this session are filtered out and the rest are booked
- * as delivered in the session state before they are returned. #1376: the
- * `answered` ones, which a save already covered, are booked the same way, so
- * the window does not send them next round about the thing already saved.
+ * #662: the suggestions this Stop may hand to the running Claude Code turn,
+ * `"next-prompt"` for a Codex session (save-eval-later.ts), or `null` when
+ * there is no session to deliver to (no session id, `BASTRA_STOP_SAME_TURN=0`).
+ * Heuristics already delivered to this session are filtered out and the rest
+ * are booked as delivered in the session state before they are returned.
+ * #1376: the `answered` ones, which a save already covered, are booked the
+ * same way, so the window does not send them next round about the thing
+ * already saved.
  */
 async function takeSameTurnSuggestions(
   payload: ClaudeStopPayload,
   suggestions: SaveSuggestion[],
   answered: SaveSuggestion[] = []
-): Promise<SaveSuggestion[] | null> {
+): Promise<SaveSuggestion[] | "next-prompt" | null> {
   const sessionId = typeof payload.session_id === "string" ? payload.session_id : "";
   if (!sessionId) return null;
-  if (hookClientEvidence(payload) === "codex") return null;
   if (envOff("BASTRA_STOP_SAME_TURN")) return null;
+  if (hookClientEvidence(payload) === "codex") return "next-prompt";
   let fresh: SaveSuggestion[] = [];
   await mutateSessionState(sessionId, (s) => {
     const done = new Set(s.saveEvalDelivered ?? []);
@@ -447,31 +435,6 @@ interface DriftCluster {
   kind: "tag" | "topic";
   count: number;
   examples: string[];
-}
-
-/**
- * Drift-Hinweis für den Agent. Suggestion-only — der Agent entscheidet im
- * nächsten Turn, ob er eine Konvention etabliert; geschrieben wird hier nie.
- */
-function formatDriftBlock(clusters: DriftCluster[]): string {
-  const lines = clusters.map(
-    (c) =>
-      `- ${c.count} recent memories share the ${c.kind} '${c.key}' with no ` +
-      `taxonomy convention covering it (e.g. ${c.examples.join(", ")}).`
-  );
-  return (
-    `<taxonomy-drift>\n` +
-    `The vault is forming ad-hoc clusters without a home:\n` +
-    lines.join("\n") +
-    `\nIf a cluster is here to stay, establish a convention next turn: ` +
-    `save_memory with scope='taxonomy', tag 'convention', body = the rule ` +
-    `(folder, topic_path shape, tags, body shape, one example) — then re-file ` +
-    `the members (overwrite=true + the convention's folder). ` +
-    `Put every key the convention covers into its tags — the detector reads ` +
-    `tags, topic_path and title, never the body. ` +
-    `Suggestion only: apply changes covered by the current user request directly; otherwise leave the suggestion pending. Never bulk-move without authorization.\n` +
-    `</taxonomy-drift>`
-  );
 }
 
 /** Loopback self-call to this same server (~1-3ms), like every other lane's

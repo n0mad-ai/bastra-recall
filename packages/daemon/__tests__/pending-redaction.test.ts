@@ -194,7 +194,7 @@ test("redaction expansion stays bounded and repeated writes keep complete placeh
     assert.equal(rows[0].blocks, first);
   }));
 
-test("harvest's already-stored check sees original quotes before relay redaction", () =>
+test("harvest's already-stored check sees original quotes and writes no relay", () =>
   fixture(async (dir, path) => {
     const transcript = join(dir, "fixture.jsonl");
     await writeFile(transcript, "[]");
@@ -239,9 +239,6 @@ test("harvest's already-stored check sees original quotes before relay redaction
     assert.ok(seen.includes(quote));
     assert.ok(seen.includes(fresh));
     assert.ok(seen.every((input) => !input.includes("[REDACTED]")));
-    const file = readAppRecord("pending-suggestions", path);
-    assert.ok(!file.includes(secret));
-    assert.ok(!file.includes("inventedmarigold"));
-    assert.match(file, /calibration/);
-    await privateFile(path);
+    // #1749: the harvest no longer writes the relay, so no quote is stored there.
+    assert.throws(() => readAppRecord("pending-suggestions", path), { code: "ENOENT" });
   }));

@@ -71,6 +71,13 @@ export interface TakenBoundary {
   files: number;
 }
 
+/** One Codex save suggestion parked for the same session's next prompt. */
+export interface ParkedSaveEval {
+  heuristic: string;
+  body: string;
+  proposal_id?: string;
+}
+
 export interface SessionState {
   shown: Record<string, ShownEntry>;
   /** #1391: ordinary GitHub note advice is once per session, not per context/actor. */
@@ -109,6 +116,8 @@ export interface SessionState {
    * re-fire on every Stop, and every delivery extends the turn.
    */
   saveEvalDelivered?: string[];
+  /** Codex save advice waiting for this session's next prompt (save-eval-later.ts). */
+  saveEvalLater?: ParkedSaveEval[];
   /**
    * #509: the session-start constants (taxonomy, doku, language) this session's
    * CURRENT context already carries, part -> content hash. The #462 cadence
@@ -260,6 +269,7 @@ export interface ReadonlySessionState {
   >;
   readonly touchedOverflow?: boolean;
   readonly saveEvalDelivered?: readonly string[];
+  readonly saveEvalLater?: readonly Readonly<ParkedSaveEval>[];
   readonly constants?: Readonly<Record<string, string>>;
   readonly pendingMustLoad?: readonly Readonly<PendingMustLoad>[];
   readonly deniedReflex?: readonly string[];

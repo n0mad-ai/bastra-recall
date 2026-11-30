@@ -120,6 +120,7 @@ export function taskDueProjection(
   let retryBlocked = 0;
   let overflow = 0;
   let overdueOverflow = 0;
+  const budget = input.max_bytes - 256 - overdueOverflowReserve(sessionStart, candidates.length, language);
   for (const occurrence of candidates) {
     const task = store.tasks.find((t) => t.id === occurrence.task_id)!;
     const attempts = attemptCount(occurrence.id);
@@ -200,7 +201,7 @@ export function taskDueProjection(
       controls: ["acknowledge", "snooze", "resolve", "cancel"],
       ...status,
     };
-    if (unseenReview && Buffer.byteLength(JSON.stringify(card)) > input.max_bytes - 256)
+    if (unseenReview && Buffer.byteLength(JSON.stringify(card)) > budget)
       card = {
         occurrence_id: occurrence.id,
         task_id: task.id,
@@ -215,8 +216,7 @@ export function taskDueProjection(
       };
     const encodedBytes = (value: unknown) =>
       Buffer.byteLength(JSON.stringify(value).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e"));
-    const limit = input.max_bytes - 256;
-    if (encodedBytes(card) > limit) {
+    if (encodedBytes(card) > budget) {
       const r = card.reconsideration as ReturnType<typeof reconsiderationCard>;
       card = {
         occurrence_id: occurrence.id,
@@ -255,7 +255,7 @@ export function taskDueProjection(
         controls: ["inspect", "acknowledge", "snooze", "resolve"],
         ...status,
       };
-      if (encodedBytes(card) > limit)
+      if (encodedBytes(card) > budget)
         card = {
           occurrence_id: occurrence.id,
           task_id: task.id,
@@ -270,7 +270,7 @@ export function taskDueProjection(
         };
     }
     const size = encodedBytes(card);
-    if (cards.length >= 3 || bytes + size > input.max_bytes - 256) {
+    if (cards.length >= 3 || bytes + size > budget) {
       overflow++;
       overdueOverflow += Number(status.state === "overdue");
       continue;
@@ -296,6 +296,16 @@ export function taskDueProjection(
     client,
     occurrenceIds,
   };
+}
+/**
+ * #1750: bytes for the localized overflow line taskDueText appends after the
+ * cards. Only session starts mark cards overdue, and a lone candidate is
+ * either shown or replaced by the short availability card. Otherwise this is
+ * the line's longest form for the candidate count.
+ */
+function overdueOverflowReserve(sessionStart: boolean, candidates: number, language: string | undefined): number {
+  if (!sessionStart || candidates < 2) return 0;
+  return Math.max(...[1, candidates].map((count) => Buffer.byteLength(`\n${overdueOverflowText(count, language)}`)));
 }
 function overdueOverflowField(count: number): { overdue_overflow?: number } {
   return count ? { overdue_overflow: count } : {};

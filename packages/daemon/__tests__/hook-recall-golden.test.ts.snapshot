@@ -24,7 +24,7 @@ exports[`#1513 golden master — MCP caller with scope filter and budget 1`] = `
       "topics": [],
       "tool_name": null,
       "project": "alpha",
-      "k": 3,
+      "k": 5,
       "scope": null,
       "type": null,
       "vault_size": 2,

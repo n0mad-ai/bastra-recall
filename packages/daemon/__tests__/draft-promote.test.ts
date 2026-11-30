@@ -1,7 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
-import { deleteAppRecord, readAppRecord } from "../src/app-record-store.js";
+import { readAppRecord } from "../src/app-record-store.js";
 import test from "node:test";
-import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, readFile, readdir, unlink } from "node:fs/promises";
@@ -509,7 +508,6 @@ test("harvest tick captures provenance then promotes two transcript sessions aft
         now + 1000
       );
       assert.equal(result?.promotion.promoted, 1);
-      assert.equal(result?.relayed, 0);
       assert.equal(vault.size(), 1);
       assert.equal((await listDrafts())[0].vault_id, await draftVaultId(vault.root));
     } finally {
@@ -826,7 +824,7 @@ test("D fix: combined vocabulary corpus reports routine false positives and fact
     t.diagnostic(`fixed DE/EN routine corpus: routines would promote ${routines}/6; facts falsely held ${facts}/6`);
   }));
 
-test("D fix: unavailable meaning comparison retains the old relay with the sharp switch", () =>
+test("D fix: unavailable meaning comparison promotes nothing and queues no relay (#1749)", () =>
   isolated(async (vault, dir) => {
     const path = join(dir, "relay-session.jsonl");
     await writeFile(
@@ -848,12 +846,11 @@ test("D fix: unavailable meaning comparison retains the old relay with the sharp
         { vault, search, rawProvider: null, ollama: null, embIdx: () => null },
         now + 1000
       );
-      assert.ok(result!.relayed > 0);
+      assert.ok(result!.harvest.candidates > 0);
       assert.equal(vault.size(), 0);
-      assert.match(
-        await readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!),
-        /isolated connection/
-      );
+      assert.throws(() => readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!), {
+        code: "ENOENT",
+      });
     } finally {
       search.stop();
     }
@@ -1089,14 +1086,13 @@ test("D2 hyphenated prose does not veto the repeat trigger; numeric identifiers 
     );
   }));
 
-test("D2 corrupt and future draft stores cannot delay or consume the default relay", () =>
+test("D2 corrupt and future draft stores leave the relay empty (#1749)", () =>
   isolated(async (vault, dir) => {
     delete process.env.BASTRA_DRAFT_PROMOTE;
     const search = new SearchIndex(vault);
     search.start();
     try {
       for (const [i, data] of ["{broken", JSON.stringify({ version: 99, rows: [] })].entries()) {
-        deleteAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!);
         await writeFile(process.env.BASTRA_DRAFTS_PATH!, data);
         const path = join(dir, `broken-relay-${i}.jsonl`);
         await writeFile(
@@ -1111,67 +1107,16 @@ test("D2 corrupt and future draft stores cannot delay or consume the default rel
           ].join("\n")
         );
         await noteSessionForHarvest({ session_id: `broken-${i}`, transcript_path: path, ended: true, now });
+        // The later draft expiry may reject the corrupt store; the harvest itself ran first.
         await runSessionHarvestTick(
           { vault, search, rawProvider: null, ollama: null, embIdx: () => null },
           now + 1000
         ).catch(() => {});
-        const pending = JSON.parse(
-          await readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!)
-        );
-        assert.equal(pending.length, 1);
-        assert.match(pending[0].blocks, /isolated connection/);
+        assert.throws(() => readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!), {
+          code: "ENOENT",
+        });
       }
     } finally {
-      search.stop();
-    }
-  }));
-
-test("D2 relay is durable before an embedding pass can be interrupted", () =>
-  isolated(async (vault, dir) => {
-    delete process.env.BASTRA_DRAFT_PROMOTE;
-    const path = join(dir, "interrupted-relay.jsonl");
-    await writeFile(
-      path,
-      [
-        JSON.stringify({ role: "assistant", content: "What connection does fixture staging need?" }),
-        JSON.stringify({
-          role: "user",
-          content: "The fixture staging database uses an isolated connection",
-          cwd: "/tmp/projects/fixture",
-        }),
-      ].join("\n")
-    );
-    await noteSessionForHarvest({ session_id: "interrupted", transcript_path: path, ended: true, now });
-    let entered!: () => void, release!: () => void;
-    const began = new Promise<void>((r) => {
-        entered = r;
-      }),
-      resume = new Promise<void>((r) => {
-        release = r;
-      });
-    const provider = providerFor();
-    provider.embed = async (texts) => {
-      entered();
-      await resume;
-      return texts.map(() => new Float32Array([1, 0]));
-    };
-    const search = new SearchIndex(vault);
-    search.start();
-    const tick = runSessionHarvestTick(
-      { vault, search, rawProvider: provider, ollama: local, draftJudge: judge, embIdx: () => null },
-      now + 1000
-    );
-    try {
-      await began;
-      const durable = await Promise.resolve()
-        .then(() => readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!))
-        .catch(() => "");
-      release();
-      await tick;
-      assert.match(durable, /isolated connection/, "survives process termination while embeddings are in flight");
-    } finally {
-      release();
-      await tick.catch(() => {});
       search.stop();
     }
   }));
@@ -1186,131 +1131,7 @@ test("D2 word cues exclude common vault words, numeric fragments and redacted sp
   assert.deepEqual(buildDraftNote([candidate], df).recall_when, ["spectrometer calibration tungsten"]);
 });
 
-test("D2 terminating the embedding process preserves relay in default and sharp modes", () =>
-  isolated(async (vault, dir) => {
-    for (const mode of ["0", "1"]) {
-      deleteAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!);
-      const path = join(dir, `process-abort-${mode}.jsonl`);
-      await writeFile(
-        path,
-        [
-          JSON.stringify({ role: "assistant", content: "What connection does fixture staging need?" }),
-          JSON.stringify({
-            role: "user",
-            content: "The fixture staging database uses an isolated connection",
-            cwd: "/tmp/projects/fixture",
-          }),
-        ].join("\n")
-      );
-      await noteSessionForHarvest({ session_id: `process-abort-${mode}`, transcript_path: path, ended: true, now });
-      const child = spawn(
-        process.execPath,
-        [
-          "--import",
-          "tsx",
-          fileURLToPath(new URL("./fixtures/draft-relay-abort.ts", import.meta.url)),
-          String(now + 1000),
-        ],
-        {
-          env: { ...process.env, BASTRA_DRAFT_PROMOTE: mode, NODE_TEST_CONTEXT: "" },
-          stdio: ["ignore", "pipe", "pipe"],
-        }
-      );
-      let output = "",
-        errors = "";
-      child.stdout.on("data", (data) => {
-        output += data;
-      });
-      child.stderr.on("data", (data) => {
-        errors += data;
-      });
-      const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-      try {
-        const deadline = Date.now() + 10000;
-        while (!errors.includes("embedding-started") && Date.now() < deadline && child.exitCode === null)
-          await new Promise((r) => setTimeout(r, 10));
-        assert.match(errors, /embedding-started/, `mode ${mode}; stdout ${output}`);
-        child.kill("SIGTERM");
-        await exited;
-        const durable = JSON.parse(
-          await readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!)
-        );
-        assert.equal(durable.length, 1);
-        assert.match(durable[0].blocks, /isolated connection/);
-        const search = new SearchIndex(vault);
-        search.start();
-        try {
-          await runSessionHarvestTick(
-            { vault, search, rawProvider: null, ollama: null, embIdx: () => null },
-            now + 2000
-          );
-        } finally {
-          search.stop();
-        }
-        assert.deepEqual(
-          JSON.parse(await readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!)),
-          durable
-        );
-      } finally {
-        child.kill("SIGTERM");
-        await exited;
-      }
-    }
-  }));
-
-test("D3 failed capture keeps its sharp relay", () =>
-  isolated(async (vault, dir) => {
-    const path = join(dir, "uncaptured.jsonl");
-    await writeFile(
-      path,
-      [
-        JSON.stringify({ role: "assistant", content: "What connection does fixture staging need?" }),
-        JSON.stringify({
-          role: "user",
-          content: "The fixture staging database uses an isolated connection",
-          cwd: "/tmp/projects/fixture",
-        }),
-      ].join("\n")
-    );
-    await noteSessionForHarvest({ session_id: "uncaptured", transcript_path: path, ended: true, now });
-    await writeFile(process.env.BASTRA_DRAFTS_PATH!, JSON.stringify({ version: 1, rows: [] }));
-    const originalPrepare = DatabaseSync.prototype.prepare;
-    DatabaseSync.prototype.prepare = function (this: DatabaseSync, sql: string) {
-      const statement = originalPrepare.call(this, sql);
-      if (sql.startsWith("INSERT INTO app_records")) {
-        const run = statement.run.bind(statement);
-        statement.run = ((...args: unknown[]) => {
-          if (args[0] === "drafts" && args[1] === process.env.BASTRA_DRAFTS_PATH)
-            throw Object.assign(new Error("fixture read-only store"), { code: "EROFS" });
-          return Reflect.apply(run, statement, args);
-        }) as typeof statement.run;
-      }
-      return statement;
-    };
-    const provider = providerFor(),
-      search = new SearchIndex(vault);
-    search.start();
-    const index = {
-      providerIdentity: () => ({ id: provider.id, dim: 2 }),
-      snapshot: () => new Map(),
-      currentSnapshot: () => new Map(),
-    } as unknown as EmbeddingIndex;
-    try {
-      await runSessionHarvestTick(
-        { vault, search, rawProvider: provider, ollama: local, draftJudge: judge, embIdx: () => index },
-        now + 1000
-      ).catch(() => {});
-      assert.match(
-        await readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!),
-        /isolated connection/
-      );
-    } finally {
-      search.stop();
-      DatabaseSync.prototype.prepare = originalPrepare;
-    }
-  }));
-
-test("D3 sharp fallback withdrawal preserves five foreign relay blocks", () =>
+test("#1749: a sharp harvest pass leaves five foreign relay blocks untouched", () =>
   isolated(async (vault, dir) => {
     const { writePendingSuggestion } = await import("../src/pending-suggestions.js");
     for (let i = 0; i < 5; i++) await writePendingSuggestion(`foreign fixture ${i}`);
@@ -1806,7 +1627,7 @@ test("judge: the dry run asks the model, logs classes only and writes no vault o
     assert.doesNotMatch(log, /Fixture deployments|isolated amber database|separate data store/);
   }));
 
-test("judge: an unjudged sharp pass keeps the harvest relay", () =>
+test("judge: an unjudged sharp pass promotes nothing and queues no relay (#1749)", () =>
   isolated(async (vault, dir) => {
     const provider = providerFor();
     const search = new SearchIndex(vault);
@@ -1846,11 +1667,9 @@ test("judge: an unjudged sharp pass keeps the harvest relay", () =>
       assert.equal(result?.promotion.promoted, 0);
       assert.equal(result?.promotion.unjudged, 1);
       assert.equal(vault.size(), 0);
-      assert.ok(result!.relayed > 0);
-      assert.match(
-        await readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!),
-        /isolated amber database/
-      );
+      assert.throws(() => readAppRecord("pending-suggestions", process.env.BASTRA_PENDING_SUGGESTIONS_PATH!), {
+        code: "ENOENT",
+      });
     } finally {
       search.stop();
     }

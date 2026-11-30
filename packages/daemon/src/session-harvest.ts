@@ -22,14 +22,12 @@ import { bastraDataDir } from "./platform-paths.js";
  *  2. A daemon job (`runSessionHarvest`, daemon-jobs.ts) picks the sessions
  *     that ended or have been quiet for {@link HARVEST_IDLE_MS}, reads their
  *     transcript, captures typed turns into the local draft store, and extracts
- *     shape candidates (`harvestCandidates`) for the unchanged relay.
+ *     shape candidates (`harvestCandidates`) for its telemetry.
  *  3. Candidates the vault already holds in the same words are dropped
- *     (`harvest-vault-match.ts`); the rest go into the pending-suggestions
- *     relay (#513, recency lane) as quotes with recognizable secrets removed
- *     at storage. The vault comparison above uses the original quote first.
- *     The next session start shows them; the agent judges and saves. This
- *     pass writes local drafts/relay only; later opt-in draft promotion can
- *     write notes into the vault.
+ *     (`harvest-vault-match.ts`) and counted as stored. Nothing is queued for
+ *     a session start: starts skip harvest blocks, so a queued row would only
+ *     displace a Curator notice (#1749). This pass writes local drafts only;
+ *     later opt-in draft promotion can write notes into the vault.
  *
  * Extraction is structural and language-neutral (#676): no word lists, only
  * the shape of the conversation.
@@ -48,7 +46,6 @@ import { basename, dirname, join } from "node:path";
 import { withPathLock } from "./path-lock.js";
 import { envFirst, envOff } from "./env.js";
 import { defaultLogDir } from "./telemetry.js";
-import { writePendingSuggestion } from "./pending-suggestions.js";
 import { captureTypedDrafts, INTERRUPT_PREFIX, PASTE_MIN_CHARS } from "./draft-capture.js";
 import { normalizeOwnerTurn, type TranscriptTurn } from "./stop-transcript.js";
 import { restatementIndices } from "./stop-lane-repeat.js";
@@ -60,7 +57,7 @@ export const HARVEST_IDLE_MS = 30 * 60 * 1000;
 /** Booked sessions older than this are dropped from the queue unharvested. */
 const QUEUE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const QUEUE_MAX_ENTRIES = 200;
-/** Per session: the relay entry must stay well inside the 3,000-char budget. */
+/** Per session: at most this many candidates are counted. */
 const HARVEST_MAX_CANDIDATES = 3;
 const QUOTE_MAX_CHARS = 280;
 const CONTEXT_MAX_CHARS = 160;
@@ -333,11 +330,6 @@ export async function runSessionHarvest(opts: {
    *  Absent = no vault check. */
   storedIn?: () => (quote: string) => string | null;
   vaultId?: string;
-  relay?: (
-    entry: { session_id: string; cwd?: string },
-    candidates: HarvestCandidate[],
-    captured: boolean
-  ) => Promise<void>;
   now?: number;
 }): Promise<HarvestPassResult> {
   const result: HarvestPassResult = { harvested: 0, candidates: 0, stored: 0 };
@@ -382,7 +374,7 @@ export async function runSessionHarvest(opts: {
       const turns = await opts.loadTurns(e.transcript_path);
       // Every candidate is checked against the vault before the cap, so a
       // stored one does not take the place of a new one.
-      // Saved turns still receive their shape in draft capture; only the relay excludes them.
+      // Saved turns still receive their shape in draft capture; only the candidates exclude them.
       const shapes = harvestCandidates(turns, previousTurn, Infinity, true);
       let candidates = shapes.filter((c) => !savedAfter(turns, c.turn));
       let stored = 0;
@@ -399,7 +391,7 @@ export async function runSessionHarvest(opts: {
         stored = candidates.length - fresh.length;
         candidates = fresh;
       }
-      // Draft capture is independent of shape selection and the relay cap.
+      // Draft capture is independent of shape selection and the candidate cap.
       let drafts: Awaited<ReturnType<typeof captureTypedDrafts>> & { error: boolean } = {
         count: 0,
         appended: 0,
@@ -423,15 +415,11 @@ export async function runSessionHarvest(opts: {
           error: false,
         };
       } catch {
-        // A malformed/newer draft store must not stop the existing relay.
+        // A malformed/newer draft store must not stop the pass.
         drafts.error = true;
       }
       const booking = draftHarvestProgress(e, drafts.retryTurn, turns.length, now);
       candidates = candidates.filter((candidate) => candidate.turn < booking.upto).slice(0, HARVEST_MAX_CANDIDATES);
-      if (candidates.length > 0) {
-        if (opts.relay) await opts.relay(e, candidates, !drafts.error);
-        else await writePendingSuggestion(formatHarvestBlock(e, candidates));
-      }
       progress.set(e.session_id, booking);
       result.harvested += 1;
       result.candidates += candidates.length;

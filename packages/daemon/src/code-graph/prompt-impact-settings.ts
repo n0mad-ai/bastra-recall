@@ -40,8 +40,9 @@
  */
 import { mutateSettings, readSettings, settingsFilePath } from "../settings.js";
 import { isOffValue, isOnValue } from "../env.js";
+import { SETTINGS_REGISTRY } from "../settings-registry.js";
 
-export const PROMPT_IMPACT_DEFAULT = false;
+export const PROMPT_IMPACT_DEFAULT = SETTINGS_REGISTRY.promptImpact.enabled.default;
 
 /**
  * The effective on/off state: `BASTRA_PROMPT_IMPACT` wins when set to a
