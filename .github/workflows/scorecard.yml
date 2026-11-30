@@ -12,8 +12,8 @@ jobs:
   scorecard:
     runs-on: ubuntu-latest
     permissions:
-      security-events: write   # upload-sarif → GitHub code scanning
-      id-token: write          # publish_results signature
+      security-events: write # upload-sarif → GitHub code scanning
+      id-token: write # publish_results signature
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
