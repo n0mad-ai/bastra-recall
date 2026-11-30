@@ -154,8 +154,13 @@ function codexRow(verified: boolean, eligible: boolean, version = CODEX_GATE_MIN
       ),
       stop_additional_context: cap(
         "unverified",
-        [codex, source("packages/daemon/src/stop-lane.ts"), issue(1311)],
-        "Current docs do not establish Stop additionalContext delivery; absence is not proof of host rejection. Bastra explicitly skips Codex same-turn save-eval delivery and queues pending context; the approved-copy Stop repair is not offered on Codex.",
+        [
+          codex,
+          source("packages/daemon/src/stop-lane.ts"),
+          source("packages/daemon/src/save-eval-later.ts"),
+          issue(1311),
+        ],
+        "Current docs do not establish Stop additionalContext delivery; absence is not proof of host rejection. Bastra explicitly skips Codex same-turn save-eval delivery and parks the advice for the next prompt of the same session; the approved-copy Stop repair is not offered on Codex.",
         "unsupported"
       ),
       stop_block: cap(

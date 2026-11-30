@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { redactSecrets, stripFenceMarkers } from "@bastra-recall/core/scrub";
 import { envOff } from "./env.js";
+import { confirmLaneDelivery } from "./lane-delivery.js";
 import { logDirFor } from "./telemetry.js";
 import { telemetrySession } from "./telemetry-session.js";
 import { loadSessionState, mutateSessionState, type ParkedSaveEval } from "./session-state.js";
@@ -71,8 +72,11 @@ function formatLaterBlock(parked: readonly ParkedSaveEval[]): string {
 /**
  * Take the parked suggestions for this prompt when the block fits `room`.
  * The slot is cleared and the heuristics are booked as delivered in one
- * committed mutation; a block that does not fit stays parked for a later
- * prompt of the same session. Writes the `save_eval_delivered` row.
+ * committed mutation, so an overlapping prompt of the same session finds
+ * nothing to take; a block that does not fit stays parked for a later prompt.
+ * #1758: the `save_eval_delivered` row is written only once the prompt
+ * response reached the transport. A response that never did hands the claim
+ * back to the slot for the session's next prompt.
  */
 export async function takeSaveSuggestions(
   sessionId: string,
@@ -91,8 +95,28 @@ export async function takeSaveSuggestions(
     delete s.saveEvalLater;
   });
   if (!committed || taken.length === 0) return null;
-  await logDelivered(telemetrySessionId, taken);
-  return formatLaterBlock(taken);
+  const claimed = taken;
+  await confirmLaneDelivery(
+    async (delivered) => {
+      if (delivered) return logDelivered(telemetrySessionId, claimed);
+      await releaseClaim(sessionId, claimed);
+    },
+    Date.now() + 5000,
+    "context"
+  );
+  return formatLaterBlock(claimed);
+}
+
+/** Undo a claim whose response never reached the transport. A suggestion a
+ *  later Stop parked for the same heuristic is newer and wins. */
+async function releaseClaim(sessionId: string, claimed: readonly ParkedSaveEval[]): Promise<void> {
+  await mutateSessionState(sessionId, (s) => {
+    const back = new Set(claimed.map((x) => x.heuristic));
+    s.saveEvalDelivered = (s.saveEvalDelivered ?? []).filter((h) => !back.has(h));
+    const parked = s.saveEvalLater ?? [];
+    const newer = new Set(parked.map((x) => x.heuristic));
+    s.saveEvalLater = [...claimed.filter((x) => !newer.has(x.heuristic)), ...parked];
+  });
 }
 
 /** One row per hand-over — the count of suggestions this session was shown. */

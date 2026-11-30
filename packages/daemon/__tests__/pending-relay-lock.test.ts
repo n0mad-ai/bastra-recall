@@ -1,15 +1,14 @@
 import { readAppRecord, deleteAppRecord, appRecordDatabasePath } from "../src/app-record-store.js";
 import test from "node:test";
-import { execFile, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { promisify } from "node:util";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, unlink, rm, stat, utimes } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathLockFilePath } from "../src/path-lock.js";
-import { settlePendingRelay, takePendingRelay, writePendingFromHook } from "../src/pending-suggestions.js";
+import { settlePendingRelay, takePendingRelay, writePendingSuggestion } from "../src/pending-suggestions.js";
 import { purgeDrafts } from "../src/draft-store.js";
 import { cmdDrafts } from "../src/cli/drafts-cmd.js";
 import { parseArgs } from "../src/cli/commands.js";
@@ -71,44 +70,12 @@ test("a relay reader recovers an old dead local owner but leaves an old live own
     await utimes(lock, expired, expired);
     assert.deepEqual((await takePendingRelay()).recency, [{ ts: now, blocks: "Invented retained relay observation" }]);
   }));
-test("busy hook writes return immediately and the deferred write persists after unlock without losing old entries", (t) =>
-  fixture(async (path) => {
-    const original = JSON.stringify([{ ts: Date.now(), blocks: "Invented old relay observation" }]);
-    await writeFile(path, original);
-    await writeFile(pathLockFilePath(path), "held fixture lock");
-    let warnings = "";
-    t.mock.method(process.stderr, "write", (s: unknown) => {
-      warnings += String(s);
-      return true;
-    });
-    try {
-      const start = performance.now();
-      await writePendingFromHook("Invented new relay observation");
-      assert.ok(performance.now() - start < 100);
-      await delay(100);
-      assert.equal(await readFile(path, "utf8"), original);
-    } finally {
-      await unlink(pathLockFilePath(path));
-    }
-    const deadline = Date.now() + 2000;
-    while (Date.now() < deadline) {
-      const rows = JSON.parse(readAppRecord("pending-suggestions", path));
-      if (rows.length === 2) break;
-      await delay(20);
-    }
-    const rows = JSON.parse(readAppRecord("pending-suggestions", path));
-    assert.deepEqual(
-      rows.map((r: { blocks: string }) => r.blocks),
-      ["Invented old relay observation", "Invented new relay observation"]
-    );
-    assert.equal(warnings, "");
-  }));
 test(
   "purge invalidates a queued writer in another process and a taken delivery",
   { skip: process.platform === "win32" },
   () =>
     fixture(async (path) => {
-      await writePendingFromHook("fixture taken before purge");
+      await writePendingSuggestion("fixture taken before purge");
       const taken = await takePendingRelay();
       assert.equal(taken.recency.length, 1);
       await writeFile(pathLockFilePath(path), "held fixture lock");
@@ -120,11 +87,11 @@ test(
           "tsx",
           "--input-type=module",
           "--eval",
-          `import { writePendingFromHook } from ${JSON.stringify(moduleUrl)};
-         await writePendingFromHook("fixture queued before purge");
+          `import { writePendingSuggestion } from ${JSON.stringify(moduleUrl)};
+         const write = writePendingSuggestion("fixture queued before purge");
          process.stdout.write("queued");
          process.kill(process.pid, "SIGSTOP");
-         await new Promise((resolve) => setTimeout(resolve, 150));`,
+         await write;`,
         ],
         { stdio: ["ignore", "pipe", "pipe"] }
       );
@@ -138,7 +105,7 @@ test(
         await unlink(pathLockFilePath(path));
         await purgeDrafts();
         await settlePendingRelay(taken.recency, [], undefined, taken.generation);
-        await writePendingFromHook("fixture queued after purge");
+        await writePendingSuggestion("fixture queued after purge");
         child.kill("SIGCONT");
         assert.deepEqual(await exited, [0, null]);
         assert.deepEqual(
@@ -153,26 +120,6 @@ test(
     })
 );
 
-test("a deferred hook write does not keep a short-lived process open", () =>
-  fixture(async (path) => {
-    await writeFile(pathLockFilePath(path), "held fixture lock");
-    const moduleUrl = new URL("../src/pending-suggestions.ts", import.meta.url).href;
-    const { stdout } = await promisify(execFile)(
-      process.execPath,
-      [
-        "--import",
-        "tsx",
-        "--input-type=module",
-        "--eval",
-        `import { writePendingFromHook } from ${JSON.stringify(moduleUrl)};
-         await writePendingFromHook("Invented deferred relay observation");
-         console.log("hook returned");`,
-      ],
-      { timeout: 5000 }
-    );
-    assert.equal(stdout.trim(), "hook returned");
-    assert.equal(await readFile(pathLockFilePath(path), "utf8"), "held fixture lock");
-  }));
 test("#1749: the actual Stop response neither waits for a busy relay nor writes to it later", () =>
   fixture(async (path) => {
     const turns = [

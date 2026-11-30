@@ -281,7 +281,7 @@
     "[\"packages/daemon/src/patch-report.ts\",\"[\\\"function:formatApplyOutcome\\\"]\",\"complexity\"]": 16,
     "[\"packages/daemon/src/patch-report.ts\",\"[\\\"function:pendingPatchNotice\\\"]\",\"complexity\"]": 19,
     "[\"packages/daemon/src/pending-suggestions.ts\",\"[\\\"function:renderLane\\\"]\",\"complexity\"]": 16,
-    "[\"packages/daemon/src/pending-suggestions.ts\",\"[\\\"function:writePendingSuggestion\\\",\\\"block#2\\\",\\\"block#1\\\",\\\"block#1\\\",\\\"call:tryWithPathLock:#1\\\",\\\"function:argument:1#1\\\"]\",\"complexity\"]": 29,
+    "[\"packages/daemon/src/pending-suggestions.ts\",\"[\\\"function:writePendingSuggestion\\\",\\\"block#2\\\",\\\"block#1\\\",\\\"block#1\\\",\\\"call:tryWithPathLock:#1\\\",\\\"function:argument:1#1\\\"]\",\"complexity\"]": 26,
     "[\"packages/daemon/src/prompt-format.ts\",\"[\\\"function:formatHintBlock\\\"]\",\"complexity\"]": 21,
     "[\"packages/daemon/src/recall-batch.ts\",\"[\\\"function:mergeBatchResults\\\"]\",\"complexity\"]": 24,
     "[\"packages/daemon/src/recall-handler.ts\",\"[\\\"function:makeStageCollector\\\",\\\"variable:listener\\\",\\\"function:ArrowFunctionExpression#1\\\"]\",\"complexity\"]": 16,

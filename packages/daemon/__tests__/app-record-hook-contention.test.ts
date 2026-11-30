@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openAppDatabase } from "../src/app-database.js";
 import { appRecordDatabasePath, readAppRecord } from "../src/app-record-store.js";
-import { writePendingSuggestion, writePendingFromHook, takePendingRelay } from "../src/pending-suggestions.js";
+import { writePendingSuggestion, takePendingRelay } from "../src/pending-suggestions.js";
 
-test("pending hooks defer a busy SQLite writer without consuming or losing suggestions", async () => {
+test("a busy SQLite relay neither blocks a reader nor loses the retried write", async () => {
   const root = await mkdtemp(join(tmpdir(), "pending-db-contention-")),
     path = join(root, "pending.json");
   const previous = process.env.BASTRA_PENDING_SUGGESTIONS_PATH;
@@ -18,28 +18,29 @@ test("pending hooks defer a busy SQLite writer without consuming or losing sugge
     await writePendingSuggestion("existing relay row");
     const holder = openAppDatabase({ path: appRecordDatabasePath(path) });
     holder.sqlite.exec("BEGIN IMMEDIATE");
+    let write: Promise<void>;
     try {
       const started = performance.now();
       assert.deepEqual(await takePendingRelay(), { recency: [], trends: [] });
-      await writePendingFromHook("deferred relay row", {
+      assert.ok(performance.now() - started < 200, "a reader must not wait for the normal 10s SQLite timeout");
+      write = writePendingSuggestion("retried relay row", {
         onPersisted: () => {
           persisted++;
         },
       });
-      assert.ok(performance.now() - started < 200, "hooks must not wait for the normal 10s SQLite timeout");
+      await new Promise((resolve) => setTimeout(resolve, 100));
       assert.equal(persisted, 0, "busy is not a durable write acknowledgement");
       assert.equal(JSON.parse(readAppRecord("pending-suggestions", path)).length, 1);
     } finally {
       holder.sqlite.exec("ROLLBACK");
       holder.close();
     }
-    const deadline = Date.now() + 2000;
-    while (persisted === 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+    await write;
     assert.equal(persisted, 1);
     const relay = await takePendingRelay();
     assert.deepEqual(
       relay.recency.map((row) => row.blocks),
-      ["existing relay row", "deferred relay row"]
+      ["existing relay row", "retried relay row"]
     );
   } finally {
     if (previous === undefined) delete process.env.BASTRA_PENDING_SUGGESTIONS_PATH;

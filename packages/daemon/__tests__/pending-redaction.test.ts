@@ -7,7 +7,6 @@ import { join } from "node:path";
 import {
   formatPendingRelay,
   PENDING_ENTRY_CHAR_CAP,
-  settleProvisionalSuggestions,
   takePendingRelay,
   writePendingSuggestion,
 } from "../src/pending-suggestions.js";
@@ -161,22 +160,6 @@ test("trend read-back scrubs legacy storage with private rights and keeps sessio
     assert.ok(!readAppRecord("pending-suggestions", path).includes(secret));
     await privateFile(path);
     assert.equal((await takePendingRelay()).trends[0].sessions, 1);
-  }));
-
-test("provisional settlement matches original quotes and returns original caller strings", () =>
-  fixture(async (_dir, path) => {
-    await writePendingSuggestion(block, { provisional: "invented-pass" });
-    const other = block.replace("Fixture station", "Other fixture station");
-    await writePendingSuggestion(other, { provisional: "invented-pass" });
-    const removed = await settleProvisionalSuggestions("invented-pass", new Set([block]));
-    assert.deepEqual([...removed], [block]);
-    const file = readAppRecord("pending-suggestions", path),
-      rows = JSON.parse(file);
-    assert.equal(rows.length, 1);
-    assert.match(rows[0].blocks, /Other fixture/);
-    assert.equal(rows[0].provisional, undefined);
-    assert.ok(!file.includes(secret));
-    await privateFile(path);
   }));
 
 test("redaction expansion stays bounded and repeated writes keep complete placeholders", () =>

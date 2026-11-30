@@ -45,7 +45,8 @@ export interface PendingSuggestion {
   ts: number;
   blocks: string;
   lane?: PendingLane;
-  /** Sharp harvest owns this transient block; it cannot evict ordinary rows. */
+  /** Retired sharp-harvest token (#1757). Nothing writes it any more; a row
+   *  stored before still reads as recency and stays outside the ordinary cap. */
   provisional?: string;
   /** Trends only: dedupe key. A refreshed trend (same key, new counts in the
    *  text) replaces its row instead of stacking next to it. */
@@ -160,8 +161,6 @@ function relayGeneration(path: string): string | null {
   }
 }
 
-/** A claim retained by a write's detached retry, across processes and a purge. */
-const acceptedGeneration = Symbol("acceptedGeneration");
 const invalidatedGeneration = Symbol("invalidatedGeneration");
 
 function requireRelayGeneration(path: string, expected: string | null): void {
@@ -213,15 +212,6 @@ export async function purgePendingSuggestions(clearDrafts: () => Promise<void> =
   });
 }
 
-/** Stop's response does not await disk contention. The daemon retains this
- * promise and retries under a real lock; no busy-lock diagnostics or fail-open. */
-export function writePendingFromHook(
-  blocks: string,
-  opts: Parameters<typeof writePendingSuggestion>[1] = {}
-): Promise<void> {
-  return writePendingSuggestion(blocks, { ...opts, deferOnBusy: true });
-}
-
 function capPendingBlocks(blocks: string): string {
   return blocks.length > PENDING_ENTRY_CHAR_CAP ? clipDraftText(blocks, PENDING_ENTRY_CHAR_CAP - 1) + "…" : blocks;
 }
@@ -245,8 +235,6 @@ async function writePendingRows(path: string, rows: PendingSuggestion[], busyTim
   writeAppRecord("pending-suggestions", path, JSON.stringify(rows), validateLegacyJson, { busyTimeoutMs });
 }
 
-const detachedRetry = Symbol("detached pending relay retry");
-
 /**
  * Append (capped, atomic). Best-effort — never throws. Only ENOENT starts an
  * empty store; unreadable or malformed existing files are preserved.
@@ -259,9 +247,8 @@ const detachedRetry = Symbol("detached pending relay retry");
  * PID-scoped on top of that, so two writes in the same daemon shared it.
  *
  * Persistence now uses one atomic app-database record under the shared per-path
- * lock (path-lock.ts). The hook has no lock wait on the Stop response path:
- * that wrapper defers a busy
- * write, while background callers retry for at most 11 seconds.
+ * lock (path-lock.ts). A busy write retries for at most 11 seconds; no hook
+ * response path writes here any more (#1749, #1757).
  *
  * Every relay mutation uses the same cross-process path lock: the daemon
  * produces/consumes entries and the drafts CLI can explicitly clear the record.
@@ -273,10 +260,6 @@ export async function writePendingSuggestion(
     lane?: PendingLane;
     key?: string;
     clusters?: Record<string, number>;
-    provisional?: string;
-    deferOnBusy?: boolean;
-    [detachedRetry]?: true;
-    [acceptedGeneration]?: string | null;
     /** Called only after a successful atomic relay write (also for refreshes).
      *  Disabled relay, skipped writes and failures never acknowledge persistence. */
     onPersisted?: () => void;
@@ -294,7 +277,7 @@ export async function writePendingSuggestion(
     );
   }
   try {
-    const generation = opts[acceptedGeneration] === undefined ? relayGeneration(path) : opts[acceptedGeneration];
+    const generation = relayGeneration(path);
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     // Outlast the 10 s stale lease (and the 4 s synchronous guards), so
     // a crashed holder still lets this suggestion be retained on retry.
@@ -360,14 +343,8 @@ export async function writePendingSuggestion(
               }
             } else {
               const dup = entries.find((e) => laneOf(e) === "recency" && e.blocks === capped);
-              if (dup) {
-                if (!opts.provisional || dup.provisional === opts.provisional) dup.ts = Date.now();
-              } else
-                entries.push({
-                  ts: Date.now(),
-                  blocks: capped,
-                  ...(opts.provisional ? { provisional: opts.provisional } : {}),
-                });
+              if (dup) dup.ts = Date.now();
+              else entries.push({ ts: Date.now(), blocks: capped });
             }
             // The cap holds per lane: a burst of hot suggestions must not evict a
             // trend that is still alive, nor the other way round. Tombstones are
@@ -398,14 +375,9 @@ export async function writePendingSuggestion(
       } catch (error) {
         if (error === invalidatedGeneration) return;
         if (!sqliteBusy(error)) throw error;
-        ran = false; // SQLite contention follows the existing deferred/retry path.
+        ran = false; // SQLite contention follows the retry path below.
       }
       if (ran) return;
-      if (opts.deferOnBusy) {
-        const { deferOnBusy: _defer, ...background } = opts;
-        void writePendingSuggestion(blocks, { ...background, [detachedRetry]: true, [acceptedGeneration]: generation });
-        return;
-      }
       if (Date.now() >= deadline) {
         reportLoss("lock busy for 11000ms — one suggestion lost");
         return;
@@ -413,7 +385,7 @@ export async function writePendingSuggestion(
       // A busy writable directory is ordinary contention; retain the write.
       // Permanent filesystem denial is a real failure, not an endless retry.
       await access(dirname(path), constants.W_OK);
-      await delay(25, undefined, { ref: !opts[detachedRetry] });
+      await delay(25);
     }
   } catch (e) {
     // The relay stays best-effort — never break the Stop hook — but a write
@@ -751,51 +723,4 @@ function capReturnedRecency(rows: PendingSuggestion[]): PendingSuggestion[] {
  */
 export async function consumePendingSuggestions(now: number = Date.now()): Promise<PendingSuggestion[]> {
   return (await takePendingRelay({ now })).recency;
-}
-
-/** Settle one sharp pass atomically. Provisional rows are outside the ordinary
- * recency cap until this point, so a successful withdrawal never loses a foreign
- * suggestion. Failed/uncaptured rows become ordinary relay and use its usual cap.
- * A killed process leaves its durable rows readable as fallback suggestions. */
-export async function settleProvisionalSuggestions(token: string, withdraw: ReadonlySet<string>): Promise<Set<string>> {
-  if (!pendingRelayEnabled()) return new Set();
-  const path = pendingSuggestionsPath(),
-    removed = new Set<string>();
-  const requested = new Map<string, string[]>();
-  for (const original of withdraw) {
-    const safe = safePendingBlocks(original);
-    requested.set(safe, [...(requested.get(safe) ?? []), original]);
-  }
-  try {
-    return await withPathLock(
-      path,
-      async () => {
-        const parsed: unknown = JSON.parse(readAppRecord("pending-suggestions", path, validateLegacyJson));
-        if (!Array.isArray(parsed)) return removed;
-        const rows = parsed as PendingSuggestion[];
-        scrubPendingRows(rows);
-        const entries: PendingSuggestion[] = [];
-        for (const entry of rows) {
-          if (entry.provisional === token) {
-            if (requested.has(entry.blocks)) {
-              for (const original of requested.get(entry.blocks)!) removed.add(original);
-              continue;
-            }
-            delete entry.provisional;
-          }
-          entries.push(entry);
-        }
-        const ordinary = entries.filter((entry) => laneOf(entry) === "recency" && !entry.provisional);
-        const allowed = new Set(ordinary.slice(-MAX_ENTRIES));
-        const kept = entries.filter((entry) => laneOf(entry) !== "recency" || entry.provisional || allowed.has(entry));
-        if (ordinary.length > MAX_ENTRIES)
-          reportLoss(`${ordinary.length - MAX_ENTRIES} oldest entries dropped when fallback became ordinary relay`);
-        await writePendingRows(path, kept);
-        return removed;
-      },
-      { crossProcess: true, requireLock: true }
-    );
-  } catch {
-    return new Set();
-  } // Fallback stays readable if settlement fails.
 }

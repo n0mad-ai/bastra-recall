@@ -15,7 +15,6 @@ import { formatCompactHint } from "../src/write-lane/pretool-shape.js";
 import { renderImpactBlock } from "../src/code-graph/impact-block.js";
 import { formatSizeNote } from "../src/write-lane/file-size-check.js";
 import { memoryLocationNote } from "../src/write-lane/memory-location.js";
-import { formatHarvestBlock } from "../src/session-harvest.js";
 import {
   formatReflexCandidateBlock,
   formatAdoptionCandidateBlock,
@@ -164,16 +163,6 @@ const cases: HeaderCase[] = [
       ),
   },
   {
-    name: "session harvest",
-    tag: "session-harvest",
-    external: ["project"],
-    attributes: (v) => [
-      ["session", "session1"],
-      ["project", v("project")],
-    ],
-    render: (v) => formatHarvestBlock({ session_id: "session12345", cwd: join(tmpdir(), v("project")) }, []),
-  },
-  {
     name: "reflex candidate",
     tag: "reflex-candidate",
     external: ["memory-id"],
@@ -224,9 +213,3 @@ for (const c of cases) {
     });
   }
 }
-
-test("#1232 harvest session: truncate the raw id before escaping, never an entity", () => {
-  assertHeader(formatHarvestBlock({ session_id: '\">&<abcd-trailing' }, []), "session-harvest", [
-    ["session", "&quot;&gt;&amp;&lt;abcd"],
-  ]);
-});
