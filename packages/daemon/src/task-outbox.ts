@@ -68,8 +68,9 @@ export function taskDueProjection(
   input: DueInput,
   now: number,
   passive = false,
-  language?: string
-) {
+  language?: string,
+  overdueLineReserve = 0
+): DueProjection {
   const client = createHash("sha256")
     .update(JSON.stringify(["task-client-v2", principal.actor_id, principal.role]))
     .digest("hex");
@@ -120,7 +121,7 @@ export function taskDueProjection(
   let retryBlocked = 0;
   let overflow = 0;
   let overdueOverflow = 0;
-  const budget = input.max_bytes - 256 - overdueOverflowReserve(sessionStart, candidates.length, language);
+  const budget = input.max_bytes - 256 - overdueLineReserve;
   for (const occurrence of candidates) {
     const task = store.tasks.find((t) => t.id === occurrence.task_id)!;
     const attempts = attemptCount(occurrence.id);
@@ -279,38 +280,57 @@ export function taskDueProjection(
     occurrenceIds.push(occurrence.id);
     bytes += size;
   }
-  if (!cards.length && overflow && candidates.length) {
-    cards.push({
-      kind: "availability",
-      summary: TASK_CARD_TEXT.waiting,
-      detail_command: "bastra tasks due",
-    });
-  }
+  const projection = dueProjectionResult(
+    { cards, pending: candidates.length, overflow, retry_blocked: retryBlocked, client, occurrenceIds },
+    overdueOverflow
+  );
+  // #1759: cards give way to the overdue line only when it would not fit.
+  if (overdueLineReserve || overdueLineFits(projection, input.max_bytes, language)) return projection;
+  const reserve = overdueOverflowReserve(candidates.length, language);
+  return taskDueProjection(store, principal, input, now, passive, language, reserve);
+}
+type DueProjection = {
+  coverage: "next-contact-only";
+  cards: Array<Record<string, unknown>>;
+  pending: number;
+  overflow: number;
+  overdue_overflow?: number;
+  retry_blocked: number;
+  client: string;
+  occurrenceIds: string[];
+};
+/** #1759: the overdue line counts reminders beyond shown cards, so the
+ *  availability placeholder carries none. */
+function dueProjectionResult(
+  shown: Omit<DueProjection, "coverage" | "overdue_overflow">,
+  overdueOverflow: number
+): DueProjection {
+  const { cards, pending, overflow, retry_blocked, client, occurrenceIds } = shown;
+  const placeholder = !cards.length && overflow > 0;
   return {
     coverage: "next-contact-only",
-    cards,
-    pending: candidates.length,
+    cards: placeholder
+      ? [{ kind: "availability", summary: TASK_CARD_TEXT.waiting, detail_command: "bastra tasks due" }]
+      : cards,
+    pending,
     overflow,
-    ...overdueOverflowField(overdueOverflow),
-    retry_blocked: retryBlocked,
+    ...(overdueOverflow && !placeholder ? { overdue_overflow: overdueOverflow } : {}),
+    retry_blocked,
     client,
     occurrenceIds,
   };
 }
+function overdueLineFits(projection: DueProjection, maxBytes: number, language: string | undefined): boolean {
+  return !projection.overdue_overflow || Buffer.byteLength(taskDueText(projection, language)) <= maxBytes;
+}
 /**
  * #1750: bytes for the localized overflow line taskDueText appends after the
- * cards. Only session starts mark cards overdue, and a lone candidate is
- * either shown or replaced by the short availability card. Otherwise this is
- * the line's longest form for the candidate count.
+ * cards: the line's longest form for the candidate count.
  */
-function overdueOverflowReserve(sessionStart: boolean, candidates: number, language: string | undefined): number {
-  if (!sessionStart || candidates < 2) return 0;
+function overdueOverflowReserve(candidates: number, language: string | undefined): number {
   return Math.max(...[1, candidates].map((count) => Buffer.byteLength(`\n${overdueOverflowText(count, language)}`)));
 }
-function overdueOverflowField(count: number): { overdue_overflow?: number } {
-  return count ? { overdue_overflow: count } : {};
-}
-export function taskDueText(projection: ReturnType<typeof taskDueProjection>, language?: string): string {
+export function taskDueText(projection: DueProjection, language?: string): string {
   const data = JSON.stringify({ cards: projection.cards, overflow: projection.overflow })
     .replaceAll("<", "\\u003c")
     .replaceAll(">", "\\u003e");
