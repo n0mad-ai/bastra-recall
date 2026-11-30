@@ -8,6 +8,7 @@ import { taskClientHeaders } from "./task-client-auth.js";
 import { isTaskTool, taskClientAuthorization, taskFailure } from "./task-transport.js";
 import { type RecallStage } from "@bastra-recall/core";
 import { batchDuplicateNote, dedupeQueries, mergeBatchResults, projectRecallResult } from "./recall-batch.js";
+import { parseRecallArgs } from "./recall-args.js";
 import { withDraftBudget } from "./draft-search.js";
 import { fitRecallWithReflexToBudget } from "./recall-budget.js";
 import { projectForFilter } from "./scope-filter.js";
@@ -289,8 +290,10 @@ async function callRecallBatch(
         i === 0 ? onStage : () => undefined
       )
     )
-  )) as Parameters<typeof mergeBatchResults>[1];
+  )) as Array<Parameters<typeof mergeBatchResults>[1][number] & { latency_ms?: number }>;
   const merged = mergeBatchResults(kept, subs, typeof a.k === "number" ? a.k : 5);
+  // #1727: the slowest phrasing, as REST reports a batch's latency.
+  const latencyMs = subs.reduce((m, s) => Math.max(m, s.latency_ms ?? 0), 0);
   // #421: Die Pool-Reflexe zählen wie auf der Einzelquery ins Budget.
   const { draft_hits: draftHits, ...notesOnly } = merged;
   const budget = typeof a.max_tokens === "number" ? a.max_tokens : 0;
@@ -307,6 +310,7 @@ async function callRecallBatch(
       hits: emitted,
       reflex_hits: emittedReflex.length > 0 ? emittedReflex : undefined,
       query_count: submitted.length,
+      latency_ms: latencyMs,
       ...duplicates,
       ...(dropped > 0 ? { truncated_by_budget: true, dropped_by_budget: dropped } : {}),
     })
@@ -329,12 +333,12 @@ export async function callRecallStreaming(
   args: unknown,
   onStage: (s: RecallStage) => void | Promise<void>
 ): Promise<unknown> {
-  const a = (args ?? {}) as Record<string, unknown>;
-  if (Array.isArray(a.queries) && a.queries.length > 0 && a.queries.every((q) => typeof q === "string")) {
-    return callRecallBatch(a, (a.queries as string[]).slice(0, 4), onStage);
-  }
+  // #1727: the schema REST parses with, so both transports accept and refuse
+  // the same calls (k range, query XOR queries, verbosity values, ...).
+  const a: Record<string, unknown> = parseRecallArgs(args ?? {});
+  if (a.queries) return callRecallBatch(a, a.queries as string[], onStage);
   const body: Record<string, unknown> = {
-    query: typeof a.query === "string" ? a.query : "",
+    query: a.query,
     tool_name: "mcp-forwarder",
     // #263: Dieser Aufruf ist KEIN Hook — er kommt über denselben Endpunkt,
     // weil der offen und SSE-fähig ist. `hook_source: "mcp"` sagt das als

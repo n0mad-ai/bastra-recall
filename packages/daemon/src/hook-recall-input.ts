@@ -42,7 +42,10 @@ const hookBudgetMs = (): number => envInt("BASTRA_HOOK_BUDGET_MS", 200);
 
 /** The per-call request fields of a hook recall, clamped to their ranges. */
 export function readHookRecallInput(body: Record<string, unknown>) {
-  const k = clampInt(body.k, 1, 10, 3);
+  // #1727: the recall tool lane takes the tool's k (default 5, at most 20) as
+  // on REST; the hook lanes keep their 3 (at most 10).
+  const toolLane = body.hook_source === "mcp";
+  const k = toolLane ? clampInt(body.k, 1, 20, 5) : clampInt(body.k, 1, 10, 3);
   const hookSessionId = typeof body.session_id === "string" ? body.session_id : null;
   const hookToolName = typeof body.tool_name === "string" ? body.tool_name : null;
   const hookProject = typeof body.project === "string" ? body.project : null;
@@ -107,7 +110,6 @@ export function readHookRecallInput(body: Record<string, unknown>) {
   // #1736: only the tool lane may set them. Any other caller's values are
   // ignored (not rejected, so older clients keep working), which keeps the
   // automatic hook hints' projection and budget fixed.
-  const toolLane = body.hook_source === "mcp";
   const minScore =
     toolLane && typeof body.min_score === "number" && Number.isFinite(body.min_score) ? body.min_score : 0;
   const full = toolLane && body.verbosity === "full";

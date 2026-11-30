@@ -1,9 +1,11 @@
 /**
  * #1727: the `recall` tool has two transports. REST runs `recallHandler`; the
  * stdio forwarder streams `/hook/recall` (`callRecallStreaming`). The same
- * arguments must have the same effect on both for `min_score`, `verbosity`
- * and near-duplicate `queries`. Conflict flags and Commons hits are not part
- * of this parity (see the issue); hook lanes keep their payload.
+ * arguments must have the same effect on both: the same accepted and refused
+ * calls, the same default `k`, hits in the same order with REST's hit fields,
+ * and the same answer fields. Conflict flags, Commons hits, the default floor
+ * and the forwarder's extra hook fields per hit are open in the issue; hook
+ * lanes keep their payload.
  *
  * A real daemon HTTP server over a temporary vault, BM25 only (no embedding
  * model), so scores are stable raw BM25 values on both paths.
@@ -170,6 +172,72 @@ test("#1727: near-duplicate queries collapse before the forwarder fans out", asy
   const distinct = await forwarder({ queries: ["deploy release", "rollback notes"] });
   assert.equal("queries_collapsed" in distinct, false);
   assert.equal((distinct.recall_ids as string[]).length, 2);
+});
+
+/** The top-level answer without per-call values (ids, timings). */
+const answerKeys = (r: Result) =>
+  Object.keys(r)
+    .filter((key) => !["recall_id", "recall_ids", "latency_ms"].includes(key))
+    .sort();
+
+test("#1727: the same call returns the same hits, order and answer fields on both transports", async () => {
+  const { rest, forwarder } = ctx;
+  // No `k`: both apply the tool's default of 5 (the forwarder lane had the
+  // hook lanes' 3). "release" matches all four notes of the fixture.
+  for (const args of [
+    { query: "release", min_score: 0 },
+    { query: "release", k: 2, min_score: 0 },
+    { queries: ["deploy release", "rollback notes"], min_score: 0 },
+    { query: "deploy release", k: 2, min_score: 0, verbosity: "full" },
+  ]) {
+    const viaRest = await rest(args);
+    const viaForwarder = await forwarder(args);
+    const label = JSON.stringify(args);
+    assert.ok(viaRest.hits.length > 0, `${label}: fixture must produce hits`);
+    assert.deepEqual(ids(viaForwarder), ids(viaRest), `${label}: hits and order`);
+    assert.deepEqual(reflexIds(viaForwarder), reflexIds(viaRest), `${label}: pool reflexes`);
+    assert.deepEqual(answerKeys(viaForwarder), answerKeys(viaRest), `${label}: answer fields`);
+    for (const key of answerKeys(viaRest).filter((key) => key !== "hits" && key !== "stages"))
+      assert.deepEqual(viaForwarder[key], viaRest[key], `${label}: ${key}`);
+    assert.equal(typeof viaForwarder.latency_ms, "number", `${label}: latency_ms`);
+    // Every field of a REST hit, with the same value. The forwarder's extra
+    // hook fields (matched_recall_when, anchor_strength, revision) are an open
+    // owner decision in #1727 and not asserted here.
+    viaRest.hits.forEach((hit, i) => {
+      for (const [key, value] of Object.entries(hit))
+        assert.deepEqual(viaForwarder.hits[i]![key], value, `${label}: ${hit.id}.${key}`);
+    });
+  }
+  assert.equal((await rest({ query: "release", min_score: 0 })).hits.length, 4, "fixture: the default k is not 3");
+});
+
+test("#1727: both transports refuse the same invalid calls with the same message", async () => {
+  const { rest, forwarder } = ctx;
+  const refusal = async (call: Promise<unknown>) =>
+    call.then(
+      () => "accepted",
+      (err: Error) => err.message
+    );
+  for (const args of [
+    {},
+    { query: "" },
+    { query: "deploy", queries: ["deploy release", "rollback notes"] },
+    { queries: ["a phrase", "b phrase", "c phrase", "d phrase", "e phrase"] },
+    { queries: ["only one"] },
+    { query: "deploy", k: 21 },
+    { query: "deploy", k: 0 },
+    { query: "deploy", min_score: -1 },
+    { query: "deploy", verbosity: "huge" },
+    { query: "deploy", expand_hops: 2 },
+    { query: "deploy", max_tokens: 0 },
+  ]) {
+    const viaRest = await refusal(rest(args));
+    assert.notEqual(viaRest, "accepted", `${JSON.stringify(args)}: REST refuses`);
+    assert.equal(await refusal(forwarder(args)), viaRest, `${JSON.stringify(args)}: same refusal`);
+  }
+  // The upper end of `k` is the tool's 20 on both, not the hook lanes' 10.
+  const wide = { query: "release", k: 20, min_score: 0 };
+  assert.deepEqual(ids(await forwarder(wide)), ids(await rest(wide)));
 });
 
 // #1736: `min_score` and `verbosity` belong to the recall tool. Only the MCP
