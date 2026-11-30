@@ -999,8 +999,14 @@ continue once, so it can save while the conversation is still in its context.
 Each heuristic is handed over once per session (the session state remembers
 it); a later Stop that fires the same heuristic stays silent. A Stop raised by
 a Stop hook (`stop_hook_active`) is never evaluated, so the hand-over cannot
-loop. Codex, a payload without a session id, and `BASTRA_STOP_SAME_TURN=0`
-have no same-turn delivery. Session starts skip delayed `<save-eval>` blocks.
+loop. Codex has no same-turn channel: its Stop parks the suggestions in the
+session state, and the next prompt of the same session carries them as a
+`<save-eval-now source="previous-turn">` block, once per heuristic per session.
+Another session and a session start never show them; suggestions their
+session never delivered expire with its session state. A payload without a
+session id and `BASTRA_STOP_SAME_TURN=0` deliver nothing. No Stop queues
+`<save-eval>` blocks for a session start any more (#1749); session starts skip
+blocks left by older versions.
 
 On that supported same-turn path, a repeated correction in the latest user
 turn also gets the reason `correction-without-save` (#1307), once per session.
@@ -1066,12 +1072,15 @@ agent and is kept minimal: one instruction, then one line per suggestion. The
 agent then either saves or ends the turn without comment. It happens at most
 once per heuristic per session; `BASTRA_STOP_SAME_TURN=0` turns it off.
 
-The Stop hook still measures recurring taxonomy clusters. Session starts skip
-`<taxonomy-drift>` notices.
+The Stop hook still measures recurring taxonomy clusters (telemetry only); it
+no longer queues `<taxonomy-drift>` notices, and session starts skip old ones.
 
 Budget 1000 ms. Telemetry: `save_eval_call` with `heuristic, suggested_count,
 drift_clusters, drift_keys, turn_count, latency_ms_total`, plus `delivery`
-(`same-turn`, `pending` or `already-delivered`) when there were suggestions.
+(`same-turn`, `next-prompt`, `undelivered`, `already-delivered` or
+`already-saved`) when there were suggestions. A Codex prompt that carries
+parked suggestions writes `save_eval_delivered` with `heuristic`,
+`suggested_count` and `delivery: "next-prompt"`.
 A Stop without a readable transcript still writes a row with `turn_count: 0`.
 If the payload named a transcript this host cannot read — a remote daemon is
 handed the client's path, the path went stale, the file is over the size
@@ -1093,7 +1102,9 @@ Claude Code session) records `caller_session: null`; a call that did not come
 through the forwarder has no field. `bastra logs --stats` and the Telemetry
 tab print the join as "save suggestions — N session(s) got one, M of them
 saved, K after the suggestion", with how many saves carry a `caller_session`:
-below all of them the saved count is a lower bound.
+below all of them the saved count is a lower bound. A session "got one" only
+when it was shown: a same-turn Stop or a `save_eval_delivered` row. Parked,
+undelivered and old `pending` rows do not count.
 
 **Session ids are coded in the log (#436).** Since 1.3.0 the log never holds
 a conversation's session id as the client sent it. Every row that carries one
@@ -1155,14 +1166,10 @@ proposes up to eight memories, and a pick counts as already stored when a
 memory carries at least 70 % of its words, each word weighted by its inverse
 document frequency over the vault. Function words of any language occur in
 most notes of that language and weigh almost nothing, so no stopword list is
-involved; a rephrased or translated note is not matched, and that pick is
-relayed. The rest go into the pending relay (recency lane, #513) as one
-`<session-harvest>` block of quotes, with recognizable credentials removed by
-the same filter as local drafts before storage. The vault comparison runs on the
-original quotes first. `pending-suggestions.json` is written with permissions
-0600; retained legacy rows are cleaned on every ordinary write, and old rows are
-also cleaned before delivery. Recency is consumed once and expires after seven
-days. Session starts skip harvest blocks. A later search can show an eligible
+involved; a rephrased or translated note is not matched, and that pick counts
+as found. Found picks are counted only; nothing is queued in the pending relay
+any more, because session starts skip harvest blocks and a queued row would
+only displace a Curator notice (#1749). A later search can show an eligible
 unconfirmed draft. The separate draft-promotion step in that tick can write only
 with explicit sharp opt-in and the guards described below. A resumed session is harvested again only for its new turns.
 Telemetry: `session_harvest` with `session_id, client, turn_count,
@@ -1171,7 +1178,7 @@ candidate_count, candidate_kinds, stored_count, trigger` (`session_end` or
 `pending_harvest` on its `session_hook_call` row. A session whose transcript
 this host cannot read (a remote daemon, a path gone stale) gets a row with
 `skipped_reason` and zero counts; it is not retried. `bastra logs --stats` prints
-"session harvest — N session(s) read (K on SessionEnd), Q quote(s) relayed,
+"session harvest — N session(s) read (K on SessionEnd), Q quote(s) found,
 S already in the vault" and "delivered to D session start(s), M of them saved
 afterwards", joined on `caller_session` as above. Skipped sessions are not
 among the N read; when there are any, the first line ends with ", X skipped
@@ -2983,9 +2990,15 @@ Gespräch noch in seinem Kontext ist. Jede Heuristik wird pro Session einmal
 übergeben (der Session-State merkt sich das); ein späterer Stop, der dieselbe
 Heuristik auslöst, bleibt still. Ein Stop, den ein Stop-Hook ausgelöst hat
 (`stop_hook_active`), wird nie ausgewertet, die Übergabe kann also nicht
-kreisen. Codex, ein Payload ohne Session-ID und `BASTRA_STOP_SAME_TURN=0`
-haben keine Übergabe in derselben Antwort. Beim Sitzungsstart überspringt
-Recall verspätete `<save-eval>`-Blöcke.
+kreisen. Codex hat keinen Weg in dieselbe Antwort: Sein Stop legt die
+Vorschläge im Session-State ab, und der nächste Prompt derselben Session
+bringt sie als `<save-eval-now source="previous-turn">`-Block mit, einmal pro
+Heuristik und Session. Eine andere Session und ein Sitzungsstart zeigen sie
+nie; was die eigene Session nie ausgeliefert hat, verfällt mit ihrem
+Session-State. Ein Payload ohne Session-ID und `BASTRA_STOP_SAME_TURN=0`
+liefern nichts aus. Kein Stop reiht mehr `<save-eval>`-Blöcke für einen
+Sitzungsstart ein (#1749); Sitzungsstarts überspringen Blöcke älterer
+Versionen.
 
 Auf diesem unterstützten Übergabeweg im selben Turn erhält eine wiederholte
 Korrektur im neuesten Nutzer-Turn außerdem den Grund `correction-without-save`
@@ -3057,12 +3070,16 @@ Zeile pro Vorschlag. Der Agent speichert danach oder beendet den Turn ohne
 Kommentar. Das passiert höchstens einmal pro Heuristik und Session;
 `BASTRA_STOP_SAME_TURN=0` schaltet es ab.
 
-Der Stop-Hook misst weiter wiederkehrende Themengruppen. Sitzungsstarts
-überspringen Hinweise vom Typ `<taxonomy-drift>`.
+Der Stop-Hook misst weiter wiederkehrende Themengruppen (nur Telemetrie); er
+reiht keine `<taxonomy-drift>`-Hinweise mehr ein, und Sitzungsstarts
+überspringen alte.
 
 Budget 1000 ms. Telemetrie: `save_eval_call` mit `heuristic, suggested_count,
 drift_clusters, drift_keys, turn_count, latency_ms_total`, dazu `delivery`
-(`same-turn`, `pending` oder `already-delivered`), wenn es Vorschläge gab.
+(`same-turn`, `next-prompt`, `undelivered`, `already-delivered` oder
+`already-saved`), wenn es Vorschläge gab. Ein Codex-Prompt, der abgelegte
+Vorschläge mitbringt, schreibt `save_eval_delivered` mit `heuristic`,
+`suggested_count` und `delivery: "next-prompt"`.
 Auch ein Stop ohne lesbares Transcript schreibt eine Zeile, mit
 `turn_count: 0`. Nennt der Payload ein Transcript, das dieser Host nicht lesen
 kann — ein Remote-Daemon bekommt den Pfad des Clients, der Pfad ist veraltet,
@@ -3087,6 +3104,9 @@ hat das Feld gar nicht. `bastra logs --stats` und der Telemetrie-Tab zeigen die
 Verknüpfung als „save suggestions — N session(s) got one, M of them saved,
 K after the suggestion" und dazu, wie viele Saves eine `caller_session`
 tragen: Tragen sie nicht alle eine, ist die Zahl der Saves eine Untergrenze.
+Eine Session „got one“ nur, wenn ihr der Vorschlag gezeigt wurde: durch einen
+Stop in derselben Antwort oder eine `save_eval_delivered`-Zeile. Abgelegte,
+nicht ausgelieferte und alte `pending`-Zeilen zählen nicht.
 
 **Sitzungskennungen stehen als Ersatzcode im Protokoll (#436).** Seit 1.3.0
 steht die Sitzungskennung eines Gesprächs nie so im Protokoll, wie der Client
@@ -3155,15 +3175,11 @@ schon gespeichert, wenn eine Memory mindestens 70 % ihrer Wörter enthält, jede
 Wort gewichtet mit seiner inversen Dokumenthäufigkeit im Vault. Funktionswörter
 jeder Sprache stehen in den meisten Notizen dieser Sprache und wiegen fast
 nichts, deshalb braucht es keine Stoppwortliste; eine umformulierte oder
-übersetzte Notiz wird nicht erkannt, und diese Auswahl wird weitergereicht. Der
-Rest landet als ein `<session-harvest>`-Block mit Zitaten im Pending-Relay
-(Recency-Spur, #513). Erkennbare Zugangsdaten werden vor dem Speichern mit
-demselben Filter wie bei lokalen Entwürfen entfernt; der Vault-Abgleich läuft
-zuvor auf den ursprünglichen Zitaten. `pending-suggestions.json` wird mit Rechten
-0600 geschrieben. Verbliebene alte Zeilen werden bei jedem normalen Schreiben
-und vor der Auslieferung geschwärzt. Recency wird einmal konsumiert und verfällt
-nach sieben Tagen. Sitzungsstarts überspringen Harvest-Blöcke. Ein geeigneter
-unbestätigter Entwurf kann bei einer späteren Suche erscheinen. Die getrennte
+übersetzte Notiz wird nicht erkannt, und diese Auswahl zählt als gefunden.
+Gefundene Auswahlen werden nur gezählt; nichts wird mehr im Pending-Relay
+eingereiht, weil Sitzungsstarts Harvest-Blöcke überspringen und eine
+eingereihte Zeile nur einen Kurator-Hinweis verdrängen würde (#1749). Ein
+geeigneter unbestätigter Entwurf kann bei einer späteren Suche erscheinen. Die getrennte
 Draft-Beförderung kann im selben Tick nur nach ausdrücklichem Scharf-Opt-in
 und den unten genannten Prüfungen schreiben. Eine fortgesetzte Session wird nur für ihre neuen Turns erneut
 ausgewertet. Telemetrie: `session_harvest` mit `session_id, client,
@@ -3174,7 +3190,7 @@ Eine Session, deren Transcript dieser Host nicht lesen kann (Remote-Daemon,
 veralteter Pfad), bekommt eine Zeile mit `skipped_reason` und Nullwerten; sie
 wird nicht erneut versucht.
 `bastra logs --stats` zeigt „session harvest — N session(s) read (K on
-SessionEnd), Q quote(s) relayed, S already in the vault" und „delivered to D
+SessionEnd), Q quote(s) found, S already in the vault" und „delivered to D
 session start(s), M of them saved afterwards", verknüpft über `caller_session`
 wie oben. Übersprungene Sessions zählen nicht zu den N gelesenen; gibt es
 welche, endet die erste Zeile mit „, X skipped (transcript not readable on

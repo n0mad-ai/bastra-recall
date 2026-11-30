@@ -29,6 +29,7 @@ export type {
   ConventionValidator,
   CorrespondenceContext,
   ParkedBoundary,
+  ParkedSaveEval,
   PendingMustLoad,
   ReadonlySessionState,
   ReadonlySourceBackoff,

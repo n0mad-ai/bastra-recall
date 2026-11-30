@@ -237,6 +237,12 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Changed
 
+- Codex gets save suggestions again: Codex cannot show them in the same
+  response, so the next prompt of the same conversation carries them, once per
+  suggestion type. Another conversation and the next session start never see
+  them; suggestions their conversation never shows expire with it. Only shown
+  suggestions count in the save-suggestion statistics.
+
 - Reports view: every state has its own colour on the row's dot and label —
   Question amber, In progress amber with the dashed frame of a draft, Handed
   over a quiet light grey, New cyan, Done green. Rows waiting on someone carry
@@ -456,6 +462,10 @@ until a new design replaces it; this name is independent of the product version.
 - Removed the README banner (#1565).
 
 ### Fixed
+
+- The Stop hook and the session harvest no longer queue save suggestions,
+  quotes or topic-drift notices that session start skips. They no longer push
+  Curator notices out of the five-entry queue (#1749).
 
 - The Question badge appears on the report that asks. Visible follow-ups with
   open questions sit below the original report, connected by their status dots.

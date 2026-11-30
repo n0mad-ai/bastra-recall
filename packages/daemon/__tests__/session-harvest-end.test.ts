@@ -1,4 +1,3 @@
-import { readAppRecord } from "../src/app-record-store.js";
 /**
  * #675 follow-ups to the after-session harvest:
  *   - SessionEnd books the session as finished, so the harvest does not wait
@@ -127,9 +126,8 @@ test("a quote the vault already holds is dropped before the cap and counted as s
       now: 2000,
     });
     assert.deepEqual(r, { harvested: 1, candidates: 1, stored: 1 });
-    const pending = JSON.parse(readAppRecord("pending-suggestions", join(dir, "pending.json"))) as { blocks: string }[];
-    assert.doesNotMatch(pending[0].blocks, /sign the tag/);
-    assert.match(pending[0].blocks, /written by hand/);
+    assert.equal(existsSync(join(dir, "pending.json")), false, "#1749: nothing is queued for a session start");
+    assert.equal((await harvestEvents(dir))[0].candidate_count, 1);
     assert.equal((await harvestEvents(dir))[0].stored_count, 1);
     assert.deepEqual((await harvestEvents(dir))[0].stored_memory_ids, ["release-tags-signed"]);
   });
@@ -293,7 +291,7 @@ test("stats: harvest line joins the delivering session start to later saves on c
   assert.equal(withSkipped?.skippedSessions, 1);
   assert.match(
     renderStats(aggregate([...rows, skipped]), 600),
-    /session harvest — 2 session\(s\) read \(1 on SessionEnd\), 3 quote\(s\) relayed, 1 already in the vault, 1 skipped \(transcript not readable on this host\)/
+    /session harvest — 2 session\(s\) read \(1 on SessionEnd\), 3 quote\(s\) found, 1 already in the vault, 1 skipped \(transcript not readable on this host\)/
   );
   assert.equal(
     aggregateHarvest([skipped])?.harvestedSessions,
@@ -303,7 +301,7 @@ test("stats: harvest line joins the delivering session start to later saves on c
   const text = renderStats(aggregate(rows), 600);
   assert.match(
     text,
-    /session harvest — 2 session\(s\) read \(1 on SessionEnd\), 3 quote\(s\) relayed, 1 already in the vault/
+    /session harvest — 2 session\(s\) read \(1 on SessionEnd\), 3 quote\(s\) found, 1 already in the vault/
   );
   assert.match(text, /delivered to 2 session start\(s\), 1 of them saved afterwards/);
 });
@@ -330,11 +328,11 @@ test("stats #1628: passes booked before compaction get their own count; logs fro
   assert.equal(now?.bySessionEnd, old?.bySessionEnd);
   assert.equal(now?.harvestedSessions, 4);
   const oldText = renderStats(aggregate(before), 600);
-  assert.match(oldText, /session harvest — 2 session\(s\) read \(1 on SessionEnd\), 3 quote\(s\) relayed/);
+  assert.match(oldText, /session harvest — 2 session\(s\) read \(1 on SessionEnd\), 3 quote\(s\) found/);
   assert.doesNotMatch(oldText, /before compaction/);
   assert.match(
     renderStats(aggregate(after), 600),
-    /session harvest — 4 session\(s\) read \(1 on SessionEnd, 2 before compaction\), 4 quote\(s\) relayed/
+    /session harvest — 4 session\(s\) read \(1 on SessionEnd, 2 before compaction\), 4 quote\(s\) found/
   );
   assert.match(
     renderStats(aggregate(after.filter((r) => r.trigger !== "session_end")), 600),

@@ -108,7 +108,7 @@ export interface LogStats {
    *  joined on `caller_session`, the one id hook and MCP rows share. Null
    *  while the window holds no suggestion. */
   saveSuggestions: SaveSuggestionStats | null;
-  /** #675: after-session harvest — sessions read, quotes relayed or already
+  /** #675: after-session harvest — sessions read, quotes found or already
    *  stored, and whether the session that got them saved. Null while the
    *  window holds no harvest. */
   harvest: HarvestStats | null;
@@ -401,7 +401,7 @@ function renderHarvest(s: HarvestStats | null): string[] {
   return [
     `  session harvest — ${s.harvestedSessions} session(s) read` +
       harvestTriggers(s) +
-      `, ${s.candidates} quote(s) relayed, ${s.stored} already in the vault` +
+      `, ${s.candidates} quote(s) found, ${s.stored} already in the vault` +
       (s.skippedSessions > 0 ? `, ${s.skippedSessions} skipped (transcript not readable on this host)` : ""),
     `    delivered to ${s.deliveredSessions} session start(s), ${s.savedAfterDelivery} of them saved afterwards ` +
       `(${pct(s.savedAfterDelivery, s.deliveredSessions)})`,

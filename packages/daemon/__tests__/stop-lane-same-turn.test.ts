@@ -1,10 +1,10 @@
-import { readAppRecord } from "../src/app-record-store.js";
 import { telemetrySession } from "../src/telemetry-session.js";
 /**
  * #662: a save suggestion reaches the Claude Code session that produced it, in
  * the running turn, instead of the next session (which has nothing left to
- * save). Codex, payloads without a session id and BASTRA_STOP_SAME_TURN=0 keep
- * the pending relay.
+ * save). Codex waits for the next prompt of the same session
+ * (save-eval-later.test.ts); payloads without a session id and
+ * BASTRA_STOP_SAME_TURN=0 deliver nothing (#1749).
  *
  * #757: Claude Code prints that hand-over to the user, so it comes with a
  * one-line notice in the user's language and the agent block is minimal.
@@ -160,21 +160,17 @@ test("#662 — the same heuristic is delivered once per session", async () => {
   });
 });
 
-test("#662 — Codex, no session id and BASTRA_STOP_SAME_TURN=0 keep the pending relay", async () => {
-  for (const [label, env, extra] of [
-    ["codex", {}, { session_id: "codex-662", bastra_client: "codex" }],
-    ["no session id", {}, {}],
-    ["off switch", { BASTRA_STOP_SAME_TURN: "0" }, { session_id: "cc-662-off" }],
+test("#1749 — Codex, no session id and BASTRA_STOP_SAME_TURN=0 queue nothing for a session start", async () => {
+  for (const [label, env, extra, delivery] of [
+    ["codex", {}, { session_id: "codex-662", bastra_client: "codex" }, "next-prompt"],
+    ["no session id", {}, {}, "undelivered"],
+    ["off switch", { BASTRA_STOP_SAME_TURN: "0" }, { session_id: "cc-662-off" }, "undelivered"],
   ] as const) {
     await withSandbox(env, async (dir) => {
       assert.equal(await stop(extra), "{}", label);
-      const pending = JSON.parse(readAppRecord("pending-suggestions", join(dir, "pending.json"))) as {
-        blocks: string;
-      }[];
-      assert.equal(pending.length, 1, label);
-      assert.match(pending[0].blocks, /architecture-decision/, label);
+      assert.equal(existsSync(join(dir, "pending.json")), false, label);
       const [row] = await events(dir);
-      assert.equal(row.delivery, "pending", label);
+      assert.equal(row.delivery, delivery, label);
     });
   }
 });
