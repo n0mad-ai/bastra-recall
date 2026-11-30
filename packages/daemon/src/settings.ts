@@ -40,7 +40,7 @@ import {
  * The env var BASTRA_EMBEDDING_PROVIDER wins over embedding.provider (the file).
  */
 import { randomBytes } from "node:crypto";
-import type { EmbeddingSource } from "./embedding-status.js";
+import type { EmbeddingSource } from "./embedding/status.js";
 import { isOffValue, isOnValue } from "./env.js";
 import {
   mutateSettings,

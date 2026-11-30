@@ -1,16 +1,16 @@
 /**
  * PreToolUse Write/Edit lane — the `hook_call` telemetry row (split out of
- * write-lane.ts, #680).
+ * write-lane/index.ts, #680).
  */
 import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { envFirst, envOff } from "./env.js";
-import { defaultLogDir } from "./telemetry.js";
-import { dimensionsFrom } from "./telemetry-dimensions.js";
-import type { HookAgent, HookClientEvidence } from "./hook-surface.js";
+import { envFirst, envOff } from "../env.js";
+import { defaultLogDir } from "../telemetry.js";
+import { dimensionsFrom } from "../telemetry-dimensions.js";
+import type { HookAgent, HookClientEvidence } from "../hook-surface.js";
 import type { PretoolHintReason } from "./pretool-shape.js";
-import { telemetrySession } from "./telemetry-session.js";
+import { telemetrySession } from "../telemetry-session.js";
 
 const HOOK_VERSION = "0.4.0"; // 0.4.0 = daemon-side lane (#343)
 

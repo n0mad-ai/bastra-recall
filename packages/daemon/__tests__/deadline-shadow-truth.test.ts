@@ -33,7 +33,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { observeDeadlineShadow, recordLateSettleSample, sampleResidency } from "../src/deadline-shadow-row.js";
 import { createLatencyProfile, type DeadlineShadow } from "../src/latency-profile.js";
-import type { ResidencyReading } from "../src/embedding-warmup.js";
+import type { ResidencyReading } from "../src/embedding/warmup.js";
 
 const KEY = "ollama-embeddinggemma";
 

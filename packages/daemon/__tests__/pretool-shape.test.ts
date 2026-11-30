@@ -17,8 +17,8 @@ import {
   formatCompactHint,
   isBindingAnchored,
   pretoolAreaKey,
-} from "../src/pretool-shape.js";
-import { runWriteLane } from "../src/write-lane.js";
+} from "../src/write-lane/pretool-shape.js";
+import { runWriteLane } from "../src/write-lane/index.js";
 
 test("area key: files in the same area share it, case and depth are folded", () => {
   const root = "/Repo";

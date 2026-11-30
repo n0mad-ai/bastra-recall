@@ -35,7 +35,7 @@ import { bastraDataDir } from "./platform-paths.js";
  * Die Lanes unterscheiden sich um zwei Größenordnungen in der Querylänge
  * (SessionStart p50 40 Zeichen, Prompt-Lane p50 3671), und die Residenz trennt
  * 33–54 ms von 585 ms (gemessen 08.09.2026, M4 Pro, Ollama, `embeddinggemma`).
- * Die Residenz kommt vom Warmup-Koordinator (#490, `embedding-warmup.ts`) —
+ * Die Residenz kommt vom Warmup-Koordinator (#490, `embedding/warmup.ts`) —
  * eine zweite Quelle dafür gibt es bewusst nicht.
  *
  * FRISCH BEI MODELLWECHSEL. Das Profil ist nach `provider:model` geschlüsselt
@@ -52,7 +52,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 import type { EmbeddingProvider } from "@bastra-recall/core";
-import type { Residency, ResidencyReading } from "./embedding-warmup.js";
+import type { Residency, ResidencyReading } from "./embedding/warmup.js";
 
 /**
  * Die Untergrenze, die `http-hook-routes.ts` überhaupt durchlässt (`clampInt(…,

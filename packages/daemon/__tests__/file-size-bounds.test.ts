@@ -19,9 +19,9 @@ import { constants } from "node:fs";
 import { mkdtemp, open, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileSizeNote } from "../src/file-size-check.js";
+import { fileSizeNote } from "../src/write-lane/file-size-check.js";
 
-const SIZE_CHECK = new URL("../src/file-size-check.ts", import.meta.url).href;
+const SIZE_CHECK = new URL("../src/write-lane/file-size-check.ts", import.meta.url).href;
 const posixOnly = process.platform === "win32" ? "named pipes and /dev/zero are POSIX-only" : false;
 
 /** Runs `code` as an ES module file in a child; resolves with its first

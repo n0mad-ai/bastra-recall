@@ -6,12 +6,12 @@
  * budget is decided by the lane once the recall hints are known.
  */
 import { isAbsolute, resolve } from "node:path";
-import { impactNote, type ImpactNote, type ImpactResult } from "./code-graph/impact-block.js";
-import { appliesToNote, type AppliesToNote } from "./code-graph/applies-to-note.js";
-import { laneRepoRoot } from "./code-graph/git-paths.js";
-import { codeGraphCache, repoRelative } from "./code-graph/dependents-block.js";
-import { logDeliveredBlock } from "./code-delivered-telemetry.js";
-import { recordTouched, type ReadonlySessionState, type SessionState } from "./session-state.js";
+import { impactNote, type ImpactNote, type ImpactResult } from "../code-graph/impact-block.js";
+import { appliesToNote, type AppliesToNote } from "../code-graph/applies-to-note.js";
+import { laneRepoRoot } from "../code-graph/git-paths.js";
+import { codeGraphCache, repoRelative } from "../code-graph/dependents-block.js";
+import { logDeliveredBlock } from "../code-delivered-telemetry.js";
+import { recordTouched, type ReadonlySessionState, type SessionState } from "../session-state.js";
 
 interface TargetNotes {
   repoRoot: string;

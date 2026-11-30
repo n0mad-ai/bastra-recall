@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile, readFile, readdir, utimes } from "node:f
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { runPromptLane } from "../src/prompt-lane.js";
-import { runWriteLane } from "../src/write-lane.js";
+import { runWriteLane } from "../src/write-lane/index.js";
 import { graphDirOf, GRAPH_FILE_NAME } from "../src/code-graph/reader.js";
 import { writeManifest, type CodeGraphManifest } from "../src/code-graph/manifest.js";
 import { codeGraphCache } from "../src/code-graph/dependents-block.js";

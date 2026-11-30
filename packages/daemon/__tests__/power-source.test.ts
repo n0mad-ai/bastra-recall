@@ -14,7 +14,7 @@ import {
   readPowerSource,
   type PowerSource,
 } from "../src/power-source.js";
-import { createEmbeddingWarmup } from "../src/embedding-warmup.js";
+import { createEmbeddingWarmup } from "../src/embedding/warmup.js";
 import { buildHealthPayload } from "../src/http-health.js";
 import { featureLines, type FeatureState } from "../src/cli/features-note.js";
 import { getBatterySaver, setBatterySaver } from "../src/settings.js";

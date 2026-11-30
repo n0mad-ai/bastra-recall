@@ -25,7 +25,7 @@ import { createServer, type Server } from "node:http";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createEmbeddingWarmup, RESIDENT_WINDOW_MS } from "../src/embedding-warmup.js";
+import { createEmbeddingWarmup, RESIDENT_WINDOW_MS } from "../src/embedding/warmup.js";
 import { runSessionLane } from "../src/session-lane.js";
 
 // ── Der Koordinator, ohne alles ────────────────────────────────

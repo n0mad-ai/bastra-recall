@@ -21,7 +21,7 @@ import {
 import { runSessionHarvestTick } from "../src/daemon-jobs.js";
 import { noteSessionForHarvest } from "../src/session-harvest.js";
 import { resolveEmbeddingChoice } from "../src/settings.js";
-import { cloudEmbeddingProvider } from "../src/embedding-cloud.js";
+import { cloudEmbeddingProvider } from "../src/embedding/cloud.js";
 
 const now = Date.UTC(2026, 9, 7, 9);
 const local = { baseURL: "http://127.0.0.1:11434", model: "fixture" };

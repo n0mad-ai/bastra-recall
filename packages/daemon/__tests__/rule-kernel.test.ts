@@ -35,7 +35,7 @@ import { kernelWorker } from "../src/rule-kernel-seen.js";
 import { dispatchLaneRoutes } from "../src/http-lane-routes.js";
 import { runPromptLane } from "../src/prompt-lane.js";
 import { runSessionLane } from "../src/session-lane.js";
-import type { WarmupCoordinator } from "../src/embedding-warmup.js";
+import type { WarmupCoordinator } from "../src/embedding/warmup.js";
 import {
   bookPendingMustLoad,
   bumpShown,

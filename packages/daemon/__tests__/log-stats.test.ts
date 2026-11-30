@@ -602,7 +602,7 @@ test("#305: the fold's client/daemon split matches what the sources actually sta
   }
   for (const rel of [
     "src/prompt-lane-telemetry.ts",
-    "src/write-lane-telemetry.ts",
+    "src/write-lane/telemetry.ts",
     "src/todo-lane.ts",
     "src/session-lane-telemetry.ts",
   ]) {

@@ -9,12 +9,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { formatHintBlock as promptBlock, formatReflexBlock } from "../src/prompt-format.js";
 import { formatBlock as sessionBlock } from "../src/session-format.js";
-import { formatHintBlock as writeBlock } from "../src/write-format.js";
+import { formatHintBlock as writeBlock } from "../src/write-lane/format.js";
 import { formatHintBlock as todoBlock } from "../src/todo-lane.js";
-import { formatCompactHint } from "../src/pretool-shape.js";
+import { formatCompactHint } from "../src/write-lane/pretool-shape.js";
 import { renderImpactBlock } from "../src/code-graph/impact-block.js";
-import { formatSizeNote } from "../src/file-size-check.js";
-import { memoryLocationNote } from "../src/memory-location.js";
+import { formatSizeNote } from "../src/write-lane/file-size-check.js";
+import { memoryLocationNote } from "../src/write-lane/memory-location.js";
 import { formatHarvestBlock } from "../src/session-harvest.js";
 import {
   formatReflexCandidateBlock,

@@ -8,7 +8,7 @@ import { readRuntimeSettingsRecord } from "@bastra-recall/core/runtime-settings"
 import { assistantGatewayHandler } from "../src/assistant-address-gateway.js";
 import { openAppDatabase } from "../src/app-database.js";
 import { readAppRecord, writeAppRecord } from "../src/app-record-store.js";
-import { readSizeSettings } from "../src/file-size-check.js";
+import { readSizeSettings } from "../src/write-lane/file-size-check.js";
 import { isRepoEnabledSync } from "../src/code-graph/enabled-repos.js";
 import { runtimeFeatureSetting } from "../src/runtime-feature-settings.js";
 import { mutateSettings, readSettings, settingsFileState } from "../src/settings-file.js";

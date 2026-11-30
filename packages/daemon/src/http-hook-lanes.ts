@@ -24,7 +24,7 @@ import { runPromptLane, type ClaudeHookPayload } from "./prompt-lane.js";
 import { vaultConventionOf } from "./convention-source.js";
 import type { PromptHookTelemetry } from "./prompt-lane-telemetry.js";
 import { REPLAY_CLIENT } from "./hook-surface.js";
-import { runWriteLane, type WriteHookPayload } from "./write-lane.js";
+import { runWriteLane, type WriteHookPayload } from "./write-lane/index.js";
 import { runBashPreLane, type BashHookPayload } from "./bash-pre-lane.js";
 import { runBashFailLane, type BashFailPayload } from "./bash-fail-lane.js";
 import { recallWriteTool, runSaveNoticeLane, type SaveNoticePayload } from "./save-notice-lane.js";

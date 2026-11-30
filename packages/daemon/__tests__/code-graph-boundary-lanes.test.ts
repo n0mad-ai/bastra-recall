@@ -9,7 +9,7 @@
  *
  * REVERT-CHECK, each done once by hand:
  *   - drop the `parkBoundaryNote` call in `stop-lane.ts` → the delivery cases.
- *   - drop the `recordTouched` deltas in `write-lane.ts` → the delivery cases.
+ *   - drop the `recordTouched` deltas in `write-lane/index.ts` → the delivery cases.
  *   - drop the `takeParkedBoundary` branch in the trivial gate of
  *     `prompt-lane.ts` → "delivers on a trivial prompt".
  *   - book on a repository that is not enabled → "books nothing where code
@@ -40,7 +40,7 @@ process.env.BASTRA_TELEMETRY = "off";
 // on; the one case about the default switches it back off itself.
 process.env.BASTRA_PROMPT_IMPACT = "on";
 
-const { runWriteLane } = await import("../src/write-lane.js");
+const { runWriteLane } = await import("../src/write-lane/index.js");
 const { runStopLane } = await import("../src/stop-lane.js");
 const { runPromptLane } = await import("../src/prompt-lane.js");
 const { loadSessionState } = await import("../src/session-state.js");
@@ -346,7 +346,7 @@ test("parks nothing and leaves the session-state file untouched while the opt-in
 });
 
 test("books with the opt-in off, parks at the next Stop once it is switched on", async () => {
-  // The booking (`recordTouched`, write-lane.ts) is deliberately NOT gated —
+  // The booking (`recordTouched`, write-lane/index.ts) is deliberately NOT gated —
   // only the Stop-side computation is (`parkBoundaryNote`'s own comment says
   // why). A switch flipped ON mid-session must still find something to park.
   const repo = await freshRepo("parklate", true);

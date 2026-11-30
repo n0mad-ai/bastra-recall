@@ -15,7 +15,7 @@
  * what the negative-egress test pins.
  */
 import { OpenAIEmbeddingProvider } from "@bastra-recall/core";
-import type { EmbeddingChoice } from "./settings.js";
+import type { EmbeddingChoice } from "../settings.js";
 
 /**
  * The OpenAI provider for an explicitly chosen cloud setup, or `null`.

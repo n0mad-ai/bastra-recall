@@ -11,7 +11,7 @@ import {
 } from "../src/settings-registry.js";
 import { readSettings, mutateSettings } from "../src/settings-file.js";
 import { effectiveSetting } from "../src/settings-effective.js";
-import { readSizeSettings } from "../src/file-size-check.js";
+import { readSizeSettings } from "../src/write-lane/file-size-check.js";
 
 test("INV-SETTINGS-02: registry owns every CLI/UI key and validates values without secret diagnostics", () => {
   assert.ok(settingEntries().find((e) => e.key === "archive.max-item"));

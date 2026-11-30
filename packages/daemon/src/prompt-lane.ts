@@ -38,7 +38,7 @@ import { hookGateAvailable, hookClient, hookAgent, hookClientEvidence } from "./
 import { ownerPromptText } from "./system-turn.js";
 import type { DeliveredPromptImpact } from "./code-graph/prompt-impact.js";
 import { getPromptImpactEnabled } from "./code-graph/prompt-impact-settings.js";
-import type { Prewarmer, PrewarmOutcome } from "./embedding-prewarm.js";
+import type { Prewarmer, PrewarmOutcome } from "./embedding/prewarm.js";
 import {
   bumpShown,
   decideBackoff,

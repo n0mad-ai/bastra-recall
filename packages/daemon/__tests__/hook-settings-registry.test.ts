@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { readSizeSettings, thresholdsFor } from "../src/file-size-check.js";
+import { readSizeSettings, thresholdsFor } from "../src/write-lane/file-size-check.js";
 import { bastraDataDir } from "../src/platform-paths.js";
 import { runtimeFeatureSetting } from "../src/runtime-feature-settings.js";
 import * as defaults from "../src/settings-defaults.js";
@@ -137,7 +137,7 @@ test("#1510 the write hook's slim size reader uses registered keys and defaults"
   delete env.BASTRA_SIZE_CRITICAL;
   t.mock.property(process, "env", env);
 
-  const source = sourceFile(join(src, "file-size-check.ts"));
+  const source = sourceFile(join(src, "write-lane", "file-size-check.ts"));
   const keys = fieldsRead(source, "parsed.size");
   let exemptPaths: string[] | undefined;
   walk(source, (node) => {

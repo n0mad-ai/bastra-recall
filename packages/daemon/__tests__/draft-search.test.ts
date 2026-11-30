@@ -18,7 +18,7 @@ import { draftFingerprint, draftId, captureDrafts, listDrafts, type Draft } from
 import { runBashPreLane } from "../src/bash-pre-lane.js";
 import { runSessionLane } from "../src/session-lane.js";
 import { runPromptLane } from "../src/prompt-lane.js";
-import { runWriteLane } from "../src/write-lane.js";
+import { runWriteLane } from "../src/write-lane/index.js";
 import { getPrimaryLanguage } from "../src/settings.js";
 import { captureTypedDrafts } from "../src/draft-capture.js";
 import { normalizeTurns } from "../src/stop-transcript.js";

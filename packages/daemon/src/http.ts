@@ -94,12 +94,12 @@ import { tasksPath } from "./task-store.js";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import type { Vault, SearchIndex, EmbeddingRuntimeHealth } from "@bastra-recall/core";
-import type { EmbeddingBreakerSnapshot } from "./embedding-breaker.js";
+import type { EmbeddingBreakerSnapshot } from "./embedding/breaker.js";
 import { type Telemetry } from "./telemetry.js";
 import { type ToolDeps } from "./tool-handlers.js";
 import { type ChatFn } from "./webui-chat.js";
 import { type CuratorRunDeps } from "./curator-run.js";
-import type { EmbeddingStatus } from "./embedding-status.js";
+import type { EmbeddingStatus } from "./embedding/status.js";
 import { sendCors, sendJson } from "./http-util.js";
 import {
   canonicalRequestTarget,

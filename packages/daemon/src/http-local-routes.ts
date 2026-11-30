@@ -172,7 +172,7 @@ function handleHinted({ req, res, ctx: { vault, telemetry } }: LocalRequest): vo
       // TWO REVIEW FINDS SHAPE THIS (Vera, 06.09.):
       //
       // 1. Tokens come from what the model SAW. The lanes print
-      //    `id (type): summary` (`write-lane.ts:384-391`) or
+      //    `id (type): summary` (`write-lane/index.ts:384-391`) or
       //    `id (type/scope): summary` (`session-lane.ts:653-659`) — the ID
       //    and the truncated summary, never the body and never the title.
       //    Matching the body would score a hint as followed on words

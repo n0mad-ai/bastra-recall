@@ -338,7 +338,7 @@ test("persistLanguageSetting: no language signal leaves an existing value untouc
 });
 
 test("file-size-check reads the onboarded guide value from cli-settings", async () => {
-  const { thresholdsFor, readSizeSettings } = await import("../src/file-size-check.js");
+  const { thresholdsFor, readSizeSettings } = await import("../src/write-lane/file-size-check.js");
   const dir = await mkdtemp(join(tmpdir(), "bastra-size-settings-"));
   const settingsPath = join(dir, "cli-settings.json");
   try {

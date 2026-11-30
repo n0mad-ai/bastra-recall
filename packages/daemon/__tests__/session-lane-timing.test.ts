@@ -18,7 +18,7 @@ import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { runSessionLane } from "../src/session-lane.js";
 import { budgetShadowWritesSettled } from "../src/session-budget.js";
-import type { WarmupCoordinator } from "../src/embedding-warmup.js";
+import type { WarmupCoordinator } from "../src/embedding/warmup.js";
 import { spyLoopbackRequests, type SpiedRequest } from "./loopback-request-spy.js";
 
 const T0 = Date.UTC(2026, 10, 20, 9, 0, 0);

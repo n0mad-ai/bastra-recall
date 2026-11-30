@@ -9,8 +9,8 @@ import type { Vault, SearchIndex } from "@bastra-recall/core";
 import type { Telemetry } from "./telemetry.js";
 import type { BridgePool } from "./learned-recall/bridges.js";
 import type { SupportedLanguage } from "./learned-recall/language.js";
-import type { Prewarmer } from "./embedding-prewarm.js";
-import type { WarmupCoordinator } from "./embedding-warmup.js";
+import type { Prewarmer } from "./embedding/prewarm.js";
+import type { WarmupCoordinator } from "./embedding/warmup.js";
 import type { DeadlineShadow } from "./latency-profile.js";
 
 export interface ToolDeps {

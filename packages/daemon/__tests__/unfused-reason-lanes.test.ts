@@ -6,7 +6,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatHintBlock as writeBlock } from "../src/write-lane.js";
+import { formatHintBlock as writeBlock } from "../src/write-lane/index.js";
 import { formatHintBlock as bashPreBlock } from "../src/bash-pre-lane.js";
 import { formatHintBlock as bashFailBlock } from "../src/bash-fail-lane.js";
 import { formatHintBlock as todoBlock } from "../src/todo-lane.js";

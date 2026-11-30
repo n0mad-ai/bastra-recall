@@ -10,7 +10,7 @@
  * against ~25ms for the compiled stub; the extraction itself was never the
  * cost).
  *
- * Same two non-changes as prompt-lane.ts / write-lane.ts, same reasons:
+ * Same two non-changes as prompt-lane.ts / write-lane/index.ts, same reasons:
  * recall stays a LOOPBACK SELF-CALL to /hook/recall on this same server (so
  * the todo_hook_call telemetry series keeps measuring the same thing across
  * the migration), and session state stays on the file bus (session-state.ts).

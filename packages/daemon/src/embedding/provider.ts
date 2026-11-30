@@ -4,14 +4,14 @@
  *
  * The PRECEDENCE (env > cli-settings > none) lives in resolveEmbeddingChoice
  * (settings.ts, also used by the CLI, #79); the cloud provider comes from the
- * one gate in embedding-cloud.ts (#520). This module only turns the resolved
+ * one gate in embedding/cloud.ts (#520). This module only turns the resolved
  * name into a provider instance and its /health status. Logging and lifecycle
  * stay with each caller.
  */
 import { OllamaEmbeddingProvider, type EmbeddingProvider } from "@bastra-recall/core";
-import { cloudEmbeddingProvider } from "./embedding-cloud.js";
-import type { EmbeddingStatus, EmbeddingSource } from "./embedding-status.js";
-import { resolveEmbeddingChoice } from "./settings.js";
+import { cloudEmbeddingProvider } from "./cloud.js";
+import type { EmbeddingStatus, EmbeddingSource } from "./status.js";
+import { resolveEmbeddingChoice } from "../settings.js";
 
 export interface OllamaInfo {
   baseURL: string;

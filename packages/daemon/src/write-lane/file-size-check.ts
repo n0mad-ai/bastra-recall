@@ -1,5 +1,5 @@
-import { SettingsReadLate, readSettingsRecordOffThread } from "./settings-record-thread.js";
-import { bastraDataDir } from "./platform-paths.js";
+import { SettingsReadLate, readSettingsRecordOffThread } from "../settings-record-thread.js";
+import { bastraDataDir } from "../platform-paths.js";
 /**
  * Deterministic file-size check in the PreToolUse hook (Daniel, 19.07.2026).
  *
@@ -18,9 +18,9 @@ import { bastraDataDir } from "./platform-paths.js";
 import { constants } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
-import { envOff } from "./env.js";
-import { escapeAttr } from "./escape-attr.js";
-import { countCodeLines } from "./source-line-count/index.js";
+import { envOff } from "../env.js";
+import { escapeAttr } from "../escape-attr.js";
+import { countCodeLines } from "../source-line-count/index.js";
 
 const CODE_EXTS = new Set([
   ".js",
