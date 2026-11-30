@@ -4,12 +4,12 @@
  * dedup, the choice of what is presented and the empty-streak backoff.
  */
 import { isAbsolute, resolve } from "node:path";
-import { envInt } from "./env.js";
-import { applyLaneScopeFilter } from "./scope-filter.js";
-import { laneRepoRoot } from "./code-graph/git-paths.js";
-import { hookCaller } from "./hook-surface.js";
-import { postHookRecall } from "./hook-recall-post.js";
-import { classifyTransportError } from "./hook-transport.js";
+import { envInt } from "../env.js";
+import { applyLaneScopeFilter } from "../scope-filter.js";
+import { laneRepoRoot } from "../code-graph/git-paths.js";
+import { hookCaller } from "../hook-surface.js";
+import { postHookRecall } from "../hook-recall-post.js";
+import { classifyTransportError } from "../hook-transport.js";
 import {
   formatCompactHint,
   isBindingAnchored,
@@ -23,9 +23,9 @@ import {
   shouldDropHit,
   wasEmitConsumed,
   type ReadonlySessionState,
-} from "./session-state.js";
-import { MUST_LOAD_SCORE, formatHintBlock, type RecallHit } from "./write-format.js";
-import type { HookStatus } from "./write-lane-telemetry.js";
+} from "../session-state.js";
+import { MUST_LOAD_SCORE, formatHintBlock, type RecallHit } from "./format.js";
+import type { HookStatus } from "./telemetry.js";
 
 const SCORE_FLOOR = envInt("BASTRA_RECALL_FLOOR", 30); // mirror SKILL.md: <30 is noise
 // #161: backoff source key — write-edit hints back off independently of the
@@ -161,7 +161,7 @@ export interface WritePresentation {
 }
 
 /**
- * #621: compact first-touch shape (pretool-shape.ts). Ranking and filters
+ * #621: compact first-touch shape (write-lane/pretool-shape.ts). Ranking and filters
  * above are unchanged; this only decides which (at most one) surviving hit
  * is presented. `legacy` presents every surviving hit as before.
  *

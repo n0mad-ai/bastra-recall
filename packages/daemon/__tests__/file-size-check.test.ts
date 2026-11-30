@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { thresholdsFor, formatSizeNote, fileSizeNote } from "../src/file-size-check.js";
+import { thresholdsFor, formatSizeNote, fileSizeNote } from "../src/write-lane/file-size-check.js";
 
 afterEach(() => {
   delete process.env.BASTRA_SIZE_CHECK;

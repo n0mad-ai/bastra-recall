@@ -12,8 +12,8 @@
  */
 import { open, realpath } from "node:fs/promises";
 import * as path from "node:path";
-import { isMemoryShapedMarkdown } from "./hook-skip.js";
-import { escapeAttr } from "./escape-attr.js";
+import { isMemoryShapedMarkdown } from "../hook-skip.js";
+import { escapeAttr } from "../escape-attr.js";
 
 /** Head of the pending write: `Write` carries content inline, edits read the
  *  existing file's first 2KB. Fail-open: unreadable → null. */

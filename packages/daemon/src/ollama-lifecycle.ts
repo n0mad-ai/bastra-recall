@@ -10,7 +10,7 @@
  *     der Singleflight-Grenze, am Breaker und am Nebenläufigkeitszähler
  *     vorbei, und war damit einer von bis zu fünf gleichzeitigen Embeds beim
  *     kalten Start. Es gibt jetzt genau einen Weg, dieses Modell zu wärmen —
- *     `WarmupCoordinator.ensureWarm` in `embedding-warmup.ts`.
+ *     `WarmupCoordinator.ensureWarm` in `embedding/warmup.ts`.
  *   - unload   = "Idle-Befehl": keep_alive:0 entlädt das Modell sofort —
  *     ~600 MB RAM frei statt Dauerbelegung (mobiler Akku). Der nächste
  *     Embed lädt es in 1–2 s zurück.

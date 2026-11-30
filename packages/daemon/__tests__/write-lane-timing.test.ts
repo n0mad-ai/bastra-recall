@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { runWriteLane } from "../src/write-lane.js";
+import { runWriteLane } from "../src/write-lane/index.js";
 import { warmSettingsReader } from "../src/settings-record-thread.js";
 
 const T0 = Date.UTC(2026, 10, 20, 9, 0, 0);

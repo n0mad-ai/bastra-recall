@@ -15,7 +15,7 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEmbeddingPrewarmer, PREWARM_DEBOUNCE_MS, type PrewarmOutcome } from "../src/embedding-prewarm.js";
+import { createEmbeddingPrewarmer, PREWARM_DEBOUNCE_MS, type PrewarmOutcome } from "../src/embedding/prewarm.js";
 import { runPromptLane } from "../src/prompt-lane.js";
 
 // ─── pure: gate, debounce, error containment ─────────────────────────────

@@ -9,7 +9,6 @@ import {
   writePendingSuggestion,
   takePendingRelay,
   consumePendingSuggestions,
-  settleProvisionalSuggestions,
 } from "../src/pending-suggestions.js";
 import { purgeDrafts, draftVectorsPath } from "../src/draft-store.js";
 import { runSessionLane } from "../src/session-lane.js";
@@ -35,7 +34,7 @@ async function fixture(work: (path: string, drafts: string) => Promise<void>) {
   }
 }
 
-test("relay off aliases prevent recency/trend/provisional writes, reads, settlement and SessionStart delivery", () =>
+test("relay off aliases prevent recency/trend writes, reads and SessionStart delivery", () =>
   fixture(async (path) => {
     const original = JSON.stringify([{ ts: Date.now(), blocks: "Invented retained observation", provisional: "pass" }]);
     await writeFile(path, original);
@@ -43,11 +42,10 @@ test("relay off aliases prevent recency/trend/provisional writes, reads, settlem
     for (const off of ["0", "false", " OFF ", "No"]) {
       process.env.BASTRA_PENDING_RELAY = off;
       assert.equal(pendingRelayEnabled(), false);
-      for (const opts of [{}, { lane: "trends" as const }, { provisional: "pass" }])
+      for (const opts of [{}, { lane: "trends" as const }])
         await writePendingSuggestion("Invented new observation", opts);
       assert.deepEqual(await takePendingRelay({ sessionId: "s", countable: true }), { recency: [], trends: [] });
       assert.deepEqual(await consumePendingSuggestions(), []);
-      assert.equal((await settleProvisionalSuggestions("pass", new Set(["Invented retained observation"]))).size, 0);
       const output = await runSessionLane(
         { hook_event_name: "SessionStart", source: "startup", cwd: "/tmp", session_id: "off-relay-test" },
         "http://127.0.0.1:1"

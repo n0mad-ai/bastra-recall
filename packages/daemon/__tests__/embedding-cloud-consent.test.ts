@@ -5,7 +5,7 @@
  * The proof is deliberately end-of-chain rather than a comparison of resolver
  * return values: the two steps that decide whether vault text goes on the wire
  * are `resolveEmbeddingChoice` (settings.ts) and `cloudEmbeddingProvider`
- * (embedding-cloud.ts, the ONE place index.ts and bridge.ts build the OpenAI
+ * (embedding/cloud.ts, the ONE place index.ts and bridge.ts build the OpenAI
  * provider). Both run here against a stubbed global fetch, so "no request was
  * made" is an observation, not an assumption — and the positive case shows the
  * same wiring still POSTs when the user asked for it.
@@ -19,8 +19,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { resolveEmbeddingChoice, setEmbeddingProvider } from "../src/settings.js";
-import { cloudEmbeddingProvider } from "../src/embedding-cloud.js";
-import { cloudConsentNotice } from "../src/embedding-status.js";
+import { cloudEmbeddingProvider } from "../src/embedding/cloud.js";
+import { cloudConsentNotice } from "../src/embedding/status.js";
 
 async function withTempFile<T>(fn: (path: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), "bastra-cloud-consent-"));

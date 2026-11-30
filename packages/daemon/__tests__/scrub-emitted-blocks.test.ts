@@ -20,7 +20,6 @@ import { fileURLToPath } from "node:url";
 import { INJECTED_BLOCK_TAGS, scrubInjectedBlocks } from "@bastra-recall/core/scrub";
 import { ONBOARDING_BLOCK_TAG } from "../src/session-onboarding-block.js";
 import { formatSameTurnBlock } from "../src/stop-lane-same-turn.js";
-import { formatHarvestBlock } from "../src/session-harvest.js";
 import { buildSoulBlock } from "../src/soul.js";
 import { REPORT_NOTES_TAG } from "../src/task-report-notice.js";
 
@@ -33,10 +32,14 @@ test("the Stop lane's same-turn block is scrubbed whole", () => {
   assert.ok(removed.includes("save-eval-now" as never), `removed: ${removed.join(",")}`);
 });
 
-test("the session-harvest relay block is scrubbed whole", () => {
-  const block = formatHarvestBlock({ session_id: "abcd1234-0000", cwd: "/work/proj" }, [
-    { kind: "answer", turn: 3, quote: "always deploy to staging first", context: "which host?" },
-  ] as never);
+test("an old session-harvest relay block is still scrubbed whole", () => {
+  // Shape the retired harvest relay wrote before #1749; old transcripts carry it (#1757).
+  const block = [
+    `<session-harvest session="abcd1234" project="proj">`,
+    `From a finished session — the user said this verbatim and the session did not save it.`,
+    `- [answer] (answering: "which host?") "always deploy to staging first"`,
+    `</session-harvest>`,
+  ].join("\n");
   const { text, removed } = scrubInjectedBlocks(`typed text\n${block}`);
   assert.equal(text.trim(), "typed text");
   assert.ok(removed.includes("session-harvest" as never), `removed: ${removed.join(",")}`);

@@ -11,7 +11,7 @@
  * only" lädt. Ein Re-Export von `@bastra-recall/core/scope` aus `hook-skip.ts`
  * hätte diesen Import in JEDEN hook.ts-Start gezogen, obwohl hook.ts nur
  * `shouldSkipPath` braucht. Dieses Modul trägt den core-Import stattdessen;
- * `write-lane.ts` (das core ohnehin komplett lädt) importiert von hier.
+ * `write-lane/index.ts` (das core ohnehin komplett lädt) importiert von hier.
  */
 import { GLOBAL_SCOPES, isScopeCompatible, normalizeScopeKey } from "@bastra-recall/core/scope";
 import { detectProjectDetailed, type DetectedProject } from "@bastra-recall/core/topics";

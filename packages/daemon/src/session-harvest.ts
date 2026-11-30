@@ -42,14 +42,13 @@ import { bastraDataDir } from "./platform-paths.js";
  */
 import { appendFile, mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { withPathLock } from "./path-lock.js";
 import { envFirst, envOff } from "./env.js";
 import { defaultLogDir } from "./telemetry.js";
 import { captureTypedDrafts, INTERRUPT_PREFIX, PASTE_MIN_CHARS } from "./draft-capture.js";
 import { normalizeOwnerTurn, type TranscriptTurn } from "./stop-transcript.js";
 import { restatementIndices } from "./stop-lane-repeat.js";
-import { escapeAttr } from "./escape-attr.js";
 import { telemetrySession } from "./telemetry-session.js";
 
 /** Without a SessionEnd, a session counts as finished once no Stop arrived for this long. */
@@ -181,26 +180,6 @@ export function harvestCandidates(
 
   const rank: Record<HarvestKind, number> = { restated: 0, correction: 1, answer: 2 };
   return [...found.values()].sort((a, b) => rank[a.kind] - rank[b.kind] || b.turn - a.turn).slice(0, max);
-}
-
-/** The relay entry for one finished session. */
-export function formatHarvestBlock(
-  entry: { session_id: string; cwd?: string },
-  candidates: HarvestCandidate[]
-): string {
-  const where = entry.cwd ? ` project="${escapeAttr(basename(entry.cwd))}"` : "";
-  const lines = [
-    `<session-harvest session="${escapeAttr(entry.session_id.slice(0, 8))}"${where}>`,
-    `From a finished session — the user said this verbatim and the session did not save it. ` +
-      `Recall first; save or append only what is durable (a rule, a correction, a decision, a fact ` +
-      `that holds beyond that session), keep the user's words, and do not invent beyond the quote:`,
-  ];
-  for (const c of candidates) {
-    const ctx = c.context ? ` (answering: "${c.context}")` : "";
-    lines.push(`- [${c.kind}]${ctx} "${c.quote.replace(/"/g, "'")}"`);
-  }
-  lines.push(`</session-harvest>`);
-  return lines.join("\n");
 }
 
 async function readQueue(path: string): Promise<QueueEntry[]> {

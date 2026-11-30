@@ -148,7 +148,7 @@ test("#522: while the lanes only charge in shadow, no versioned document promise
   const LANES = [
     "session-lane.ts",
     "prompt-lane.ts",
-    "write-lane.ts",
+    "write-lane/index.ts",
     "bash-pre-lane.ts",
     "bash-fail-lane.ts",
     "todo-lane.ts",

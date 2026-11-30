@@ -121,5 +121,5 @@ export function shouldSkipPath(filePath: string, toolInput?: Record<string, unkn
 // JEDEM Tool-Call neu startet und bewusst "stdlib + the dependency-free
 // hook-skip/env modules only" lädt. hook.ts braucht nur `shouldSkipPath` und
 // zahlt sonst den Import-Preis von `@bastra-recall/core/scope` bei jedem
-// einzelnen Tool-Call mit, ohne die Funktion je zu nutzen (nur write-lane.ts
+// einzelnen Tool-Call mit, ohne die Funktion je zu nutzen (nur write-lane/index.ts
 // ruft passesScopeFilter, und das Modul lädt core ohnehin schon komplett).

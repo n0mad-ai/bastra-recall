@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { runBashPreLane } from "../src/bash-pre-lane.js";
 import { runBashFailLane } from "../src/bash-fail-lane.js";
 import { runTodoLane } from "../src/todo-lane.js";
-import { runWriteLane } from "../src/write-lane.js";
+import { runWriteLane } from "../src/write-lane/index.js";
 import { runSessionLane } from "../src/session-lane.js";
 import { spyLoopbackRequests } from "./loopback-request-spy.js";
 

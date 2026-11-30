@@ -19,6 +19,7 @@ import { Vault, SearchIndex } from "@bastra-recall/core";
 import { startHttpServer } from "../src/http.js";
 import { Telemetry } from "../src/telemetry.js";
 import { recallHandler } from "../src/recall-handler.js";
+import { measurePayload } from "../src/recall-budget.js";
 
 function memo(id: string, body: string, reflex = false): string {
   return [
@@ -61,6 +62,12 @@ async function setup() {
   await writeFile(join(dir, "deploy-c.md"), memo("deploy-c", "release rollback notes and many other words here"));
   // Wired but weakly matching: below the top-k cut, served as a pool reflex.
   await writeFile(join(dir, "reflex.md"), memo("reflex", "unrelated coffee words and one release", true));
+  // #1760: more matches than any budget-free answer of `k` holds.
+  for (let i = 1; i <= 22; i++)
+    await writeFile(
+      join(dir, `ledger-${i}.md`),
+      memo(`ledger-${i}`, `ledger audit entry ${i} for quarterly ledger review`)
+    );
   const vault = new Vault(dir);
   await vault.init();
   const search = new SearchIndex(vault);
@@ -209,6 +216,35 @@ test("#1727: the same call returns the same hits, order and answer fields on bot
     });
   }
   assert.equal((await rest({ query: "release", min_score: 0 })).hits.length, 4, "fixture: the default k is not 3");
+});
+
+test("#1760: a single query's max_tokens cut is reported on both transports", async () => {
+  const { rest, forwarder } = ctx;
+  const unbudgeted = { query: "ledger audit", k: 20, min_score: 0 };
+  assert.equal((await rest(unbudgeted)).hits.length, 20, "fixture: k bounds 22 matches");
+  const args = { ...unbudgeted, max_tokens: 300 };
+  const viaRest = await rest(args);
+  const viaForwarder = await forwarder(args);
+  assert.equal(viaRest.truncated_by_budget, true, "fixture: the budget cuts");
+  assert.ok(viaRest.hits.length > 0 && viaRest.hits.length < 20, `REST kept ${viaRest.hits.length}`);
+  assert.equal(viaForwarder.truncated_by_budget, true);
+  assert.equal(
+    viaForwarder.hits.length + (viaForwarder.dropped_by_budget as number),
+    20,
+    "emitted plus dropped is the ranked list"
+  );
+  // The hook payload measures its extra per-hit fields (open in #1727), so
+  // the forwarder may keep fewer hits; those it keeps lead REST's order.
+  assert.ok(viaForwarder.hits.length > 0, "the forwarder keeps hits");
+  assert.deepEqual(ids(viaForwarder), ids(viaRest).slice(0, viaForwarder.hits.length), "rank order");
+  assert.deepEqual(answerKeys(viaForwarder), answerKeys(viaRest), "answer fields");
+  // The emitted shape itself stays within the budget.
+  assert.ok(measurePayload(viaForwarder).tokens <= 300, `${measurePayload(viaForwarder).tokens} tokens`);
+  // Without a cut neither transport claims one.
+  const roomy = await forwarder({ ...unbudgeted, max_tokens: 100000 });
+  assert.equal(roomy.hits.length, 20);
+  assert.equal("truncated_by_budget" in roomy, false);
+  assert.equal("dropped_by_budget" in roomy, false);
 });
 
 test("#1727: both transports refuse the same invalid calls with the same message", async () => {

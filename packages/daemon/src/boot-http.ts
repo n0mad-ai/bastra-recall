@@ -10,14 +10,14 @@ import type { Vault, SearchIndex, EmbeddingIndex } from "@bastra-recall/core";
 import type { Telemetry } from "./telemetry.js";
 import { startHttpServer } from "./http.js";
 import { clearStatuslineOutagesForPort } from "./hook-unreachable-notice.js";
-import type { EmbeddingStatus } from "./embedding-status.js";
+import type { EmbeddingStatus } from "./embedding/status.js";
 import { resolveGenerationModel } from "./settings.js";
 import type { PowerMonitor } from "./power-source.js";
 import { configFingerprint, daemonOrigin } from "./daemon-spawn-env.js";
 import { ollamaChat } from "./learned-recall/reranker.js";
 import type { ToolDeps } from "./tool-handlers.js";
 import { DAEMON_VERSION } from "./version.js";
-import type { EmbeddingBreaker } from "./embedding-breaker.js";
+import type { EmbeddingBreaker } from "./embedding/breaker.js";
 import type { OllamaInfo } from "./boot-embeddings.js";
 
 export async function startHttp(opts: {

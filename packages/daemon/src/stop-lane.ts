@@ -247,7 +247,7 @@ export async function runStopLane(
  * already needs, default OFF. Computing the block means a `stat` per booked
  * file (up to `MAX_TOUCHED_FILES`) and a session-state write on EVERY Stop —
  * work with no reader while the prompt lane never takes it off the parking
- * spot. The booking itself (`write-lane.ts`'s `recordTouched`) stays
+ * spot. The booking itself (`write-lane/index.ts`'s `recordTouched`) stays
  * ungated on purpose: it is what lets a switch flipped ON mid-session still
  * find something to park at the next Stop.
  */

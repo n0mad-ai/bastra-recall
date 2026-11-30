@@ -160,7 +160,7 @@ async function fixture(projection = false) {
   ] = await Promise.all([
     import("../src/session-lane.js"),
     import("../src/prompt-lane.js"),
-    import("../src/write-lane.js"),
+    import("../src/write-lane/index.js"),
     import("../src/bash-pre-lane.js"),
     import("../src/gate-lane.js"),
     import("../src/rule-kernel.js"),

@@ -34,7 +34,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createEmbeddingWarmup, type WarmupSettle } from "../src/embedding-warmup.js";
+import { createEmbeddingWarmup, type WarmupSettle } from "../src/embedding/warmup.js";
 import { createLatencyProfile } from "../src/latency-profile.js";
 import { observeDeadlineShadow } from "../src/deadline-shadow-row.js";
 import type { DeadlineShadow } from "../src/latency-profile.js";

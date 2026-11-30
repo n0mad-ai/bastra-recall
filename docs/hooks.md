@@ -1080,7 +1080,10 @@ drift_clusters, drift_keys, turn_count, latency_ms_total`, plus `delivery`
 (`same-turn`, `next-prompt`, `undelivered`, `already-delivered` or
 `already-saved`) when there were suggestions. A Codex prompt that carries
 parked suggestions writes `save_eval_delivered` with `heuristic`,
-`suggested_count` and `delivery: "next-prompt"`.
+`suggested_count` and `delivery: "next-prompt"` once its response reached the
+transport (#1758). A response that never did puts the suggestions back for the
+next prompt of the same session and writes no row; overlapping prompts still
+hand them over once.
 A Stop without a readable transcript still writes a row with `turn_count: 0`.
 If the payload named a transcript this host cannot read — a remote daemon is
 handed the client's path, the path went stale, the file is over the size
@@ -1104,7 +1107,8 @@ tab print the join as "save suggestions — N session(s) got one, M of them
 saved, K after the suggestion", with how many saves carry a `caller_session`:
 below all of them the saved count is a lower bound. A session "got one" only
 when it was shown: a same-turn Stop or a `save_eval_delivered` row. Parked,
-undelivered and old `pending` rows do not count.
+undelivered, `already-delivered` and old `pending` rows do not count; the
+earlier delivery row counts that session (#1758).
 
 **Session ids are coded in the log (#436).** Since 1.3.0 the log never holds
 a conversation's session id as the client sent it. Every row that carries one
@@ -1536,15 +1540,11 @@ only identity/state changes take it. Publication/undo/purge have separate serial
 so capture and hook feedback do not queue behind background math or note publication.
 
 Sharp mode still requires exactly `BASTRA_DRAFT_PROMOTE=1`, verified origin-vault
-provenance and complete same-model local comparison. The legacy relay remains on
-at its original harvest seam when actual sharp comparison is unavailable or the
-mode is probe. Even a potentially sharp pass first stores the ordinary relay
-before advancing harvest progress, then withdraws that exact block only after
-a fully successful sharp pass **and successful capture of that session**.
-Provisional blocks do not count against the ordinary recency cap, so withdrawing
-them cannot evict a foreign block. Retained fallbacks become ordinary relay at
-settlement and use its usual cap. Failure or process termination leaves them readable;
-the daemon reports the remaining forwarded count. No local provider, failed local embedding, incomplete
+provenance and complete same-model local comparison. The harvest no longer
+writes to the session-start relay, provisionally or otherwise (#1749, #1757);
+its quotes stay local drafts. Relay rows an older version stored with a
+provisional marker are still read, stay outside the ordinary recency cap and
+are skipped at session start like every harvest block. No local provider, failed local embedding, incomplete
 or wrong-model vault vectors cannot create a note. Legacy/mixed vault provenance
 is never guessed. No cloud provider embeds draft text.
 
@@ -1616,8 +1616,8 @@ In all held cases the draft stays open and expires normally.
   not asked again and a changed quote, note or model is. A failed call is retried
   at most once per hour. Under a hard gate (no local embeddings, wrong or
   incomplete vault vectors, unconfirmed provenance) the model is not asked.
-- **Relay.** A sharp pass that left a candidate unjudged keeps the ordinary relay,
-  like a pass without local comparison.
+- **Relay.** No pass writes to the session-start relay (#1749); a candidate
+  left unjudged stays a local draft, like one from a pass without local comparison.
 
 **Measured, invented statements only** (German, English, mixed;
 `tools/draft-judge-eval/run.mts`, not part of `npm test`). The prompts were written
@@ -3079,7 +3079,10 @@ drift_clusters, drift_keys, turn_count, latency_ms_total`, dazu `delivery`
 (`same-turn`, `next-prompt`, `undelivered`, `already-delivered` oder
 `already-saved`), wenn es Vorschläge gab. Ein Codex-Prompt, der abgelegte
 Vorschläge mitbringt, schreibt `save_eval_delivered` mit `heuristic`,
-`suggested_count` und `delivery: "next-prompt"`.
+`suggested_count` und `delivery: "next-prompt"`, sobald seine Antwort den
+Transport erreicht hat (#1758). Kommt die Antwort dort nie an, gehen die
+Vorschläge zurück an den nächsten Prompt derselben Session, ohne Zeile; zwei
+überlappende Prompts geben sie weiterhin nur einmal weiter.
 Auch ein Stop ohne lesbares Transcript schreibt eine Zeile, mit
 `turn_count: 0`. Nennt der Payload ein Transcript, das dieser Host nicht lesen
 kann — ein Remote-Daemon bekommt den Pfad des Clients, der Pfad ist veraltet,
@@ -3106,7 +3109,8 @@ K after the suggestion" und dazu, wie viele Saves eine `caller_session`
 tragen: Tragen sie nicht alle eine, ist die Zahl der Saves eine Untergrenze.
 Eine Session „got one“ nur, wenn ihr der Vorschlag gezeigt wurde: durch einen
 Stop in derselben Antwort oder eine `save_eval_delivered`-Zeile. Abgelegte,
-nicht ausgelieferte und alte `pending`-Zeilen zählen nicht.
+nicht ausgelieferte, `already-delivered`- und alte `pending`-Zeilen zählen
+nicht; die Session zählt über ihre frühere Auslieferungszeile (#1758).
 
 **Sitzungskennungen stehen als Ersatzcode im Protokoll (#436).** Seit 1.3.0
 steht die Sitzungskennung eines Gesprächs nie so im Protokoll, wie der Client
@@ -3465,15 +3469,12 @@ Notizen, Entwürfen, Modell, Vektoren, Modus oder Entscheidungsschwellen invalid
 den Merker; Regelversion und alle Schwellen sind enthalten. Zeiten nur ausgeben,
 Abnahme prüft Skip und eine Vektorladung statt fremder CPU-Last.
 Die Berechnung gibt den Event-Loop frei und läuft
-außerhalb der Ablagesperre. Capture/Hooks warten nicht auf Notiz-Publikation. Bei
-fehlendem scharfem Abgleich bleibt die Weitergabe an ihrer alten Stelle, bevor
-weitere Draft-Arbeiten laufen. Auch potenziell scharf wird sie dort zuerst dauerhaft
-gespeichert und erst nach vollständig erfolgreichem scharfem Pass und gelungener
-Erfassung genau dieser Sitzung zurückgezogen. Vorläufige Blöcke liegen außerhalb
-der normalen Recency-Grenze; Rücknahme verliert keine fremden Vorschläge. Bleibende
-Fallbacks werden danach normale Weitergabe mit deren üblicher Grenze.
-Fehler/Prozessende verlieren diesen Fallback nicht. Der Zähler nennt die verbleibende
-Weitergabe.
+außerhalb der Ablagesperre. Capture/Hooks warten nicht auf Notiz-Publikation. Die
+Ernte schreibt nichts mehr in die Weitergabe an den Sitzungsstart, weder vorläufig
+noch endgültig (#1749, #1757); ihre Zitate bleiben lokale Entwürfe. Zeilen, die eine
+ältere Version mit vorläufiger Markierung abgelegt hat, werden weiter gelesen,
+liegen außerhalb der normalen Recency-Grenze und werden beim Sitzungsstart wie
+jeder Ernte-Block übersprungen.
 
 Undo verweigert seit der Beförderung veränderte Notizen mit zutreffender Meldung;
 `--force` löscht nach ausdrücklicher Prüfung trotzdem, ohne Herkunfts-/Vault-Grenzen
@@ -3539,8 +3540,9 @@ In allen zurückgehaltenen Fällen bleibt der Entwurf offen und verfällt normal
   je Stunde wiederholt. Unter einer harten Sperre (keine lokalen Embeddings, falsche
   oder unvollständige Vault-Vektoren, unbestätigte Herkunft) wird das Modell nicht
   gefragt.
-- **Weitergabe.** Ein scharfer Lauf mit unbeurteiltem Kandidaten behält die
-  gewöhnliche Weitergabe, wie ein Lauf ohne lokalen Vergleich.
+- **Weitergabe.** Kein Lauf schreibt in die Weitergabe an den Sitzungsstart
+  (#1749); ein unbeurteilter Kandidat bleibt lokaler Entwurf, wie bei einem Lauf
+  ohne lokalen Vergleich.
 
 **Gemessen, ausschließlich erfundene Aussagen** (Deutsch, Englisch, gemischt;
 `tools/draft-judge-eval/run.mts`, läuft nicht in `npm test`). Die Prompts wurden an

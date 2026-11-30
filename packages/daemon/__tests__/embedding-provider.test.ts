@@ -9,7 +9,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { resolveEmbedding } from "../src/embedding-provider.js";
+import { resolveEmbedding } from "../src/embedding/provider.js";
 
 async function withSettings<T>(settings: object | null, fn: (path: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), "bastra-embedding-provider-"));

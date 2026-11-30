@@ -33,7 +33,7 @@ import {
   isBatchShapeMismatch,
   BREAKER_FAILURE_THRESHOLD,
   BREAKER_COOLDOWN_MS,
-} from "../src/embedding-breaker.js";
+} from "../src/embedding/breaker.js";
 import { recallHandler, type ToolDeps } from "../src/tool-handlers.js";
 import { Telemetry } from "../src/telemetry.js";
 

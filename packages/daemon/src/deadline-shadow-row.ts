@@ -20,7 +20,7 @@
  * geöffnet ist.
  */
 import { PROVIDER_COLD_LOAD_MS, type LateSettleSample } from "@bastra-recall/core";
-import type { Residency, ResidencyReading } from "./embedding-warmup.js";
+import type { Residency, ResidencyReading } from "./embedding/warmup.js";
 import type { DeadlineShadow } from "./latency-profile.js";
 import type { DeadlineShadowRow } from "./telemetry-events.js";
 import { fireAndForget, type Telemetry } from "./telemetry.js";

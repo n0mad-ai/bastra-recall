@@ -18,8 +18,8 @@ import { constants } from "node:fs";
 import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runWriteLane } from "../src/write-lane.js";
-import { fileSizeNote } from "../src/file-size-check.js";
+import { runWriteLane } from "../src/write-lane/index.js";
+import { fileSizeNote } from "../src/write-lane/file-size-check.js";
 
 const DEAD_DAEMON = "http://127.0.0.1:9";
 
@@ -101,7 +101,7 @@ test("#1538: a skipped FIFO does not leave a blocking filesystem request alive",
         "tsx",
         "--input-type=module",
         "-e",
-        `import { fileSizeNote } from ${JSON.stringify(new URL("../src/file-size-check.ts", import.meta.url).href)};
+        `import { fileSizeNote } from ${JSON.stringify(new URL("../src/write-lane/file-size-check.ts", import.meta.url).href)};
          const note = await fileSizeNote(${JSON.stringify(fifo)}, ${JSON.stringify(join(dir, "none.json"))},
            ${JSON.stringify(dir)}, Date.now() + 150);
          console.log(JSON.stringify(note));`,

@@ -20,9 +20,9 @@
  * presentation (every edit, full candidate list with summaries).
  */
 import { HINT_FRAME_NOTE, stripFenceMarkers } from "@bastra-recall/core/scrub";
-import { repoRelative } from "./code-graph/dependents-block.js";
-import { envFirst } from "./env.js";
-import { escapeAttr } from "./escape-attr.js";
+import { repoRelative } from "../code-graph/dependents-block.js";
+import { envFirst } from "../env.js";
+import { escapeAttr } from "../escape-attr.js";
 
 /** Hard ceiling of the default hint block in characters (~150 tokens at 4 chars/token). */
 export const PRETOOL_HINT_CHAR_CEILING = 600;

@@ -10,7 +10,7 @@ import { envFirst, envOff } from "./env.js";
 import { defaultLogDir } from "./telemetry.js";
 import { dimensionsFrom } from "./telemetry-dimensions.js";
 import type { HookAgent, HookClientEvidence } from "./hook-surface.js";
-import type { Residency, ResidencySource } from "./embedding-warmup.js";
+import type { Residency, ResidencySource } from "./embedding/warmup.js";
 import { telemetrySession } from "./telemetry-session.js";
 
 const HOOK_VERSION = "0.3.0";

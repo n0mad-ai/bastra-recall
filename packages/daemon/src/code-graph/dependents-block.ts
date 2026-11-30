@@ -5,7 +5,7 @@
  * the repository leans on it. The information is already in the graph
  * (#575); it just never reaches the moment where it would change a decision.
  * So the lane that already hands the agent the file's line count
- * (`file-size-check.ts`) also hands it the one-hop blast radius. Same lane,
+ * (`write-lane/file-size-check.ts`) also hands it the one-hop blast radius. Same lane,
  * same deterministic character, no new hook: #577 explicitly rules out hooks
  * on Read, Grep or Glob — Recall does not nag before a lookup, unlike
  * Graphify's `hook-guard`.

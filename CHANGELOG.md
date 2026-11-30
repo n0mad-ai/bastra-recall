@@ -480,12 +480,21 @@ until a new design replaces it; this name is independent of the product version.
 - Removed the retired `bastra tasks keys`, `approve` and `deny` subcommands.
   They now return the normal unknown-subcommand error (#1514).
 - Removed the README banner (#1565).
+- Removed the retired startup relay code for save advice: the deferred hook
+  write, provisional harvest rows and their settlement, the harvest block
+  formatter and the pending save-advice filter. Old relay rows still read;
+  Curator notices are unchanged (#1757).
 
 ### Fixed
 
 - The Stop hook and the session harvest no longer queue save suggestions,
   quotes or topic-drift notices that session start skips. They no longer push
   Curator notices out of the five-entry queue (#1749).
+
+- Codex save advice parked for the next prompt counts as shown only once that
+  prompt's response reached the client. A lost response returns it to the
+  session's next prompt. The save-suggestion statistics no longer count a
+  session from a later Stop alone (#1758).
 
 - The Question badge appears on the report that asks. Visible follow-ups with
   open questions sit below the original report, connected by their status dots.

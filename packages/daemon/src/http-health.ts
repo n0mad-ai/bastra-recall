@@ -18,8 +18,8 @@
  */
 
 import type { EmbeddingRuntimeHealth } from "@bastra-recall/core";
-import type { EmbeddingStatus } from "./embedding-status.js";
-import type { EmbeddingBreakerSnapshot } from "./embedding-breaker.js";
+import type { EmbeddingStatus } from "./embedding/status.js";
+import type { EmbeddingBreakerSnapshot } from "./embedding/breaker.js";
 import type { UpdateState } from "./update-check.js";
 import type { CodeStale } from "./code-staleness.js";
 

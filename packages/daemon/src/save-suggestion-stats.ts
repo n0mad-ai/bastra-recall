@@ -15,8 +15,9 @@
  */
 
 export interface SaveSuggestionStats {
-  /** Sessions shown at least one save suggestion: a Stop delivered in the same
-   *  turn, or a Codex prompt carried it (`save_eval_delivered`). */
+  /** Sessions shown at least one save suggestion in the window: a Stop
+   *  delivered in the same turn, or a Codex prompt carried it
+   *  (`save_eval_delivered`). */
   suggestedSessions: number;
   /** Of those, sessions with a `save_memory` row at any point in the window. */
   savedSessions: number;
@@ -40,8 +41,11 @@ function joinSessionKey(e: Row): string | null {
 
 /** Stop rows whose suggestions did not reach the session in that Stop: parked
  *  for the next Codex prompt (counted by its `save_eval_delivered` row), never
- *  delivered, or relayed to another session's start (`pending`, before #1749). */
-const NOT_SHOWN_BY_STOP = new Set(["next-prompt", "undelivered", "pending"]);
+ *  delivered, relayed to another session's start (`pending`, before #1749), or
+ *  shown earlier in the session (`already-delivered`, #1758: that earlier
+ *  delivery row counts it, and a window holding only the later Stop has none).
+ *  Old rows without a `delivery` field still count. */
+const NOT_SHOWN_BY_STOP = new Set(["next-prompt", "undelivered", "pending", "already-delivered"]);
 
 /** Did this row put a suggestion in front of its own session? */
 function shownSuggestion(e: Row): boolean {

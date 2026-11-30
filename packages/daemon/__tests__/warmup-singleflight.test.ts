@@ -33,7 +33,7 @@ import { Telemetry } from "../src/telemetry.js";
 import { startHttpServer } from "../src/http.js";
 import { runSessionLane } from "../src/session-lane.js";
 import { countingProvider, createLatencyProfile, type DeadlineShadow } from "../src/latency-profile.js";
-import { createEmbeddingWarmup } from "../src/embedding-warmup.js";
+import { createEmbeddingWarmup } from "../src/embedding/warmup.js";
 
 // #362: these tests measure the dense arm on short hook queries ("deployen");
 // the query router, live by default since v1.0.1, would skip that arm.

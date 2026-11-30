@@ -15,7 +15,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { runWriteLane } from "../src/write-lane.js";
+import { runWriteLane } from "../src/write-lane/index.js";
 import { loadSessionState } from "../src/session-state.js";
 import { warmSettingsReader } from "../src/settings-record-thread.js";
 import { telemetrySession } from "../src/telemetry-session.js";
@@ -182,7 +182,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function normalize(value: unknown, cwd: string, root: string, session: string): unknown {
   if (typeof value === "number") return value > 1e12 ? "<ts>" : value;
   if (typeof value === "string") {
-    // The area key is case-folded (pretool-shape.ts), so the paths are matched
+    // The area key is case-folded (write-lane/pretool-shape.ts), so the paths are matched
     // without regard to case.
     return value
       .split(telemetrySession(session))

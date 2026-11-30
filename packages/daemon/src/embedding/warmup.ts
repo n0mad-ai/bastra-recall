@@ -1,7 +1,7 @@
 /**
  * The shared embedding warm-up (#490).
  *
- * #361 gave the PROMPT lane a prewarmer (`embedding-prewarm.ts`, fired at
+ * #361 gave the PROMPT lane a prewarmer (`embedding/prewarm.ts`, fired at
  * `UserPromptSubmit`). The SESSION-START lane never had one, for a structural
  * reason: its recall IS the first contact of the session, so it pays the cold
  * load itself. Measured 08.09.2026 (M4 Pro, local Ollama, `embeddinggemma`,

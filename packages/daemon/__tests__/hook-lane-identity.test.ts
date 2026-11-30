@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { HOOK_SOURCES, TELEMETRY_CLIENTS } from "../src/telemetry-dimensions.js";
 import { runPromptLane } from "../src/prompt-lane.js";
-import { runWriteLane } from "../src/write-lane.js";
+import { runWriteLane } from "../src/write-lane/index.js";
 import { runTodoLane } from "../src/todo-lane.js";
 import { runBashFailLane } from "../src/bash-fail-lane.js";
 

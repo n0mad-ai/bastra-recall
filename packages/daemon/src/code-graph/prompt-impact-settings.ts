@@ -17,7 +17,7 @@
  * WHY THIS IS A SEPARATE FLAG FROM `BASTRA_CODE_AWARENESS`. That kill switch
  * (`enabled-repos.ts`) turns the whole code-awareness feature off, Write/Edit
  * block included — deliberately, so one setting cannot half-disable the
- * feature. The Write/Edit block (`impact-block.ts`, write-lane.ts) was NOT the
+ * feature. The Write/Edit block (`impact-block.ts`, write-lane/index.ts) was NOT the
  * object of the measurement above and stays on by default; only the prompt
  * lane's own delivery needed a new, narrower switch.
  *

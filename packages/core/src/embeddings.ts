@@ -535,7 +535,7 @@ export class EmbeddingIndex {
         // Wärmeembed fliegt. Seine Last bleibt sichtbar: Der
         // Nebenläufigkeitszähler aus #493 sitzt am Providerrand im Daemon und
         // zählt ihn mit. Die Entscheidung steht bei `ensureWarm`
-        // (daemon/embedding-warmup.ts).
+        // (daemon/embedding/warmup.ts).
         this.inFlight++;
         const batchPromise = (async () => {
           try {

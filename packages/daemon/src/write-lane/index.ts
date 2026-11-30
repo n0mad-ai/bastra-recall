@@ -18,15 +18,15 @@
  * thing mid-migration), session state stays on the file bus.
  */
 import { detectTopics, extractContentExcerpt } from "@bastra-recall/core";
-import { envInt } from "./env.js";
-import { recordBudgetShadow } from "./session-budget.js";
-import { projectConfidence, projectForFilter, projectForLane } from "./scope-filter.js";
+import { envInt } from "../env.js";
+import { recordBudgetShadow } from "../session-budget.js";
+import { projectConfidence, projectForFilter, projectForLane } from "../scope-filter.js";
 import { fileSizeNote } from "./file-size-check.js";
-import type { ImpactNote } from "./code-graph/impact-block.js";
-import type { AppliesToNote } from "./code-graph/applies-to-note.js";
+import type { ImpactNote } from "../code-graph/impact-block.js";
+import type { AppliesToNote } from "../code-graph/applies-to-note.js";
 import { memoryLocationNote } from "./memory-location.js";
-import { reportHinted } from "./hook-hinted.js";
-import { hookClient, hookAgent, hookClientEvidence } from "./hook-surface.js";
+import { reportHinted } from "../hook-hinted.js";
+import { hookClient, hookAgent, hookClientEvidence } from "../hook-surface.js";
 import {
   bumpShown,
   cleanupOldStates,
@@ -36,10 +36,10 @@ import {
   mutateSessionState,
   type ReadonlySessionState,
   type SessionState,
-} from "./session-state.js";
-import { writeTelemetry, type HookStatus } from "./write-lane-telemetry.js";
-import { fitOptional, PRE_TOOL_CONTEXT_CHAR_BUDGET } from "./pretool-budget.js";
-import { collectCodeNotes, logImpactBlocks, type WriteCodeNotes } from "./write-lane-code.js";
+} from "../session-state.js";
+import { writeTelemetry, type HookStatus } from "./telemetry.js";
+import { fitOptional, PRE_TOOL_CONTEXT_CHAR_BUDGET } from "../pretool-budget.js";
+import { collectCodeNotes, logImpactBlocks, type WriteCodeNotes } from "./code.js";
 import {
   BACKOFF_SOURCE,
   dedupWriteHits,
@@ -50,12 +50,12 @@ import {
   writeHintsBlock,
   type WritePresentation,
   type WriteRecall,
-} from "./write-lane-hints.js";
+} from "./hints.js";
 
 // #680: formatting and the telemetry row live in their own modules; the lane's
 // public surface is re-exported unchanged.
-export { formatHintBlock } from "./write-format.js";
-export { MAX_CODE_TARGETS, codeTargets } from "./write-lane-code.js";
+export { formatHintBlock } from "./format.js";
+export { MAX_CODE_TARGETS, codeTargets } from "./code.js";
 
 // 600ms — measured rationale in the original hook header (12,966 calls,
 // median 60ms, p90 225ms, 6.2% timeouts at the old 250ms budget).
@@ -91,8 +91,8 @@ function writeCall(
  * client writes to stdout. Never throws; every failure degrades to `{}` plus
  * telemetry, matching the CLI's fail-open contract.
  *
- * #1525: the steps live in `write-lane-hints.ts` (recall, filters, dedup,
- * presentation, backoff) and `write-lane-code.ts` (code-graph blocks and
+ * #1525: the steps live in `write-lane/hints.ts` (recall, filters, dedup,
+ * presentation, backoff) and `write-lane/code.ts` (code-graph blocks and
  * touched-file bookings); this function runs them in the lane's order.
  */
 export async function runWriteLane(

@@ -70,8 +70,7 @@ test("explicit dismissal is exact, project-bound, durable and reversible; silenc
 });
 
 import { evaluateHeuristics } from "../src/stop-heuristics.js";
-import { formatSuggestion, runStopLane } from "../src/stop-lane.js";
-import { filterPendingSaveSuggestions } from "../src/save-suggestion-review.js";
+import { runStopLane } from "../src/stop-lane.js";
 import { projectForFilter } from "../src/scope-filter.js";
 import { loadSessionState } from "../src/session-state.js";
 import { cmdSaveSuggestions } from "../src/cli/save-suggestions-cmd.js";
@@ -163,10 +162,7 @@ test("same-turn and Codex next-prompt delivery honor exact explicit rejection an
     const parked = (await loadSessionState("real-review-d")).saveEvalLater ?? [];
     assert.equal(parked.length, 1, "Codex parks it for the next prompt of its session");
     assert.equal(parked[0].proposal_id, id);
-    const block = formatSuggestion({ ...evaluateHeuristics(choice())[0], proposal_id: id });
     await reviewSaveSuggestion(project, decision);
-    assert.equal((await filterPendingSaveSuggestions(project, block)).trim(), "");
-    assert.equal(await filterPendingSaveSuggestions("another-project", block), block);
     await assert.rejects(() => reviewSaveSuggestion("another-project", decision));
   }));
 test("CLI requires explicit origin/evidence and supports reviewable dry runs", async (t) => {

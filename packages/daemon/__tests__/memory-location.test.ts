@@ -1,5 +1,5 @@
 /**
- * Tests for src/memory-location.ts (#297) — the write-time vault-location
+ * Tests for src/write-lane/memory-location.ts (#297) — the write-time vault-location
  * check: memory-shaped .md outside the vault root gets a note, everything
  * else stays silent.
  *
@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { memoryLocationNote } from "../src/memory-location.js";
+import { memoryLocationNote } from "../src/write-lane/memory-location.js";
 
 const MEMORY_MD = "---\nid: x\ntitle: X\ntype: lesson\n---\n\nBody.\n";
 

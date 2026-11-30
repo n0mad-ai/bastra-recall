@@ -4,7 +4,7 @@
  *
  * The PreToolUse pipeline this file used to run (topics, recall, scope filter,
  * dedup, backoff, formatting, telemetry — 600 lines) lives daemon-side in
- * `write-lane.ts` now, behind POST /hook/write. What stays here is what must
+ * `write-lane/index.ts` now, behind POST /hook/write. What stays here is what must
  * run in the hook process:
  *
  *   stdin (JSON Claude-Code hook payload)

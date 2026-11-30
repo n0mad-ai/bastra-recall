@@ -29,7 +29,7 @@ import type { Memory } from "@bastra-recall/core";
 import { MAX_BODY_BYTES, readJsonBody, sendJson } from "./http-util.js";
 import { DOCTOR_SESSION_PATH, sessionOutput } from "./session-output.js";
 import type { SaveNoticePayload } from "./save-notice-lane.js";
-import type { WarmupCoordinator } from "./embedding-warmup.js";
+import type { WarmupCoordinator } from "./embedding/warmup.js";
 
 /** The one shape all three share: read `{payload}`, run the lane, answer with
  *  its stdout document; `{}` + 200 on any failure. */

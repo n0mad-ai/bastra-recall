@@ -8,6 +8,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { createServer, request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scrubInjectedBlocks } from "@bastra-recall/core/scrub";
@@ -19,6 +21,7 @@ import { writePendingSuggestion } from "../src/pending-suggestions.js";
 import { aggregateSaveSuggestions } from "../src/save-suggestion-stats.js";
 import { parkSaveSuggestions } from "../src/save-eval-later.js";
 import { telemetrySession } from "../src/telemetry-session.js";
+import { createLaneDelivery } from "../src/lane-delivery.js";
 
 const DECISION_TRANSCRIPT = [
   { role: "assistant", content: "Which architecture?\n1. Polling\n2. Queue" },
@@ -178,6 +181,74 @@ test("Codex: advice its session never delivered expires with the session state",
     );
     assert.equal(aggregateSaveSuggestions(await events(dir)), null);
   });
+});
+
+test("#1758: a prompt response that never reaches the transport hands the advice to the next prompt", async (t) => {
+  await withSandbox(async (dir) => {
+    const session = "codex-later-dropped";
+    await codexStop(session);
+    let claimed!: () => void, closed!: () => void;
+    const produced = new Promise<void>((r) => (claimed = r)),
+      gone = new Promise<void>((r) => (closed = r));
+    const server = createServer((req, res) => {
+      req.resume();
+      res.once("close", closed);
+      const delivery = createLaneDelivery(res);
+      void delivery.run(async () => {
+        const out = await prompt(session);
+        claimed();
+        await gone;
+        delivery.answer(out);
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    t.after(() => new Promise<void>((r) => server.close(() => r())));
+    const cancelled = request({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, method: "POST" });
+    cancelled.on("error", () => {});
+    cancelled.end();
+    await produced;
+    assert.equal((await loadSessionState(session)).saveEvalLater, undefined, "claimed while the response is open");
+    cancelled.destroy();
+    await gone;
+    for (let i = 0; i < 100 && !(await loadSessionState(session)).saveEvalLater; i++)
+      await new Promise((r) => setTimeout(r, 5));
+    assert.equal((await loadSessionState(session)).saveEvalLater?.length, 1, "the claim went back to the slot");
+    assert.equal(
+      (await events(dir)).some((r) => r.kind === "save_eval_delivered"),
+      false,
+      "a lost response is not counted as shown"
+    );
+
+    assert.match(context(await prompt(session)), LATER, "the next prompt of the session carries it");
+    assert.equal((await events(dir)).filter((r) => r.kind === "save_eval_delivered").length, 1);
+    assert.equal(await prompt(session), "{}", "and only once");
+  });
+});
+
+test("#1758: two overlapping prompts of one session carry the advice once", async () => {
+  await withSandbox(async (dir) => {
+    const session = "codex-later-overlap";
+    await codexStop(session);
+    const outs = await Promise.all([prompt(session), prompt(session)]);
+    assert.equal(outs.filter((o) => LATER.test(context(o))).length, 1);
+    assert.equal((await events(dir)).filter((r) => r.kind === "save_eval_delivered").length, 1);
+  });
+});
+
+test("#1758: a window holding only the later already-delivered Stop counts no suggested session", () => {
+  const delivered = { kind: "save_eval_delivered", ts: "2026-11-01T10:00:00Z", session_id: "s", suggested_count: 1 };
+  const laterStop = {
+    kind: "save_eval_call",
+    ts: "2026-11-02T10:00:00Z",
+    session_id: "s",
+    suggested_count: 1,
+    delivery: "already-delivered",
+  };
+  assert.equal(aggregateSaveSuggestions([laterStop]), null);
+  assert.equal(aggregateSaveSuggestions([delivered, laterStop])?.suggestedSessions, 1);
+  assert.equal(aggregateSaveSuggestions([{ ...laterStop, delivery: "pending" }]), null, "pending stays excluded");
+  const { delivery: _drop, ...historical } = laterStop;
+  assert.equal(aggregateSaveSuggestions([historical])?.suggestedSessions, 1, "rows without delivery still count");
 });
 
 test("#1749: Stop fallbacks no longer displace a Curator notice from the five-row relay", async () => {

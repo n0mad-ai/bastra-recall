@@ -1,12 +1,12 @@
 /**
- * PreToolUse Write/Edit lane — the hint block (split out of write-lane.ts,
+ * PreToolUse Write/Edit lane — the hint block (split out of write-lane/index.ts,
  * #680): the recall hit shape and the `<recall-hints>` formatting.
  */
 import { RRF_K, RRF_SCALE } from "@bastra-recall/core/rrf";
 import { HINT_FRAME_NOTE, stripFenceMarkers } from "@bastra-recall/core/scrub";
-import { requiredHeadline, unfusedHeadline, unfusedReasonFor, CANDIDATES_ONLY_NOTICE } from "./band-wording.js";
-import { envInt } from "./env.js";
-import { escapeAttr } from "./escape-attr.js";
+import { requiredHeadline, unfusedHeadline, unfusedReasonFor, CANDIDATES_ONLY_NOTICE } from "../band-wording.js";
+import { envInt } from "../env.js";
+import { escapeAttr } from "../escape-attr.js";
 
 // Hits at/above this are non-negotiable loads. #9 Stage C: env-tunable so we
 // can lift the REQUIRED band from telemetry without a rebuild.

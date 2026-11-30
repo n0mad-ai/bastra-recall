@@ -15,6 +15,7 @@ import { callTaskCrud } from "../src/task-service.js";
 import { readTaskStore } from "../src/task-store.js";
 import { reconcileTaskTime } from "../src/task-events.js";
 import { taskDueInput, taskDueProjection, taskDueText, recordTaskDelivery } from "../src/task-outbox.js";
+import { overdueOverflowText } from "../src/task-card-text.js";
 
 test("an unanswered overdue item outlives the delivery cap at session start only", async () => {
   const root = await mkdtemp(join(tmpdir(), "task-session-overdue-"));
@@ -104,7 +105,7 @@ test("an unanswered overdue item outlives the delivery cap at session start only
   assert.equal((await due("session", now)).cards.length, 0, "an acknowledged item is omitted");
 });
 
-test("#1750: the overdue overflow line fits inside the delivery budget in every language", async () => {
+async function crowdedFixture() {
   const root = await mkdtemp(join(tmpdir(), "task-session-overflow-"));
   const ctx = { path: join(root, "tasks.json"), authPath: join(root, "auth.json"), now: () => 3000 };
   const owner = await mintTaskCredential(ctx.authPath, { actor_id: "owner", domains: ["personal"], role: "owner" });
@@ -126,25 +127,88 @@ test("#1750: the overdue overflow line fits inside the delivery budget in every 
   const base = await readTaskStore(ctx.path);
   const [task] = base.tasks;
   const [occurrence] = base.occurrences;
+  /** Five notifications; `dueAt(i)` sets each due time (3000 is the projection clock). */
+  const store = (filler: number, dueAt: (i: number) => number, count = 5) => {
+    const crowded = structuredClone(base);
+    crowded.tasks = [];
+    crowded.occurrences = [];
+    for (let i = 1; i <= count; i++) {
+      const id = `fixture-${i}`;
+      crowded.tasks.push({ ...task, id, original_request: `${task.original_request} ${"x".repeat(filler)}` });
+      crowded.occurrences.push({ ...occurrence, id, task_id: id, due_at: dueAt(i) });
+    }
+    return crowded;
+  };
+  return { principal, store };
+}
+const languages = ["en", "de"];
+const sessionInput = (max_bytes = 2048) => taskDueInput.parse({ session: "s", channel: "session", max_bytes });
+
+test("#1750: the overdue overflow line fits inside the delivery budget in every language", async () => {
+  const { principal, store } = await crowdedFixture();
+  const mixes = [() => 2000, (i: number) => (i === 5 ? 2000 : 3000), (i: number) => (i % 2 ? 2000 : 3000)];
   // Card sizes sweep across the budget edge so one run lands just below it.
   let checked = 0;
   for (let filler = 0; filler <= 300; filler++) {
-    const store = structuredClone(base);
-    store.tasks = [];
-    store.occurrences = [];
-    for (let i = 1; i <= 5; i++) {
-      const id = `fixture-${i}`;
-      store.tasks.push({ ...task, id, original_request: `${task.original_request} ${"x".repeat(filler)}` });
-      store.occurrences.push({ ...occurrence, id, task_id: id });
-    }
-    for (const language of ["en", "de"]) {
-      const input = taskDueInput.parse({ session: "s", channel: "session", max_bytes: 2048 });
-      const projection = taskDueProjection(store, principal, input, 3000, true, language);
-      if (!projection.overdue_overflow) continue;
-      checked++;
-      const bytes = Buffer.byteLength(taskDueText(projection, language));
-      assert.ok(bytes <= 2048, `${language}, filler ${filler}: ${bytes} bytes`);
+    for (const dueAt of mixes) {
+      for (const language of languages) {
+        const projection = taskDueProjection(store(filler, dueAt), principal, sessionInput(), 3000, true, language);
+        const bytes = Buffer.byteLength(taskDueText(projection, language));
+        assert.ok(bytes <= 2048, `${language}, filler ${filler}: ${bytes} bytes`);
+        checked += Number(Boolean(projection.overdue_overflow));
+      }
     }
   }
   assert.ok(checked > 0, "the sweep produced overdue overflow lines");
+});
+
+test("#1759: session start keeps every card that fits when no overdue line is emitted", async () => {
+  const { principal, store } = await crowdedFixture();
+  for (let filler = 0; filler <= 300; filler++) {
+    const exactlyDue = store(filler, () => 3000);
+    for (const language of languages) {
+      const session = taskDueProjection(exactlyDue, principal, sessionInput(), 3000, true, language);
+      const prompt = taskDueProjection(
+        exactlyDue,
+        principal,
+        taskDueInput.parse({ session: "s", channel: "prompt" }),
+        3000,
+        true,
+        language
+      );
+      assert.equal(session.overdue_overflow, undefined);
+      assert.equal(session.cards.length, prompt.cards.length, `${language}, filler ${filler}`);
+    }
+  }
+  // The reported edge: three German cards fill the budget so closely that a
+  // reserved overdue line would have pushed the third card out.
+  const edge = taskDueProjection(
+    store(111, () => 3000),
+    principal,
+    sessionInput(),
+    3000,
+    true,
+    "de"
+  );
+  const bytes = Buffer.byteLength(taskDueText(edge, "de"));
+  const line = Buffer.byteLength(`\n${overdueOverflowText(5, "de")}`);
+  assert.equal(edge.cards.length, 3);
+  assert.ok(bytes <= 2048 && bytes + line > 2048, `${bytes} bytes`);
+});
+
+test("#1759: the availability placeholder carries no overdue line", async () => {
+  const { principal, store } = await crowdedFixture();
+  for (const language of languages) {
+    const lone = taskDueProjection(
+      store(0, () => 2000, 1),
+      principal,
+      sessionInput(256),
+      3000,
+      true,
+      language
+    );
+    assert.equal(lone.cards[0]?.kind, "availability");
+    assert.equal(lone.overdue_overflow, undefined);
+    assert.doesNotMatch(taskDueText(lone, language), /overdue|überfällig/);
+  }
 });

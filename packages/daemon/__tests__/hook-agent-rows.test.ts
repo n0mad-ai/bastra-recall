@@ -34,7 +34,7 @@ import { runBashFailLane } from "../src/bash-fail-lane.js";
 import { runPromptLane } from "../src/prompt-lane.js";
 import { runSessionLane } from "../src/session-lane.js";
 import { runTodoLane } from "../src/todo-lane.js";
-import { runWriteLane } from "../src/write-lane.js";
+import { runWriteLane } from "../src/write-lane/index.js";
 
 type Row = Record<string, unknown>;
 

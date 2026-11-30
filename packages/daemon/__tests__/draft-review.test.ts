@@ -12,12 +12,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { Telemetry } from "../src/telemetry.js";
 import { startHttpServer } from "../src/http.js";
-import {
-  recordDraftReviewCandidates,
-  takeDraftReview,
-  answerDraftReview,
-  suppressReviewedHarvestQuotes,
-} from "../src/draft-review.js";
+import { recordDraftReviewCandidates, takeDraftReview, answerDraftReview } from "../src/draft-review.js";
 import { draftVaultId, runDraftPromote, type DraftPromotionEvent } from "../src/draft-promote.js";
 import { runDraftShadow } from "../src/draft-shadow.js";
 import {
@@ -32,7 +27,6 @@ import {
 import { reviewDraftHandler } from "../src/draft-review-handler.js";
 import { saveMemoryHandler } from "../src/save-memory-handler.js";
 import { writePendingSuggestion } from "../src/pending-suggestions.js";
-import { formatHarvestBlock } from "../src/session-harvest.js";
 import { prepareDraftSearch } from "../src/draft-search.js";
 import { pendingRelayBlocks } from "../src/session-lane-blocks.js";
 import { mutateSettings, settingsFilePath } from "../src/settings-file.js";
@@ -218,20 +212,6 @@ test("automatic draft delivery redacts credentials while the local switch preser
   });
 });
 
-test("the old quote block loses only the candidate shown in the same start", () =>
-  fixture(async (_vault, id) => {
-    const a = row(id),
-      b = row(id, 1, "Fixture backups must be kept on a separate cold store.");
-    const old = formatHarvestBlock({ session_id: "invented" }, [
-      { kind: "restated", quote: a.quote, turn: 1 },
-      { kind: "correction", quote: b.quote, turn: 2 },
-    ]);
-    const filtered = suppressReviewedHarvestQuotes(old, [a.fp]);
-    assert.ok(!filtered.includes(a.quote));
-    assert.ok(filtered.includes(b.quote));
-    assert.equal(suppressReviewedHarvestQuotes(old, [a.fp, b.fp]), "");
-    assert.equal(suppressReviewedHarvestQuotes(old, []), old);
-  }));
 test("confirm changes only its metadata, reject retains a fingerprint tombstone; answers validate vault/id/decision", () =>
   fixture(async (vault, id) => {
     const d = row(id);
@@ -339,10 +319,14 @@ for (const language of ["en", "de"])
       const d = row(id);
       await candidate(d);
       await writePendingSuggestion(
-        formatHarvestBlock({ session_id: "earlier" }, [
-          { kind: "restated", quote: first, turn: 1 },
-          { kind: "correction", quote: "Fixture backups require a separate cold store.", turn: 2 },
-        ])
+        // A row the retired harvest relay queued before #1749 (#1757).
+        [
+          `<session-harvest session="earlier">`,
+          `From a finished session — the user said this verbatim and the session did not save it.`,
+          `- [restated] "${first}"`,
+          `- [correction] "Fixture backups require a separate cold store."`,
+          `</session-harvest>`,
+        ].join("\n")
       );
       const handle = await startHttpServer({
         port: 0,

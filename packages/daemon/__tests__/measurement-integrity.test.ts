@@ -32,7 +32,7 @@ import { Telemetry } from "../src/telemetry.js";
 import { startHttpServer } from "../src/http.js";
 import { runSessionLane } from "../src/session-lane.js";
 import { createLatencyProfile, type DeadlineShadow } from "../src/latency-profile.js";
-import { createEmbeddingWarmup, RESIDENT_WINDOW_MS } from "../src/embedding-warmup.js";
+import { createEmbeddingWarmup, RESIDENT_WINDOW_MS } from "../src/embedding/warmup.js";
 import { computeHostProfileId } from "../src/host-profile.js";
 import { FORWARDER_HOOK_BUDGET_MS, REQUEST_TIMEOUT_MS } from "../src/forwarder-daemon-client.js";
 import { telemetrySession } from "../src/telemetry-session.js";

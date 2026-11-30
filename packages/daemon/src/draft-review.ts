@@ -164,18 +164,6 @@ async function releaseDraftReview(vaultId: string, ids: readonly string[], now: 
     )
   );
 }
-/** Remove only matching quote lines from the old block in this same start. */
-export function suppressReviewedHarvestQuotes(blocks: string, fingerprints: readonly string[]): string {
-  if (!fingerprints.length) return blocks;
-  return blocks.replace(/<session-harvest\b[^>]*>[\s\S]*?<\/session-harvest>/g, (block) => {
-    const kept = block.split("\n").filter((line) => {
-      if (!line.startsWith("- [")) return true;
-      const quote = /"([^"]*)"\s*$/.exec(line)?.[1];
-      return !quote || !fingerprints.includes(draftFingerprint(quote));
-    });
-    return kept.some((line) => line.startsWith("- [")) ? kept.join("\n") : "";
-  });
-}
 export async function answerDraftReview(id: string, decision: "confirm" | "reject", vaultId: string, now = Date.now()) {
   const result = await withDraftPublication(() =>
     transactDrafts(async (rows) => {

@@ -60,7 +60,7 @@ export interface BackgroundJobDeps {
    * der den gemeinsamen Lifecycle-Zustand hält.
    *
    * Ohne diese Meldung schätzte die Residenz aus einem fest verdrahteten
-   * 8-Minuten-Fenster (`embedding-warmup.ts`), während die Frist HIER
+   * 8-Minuten-Fenster (`embedding/warmup.ts`), während die Frist HIER
    * konfigurierbar ist (`BASTRA_OLLAMA_IDLE_UNLOAD_MS`, Default 10 min) — ein
    * gerade entladenes Modell konnte minutenlang `warm` lesen. Tor 3 aus #492
    * zählt „echte Kaltstarts" und stand damit auf einer Schätzung, die ihrem

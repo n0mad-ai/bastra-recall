@@ -31,7 +31,7 @@ export interface EmbeddingProvider {
    * kein Modell von uns im Speicher und damit nichts zu melden. Wo es die
    * Angabe gibt, ist sie GRUNDWAHRHEIT über die Residenz — und Tor 3 aus
    * #492 („20 echte Kaltstarts") stand bis hierher auf einer Schätzung aus
-   * Zeitstempeln (`embedding-warmup.ts`).
+   * Zeitstempeln (`embedding/warmup.ts`).
    */
   embedWithMeta?(texts: string[]): Promise<EmbedWithMeta>;
 }

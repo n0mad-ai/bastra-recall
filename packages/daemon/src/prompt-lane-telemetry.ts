@@ -10,7 +10,7 @@ import { eventLogFile } from "./telemetry-sink.js";
 import { dimensionsFrom } from "./telemetry-dimensions.js";
 import type { HookAgent, HookClientEvidence } from "./hook-surface.js";
 import type { ScopeFilterMode } from "./scope-filter.js";
-import type { PrewarmOutcome } from "./embedding-prewarm.js";
+import type { PrewarmOutcome } from "./embedding/prewarm.js";
 import type { DetectedMode } from "./prompt-classify.js";
 
 import { projectConfidence } from "./scope-filter.js";
@@ -303,7 +303,7 @@ function recallQualityFields(resp: PromptSearch["resp"]) {
 /**
  * #572/#579: one `code_tool_call` row per task-boundary block that reached the
  * transcript — the same shape and the same call the write lane
- * (`write-lane.ts`) and `prompt-impact.ts` use, so all three deliveries group
+ * (`write-lane/index.ts`) and `prompt-impact.ts` use, so all three deliveries group
  * by `delivered_lane` in one readout instead of joining two event kinds.
  *
  * A block the session-dedupe held back is booked as a dedupe hit, the same

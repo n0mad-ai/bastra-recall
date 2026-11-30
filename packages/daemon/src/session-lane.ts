@@ -72,7 +72,7 @@ import { isGatedHint } from "./hook-recall-response.js";
 import { formatPinnedBlock, dropPinnedFromRanked, type PinnedFloorLean } from "./pinned-block.js";
 import { reportHinted } from "./hook-hinted.js";
 import { hookGateAvailable, hookCaller, hookClient, hookAgent, hookClientEvidence } from "./hook-surface.js";
-import type { Residency, WarmupCoordinator } from "./embedding-warmup.js";
+import type { Residency, WarmupCoordinator } from "./embedding/warmup.js";
 // #493: die datensparsame Kennung dieses Hosts — Tor 5 aus #492.
 import { hostProfileId } from "./host-profile.js";
 import {

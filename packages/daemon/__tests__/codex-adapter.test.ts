@@ -14,9 +14,9 @@ import { parseCodexMcpServer, codexServerMatches } from "../src/cli/codex-cli.js
 import { planCodexHooks, patchCodexHooks, codexSaveNoticeRegistered } from "../src/cli/adapters/codex.js";
 import { applyPatchPaths, normalizeWritePayload, type WritePayloadShape } from "../src/hook-write-input.js";
 import { hookClient } from "../src/hook-surface.js";
-import { codeTargets, MAX_CODE_TARGETS } from "../src/write-lane.js";
+import { codeTargets, MAX_CODE_TARGETS } from "../src/write-lane/index.js";
 import { repoRelative } from "../src/code-graph/dependents-block.js";
-import { fileSizeNote, thresholdsFor } from "../src/file-size-check.js";
+import { fileSizeNote, thresholdsFor } from "../src/write-lane/file-size-check.js";
 
 test("Codex MCP JSON matches the same stable stdio block ChatGPT desktop reads", () => {
   const raw = JSON.stringify({
@@ -226,7 +226,7 @@ test("#572 the normalized notebook path does not put a .ipynb under the size con
   // read a notebook wrongly is the size note — it would report the JSON's line
   // count as the file's length — and it does not, because `.ipynb` is not a
   // code extension. Revert-check: add ".ipynb" to CODE_EXTS in
-  // file-size-check.ts and both assertions go red.
+  // write-lane/file-size-check.ts and both assertions go red.
   assert.equal(thresholdsFor("/work/repo/notebooks/train.ipynb"), null);
   assert.notEqual(thresholdsFor("/work/repo/src/train.ts"), null);
   assert.equal(await fileSizeNote("/work/repo/notebooks/train.ipynb"), null);

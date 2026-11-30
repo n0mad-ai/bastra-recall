@@ -74,17 +74,6 @@ export async function visibleSaveSuggestions(
   );
   return suggestions.filter((s) => !s.proposal_id || !rejected.has(s.proposal_id));
 }
-export async function filterPendingSaveSuggestions(project: string | null, blocks: string): Promise<string> {
-  if (!project) return blocks;
-  const rejected = new Set(
-    read()
-      .filter((r) => r.project === project && r.rejected)
-      .map((r) => r.id)
-  );
-  return blocks.replace(/<save-eval proposal_id="([a-f0-9]{64})">[\s\S]*?<\/save-eval>/g, (block, id: string) =>
-    rejected.has(id) ? "" : block
-  );
-}
 export async function reviewSaveSuggestion(project: string | null, input: unknown) {
   const args = ReviewSaveSuggestionArgs.parse(input);
   if (!project) throw new Error("A known project is required");

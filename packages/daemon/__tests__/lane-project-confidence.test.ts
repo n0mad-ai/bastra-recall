@@ -28,7 +28,7 @@ import type { Vault } from "@bastra-recall/core";
 import type { ToolDeps } from "../src/tool-handlers.js";
 import { runSessionLane } from "../src/session-lane.js";
 import { runPromptLane } from "../src/prompt-lane.js";
-import { runWriteLane } from "../src/write-lane.js";
+import { runWriteLane } from "../src/write-lane/index.js";
 import { runTodoLane } from "../src/todo-lane.js";
 import { handleSessionContextPost } from "../src/session-context.js";
 

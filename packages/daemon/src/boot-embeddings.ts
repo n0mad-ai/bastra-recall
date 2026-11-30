@@ -24,14 +24,14 @@ import {
 } from "@bastra-recall/core";
 import * as path from "node:path";
 import type { Telemetry } from "./telemetry.js";
-import { embeddingStatusLine, cloudConsentNotice, type EmbeddingStatus } from "./embedding-status.js";
-import { resolveEmbedding, type OllamaInfo } from "./embedding-provider.js";
+import { embeddingStatusLine, cloudConsentNotice, type EmbeddingStatus } from "./embedding/status.js";
+import { resolveEmbedding, type OllamaInfo } from "./embedding/provider.js";
 import { resolveGenerationModel, getBatterySaver } from "./settings.js";
 import { batterySaverEnabled, createPowerMonitor, type PowerMonitor } from "./power-source.js";
 import { ollamaChat } from "./learned-recall/reranker.js";
 import { envInt, envFloat, envBool } from "./env.js";
-import { EmbeddingBreaker, BreakerGuardedProvider } from "./embedding-breaker.js";
-import { createEmbeddingWarmup, type WarmupCoordinator } from "./embedding-warmup.js";
+import { EmbeddingBreaker, BreakerGuardedProvider } from "./embedding/breaker.js";
+import { createEmbeddingWarmup, type WarmupCoordinator } from "./embedding/warmup.js";
 import { countingProvider, createLatencyProfile, type LatencyProfile } from "./latency-profile.js";
 // #493: die datensparsame Kennung dieses Hosts — Tor 5 aus #492.
 import { hostProfileId } from "./host-profile.js";

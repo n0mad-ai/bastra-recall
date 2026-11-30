@@ -41,8 +41,8 @@ import { callTaskCrud } from "./task-service.js";
 import { Vault, SearchIndex, EmbeddingIndex, RelatedEnricher, AuditLog } from "@bastra-recall/core";
 import { envFirst, envInt, envFloat, envBool } from "./env.js";
 import { resolveDaemonEndpoint } from "./daemon-endpoint.js";
-import { embeddingStatusLine, cloudConsentNotice } from "./embedding-status.js";
-import { resolveEmbedding } from "./embedding-provider.js";
+import { embeddingStatusLine, cloudConsentNotice } from "./embedding/status.js";
+import { resolveEmbedding } from "./embedding/provider.js";
 import {
   getSharedRecallEnabled,
   getSharedRecallLanguage,
