@@ -245,7 +245,8 @@ test("draft store: off stores the quote byte for byte", async () => {
   const now = 1_800_000_000_000;
   try {
     await bothWays(async (on) => {
-      const quote = `The deploy failed until we ran this first, then it worked on every host: ${TEXT} (${on})`;
+      // Long enough that the redacted rest of the line stays under the store's 30% limit (#1769).
+      const quote = `The deploy failed on every host until we ran this first, and after that it worked everywhere we tried it, staging and production alike (${on}): ${TEXT}`;
       const fp = draftFingerprint(quote);
       const draft: Draft = {
         id: draftId(`s-${on}`, 1, fp),
