@@ -572,7 +572,8 @@ test("ambiguous bare credential labels and standalone architecture names are doc
   for (const [input, expected] of [
     ["max token: 4000", "max token: [REDACTED]"],
     ["secret: db-credentials", "secret: [REDACTED]"],
-    ["Token: see the vault", "Token: [REDACTED] the vault"],
+    // #1769: an unquoted value runs to the line boundary.
+    ["Token: see the vault", "Token: [REDACTED]"],
     ["aarch64-unknown-linux-gnu", "[REDACTED]"],
   ])
     assert.equal(redactSecrets(input).text, expected);
