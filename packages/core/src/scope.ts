@@ -16,7 +16,7 @@
 
 /** Scopes, die in JEDEM Projekt-Kontext relevant sein können — global im
  *  Sinn von "gilt unabhängig vom erkannten Projekt". */
-export const GLOBAL_SCOPES = new Set(["all-projects", "user-preference", "taxonomy", "commons"]);
+export const GLOBAL_SCOPES = new Set(["all-projects", "user-preference", "taxonomy"]);
 
 /** Kanonischer Vergleichsschlüssel für einen Scope-String. Die einzige
  *  Stelle, die die Schreibweise faltet — alles andere ruft diese Funktion

@@ -17,17 +17,7 @@
  * mint or fire at all. Bridges are loaded read-only from the local pool
  * (`bridgesPath()`).
  *
- * The shared/contribution path is privacy-sensitive: scrubBridge() is a best-effort
- * filter, and the real guarantee is the PR review gate. The local
- * pool (this machine only) and the contribution path are independent — toggle off
- * means neither runs.
- *
- * Wiring status (#120, staged): BridgePool.load + expandQuery are wired into recall.
- * mintBridge (harvest a bridge from a successful recall) and scrubBridge (contribute)
- * are implemented and tested but NOT yet wired into the live telemetry/contribution
- * loop — that step depends on #121 (the below-floor far slice is not logged yet). So
- * with the layer enabled but no cloned bridges repo, the pool is empty and the layer
- * is a deliberate no-op.
+ * The pool is this machine's only — toggle off means it is never built.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -62,7 +52,7 @@ export interface Bridge {
    *  query only at unconfirmed weight; one more window without an outcome moves
    *  it to archive/, an outcome clears the stamp. Optional and additive. */
   demoted_at?: string;
-  /** Pseudonymous contributor hash (`verifierId` in cli/bridges.ts). Absent for local mints. */
+  /** Pseudonymous contributor hash, set only by the removed `bastra bridges contribute`. Absent for local mints. */
   verifier?: string;
   date?: string;
 }
@@ -365,37 +355,8 @@ export function mintBridge(
   };
 }
 
-// ─── Scrub (contribution: best-effort privacy filter before a bridge leaves) ──
-
-// Terms that look like identifiers, paths, secrets, or proper-noun-ish leakage are
-// dropped before a bridge can be contributed. This is BEST-EFFORT — the real
-// guarantee is the PR review gate (a human sees every contributed bridge). We
-// never auto-egress; this only shapes what a deliberate contribution
-// would carry.
-const LOOKS_SENSITIVE = [
-  /\d/, // any digit → ids, versions, dates, ticket numbers
-  /[/\\.@:]/, // path/email/url separators
-  /_/, // snake_case identifiers
-  /^[a-f0-9]{8,}$/i, // hex hashes
-];
-const MIN_SHARE_TERMS = 2;
+/** Longest term the pool loader lets through to a search query. */
 const MAX_SHARE_TERM_LEN = 24;
-
-function scrubTerms(terms: string[]): string[] {
-  return terms.filter((t) => t.length <= MAX_SHARE_TERM_LEN && !LOOKS_SENSITIVE.some((re) => re.test(t)));
-}
-
-/**
- * Best-effort scrub of a bridge for contribution. Returns null when too little
- * survives to be a useful, safe bridge — that bridge simply is not shared. The
- * surviving bridge still passes through PR review before it is authoritative.
- */
-export function scrubBridge(b: Bridge): Bridge | null {
-  const trigger = scrubTerms(b.trigger_terms);
-  const expansion = scrubTerms(b.expansion_terms);
-  if (trigger.length < 1 || expansion.length < MIN_SHARE_TERMS) return null;
-  return { ...b, id: bridgeId(b.lang, trigger, expansion), trigger_terms: trigger, expansion_terms: expansion };
-}
 
 // ─── Pool (read-only, loaded from a clone) ───────────────────────────────────
 
@@ -560,7 +521,7 @@ export class BridgePool {
             if (isExpiredUnconfirmed(b, now)) continue;
             // Defense-in-depth: a cloned repo is foreign input. Cap term length so
             // no oversized token from a hostile bridge ever reaches the search query
-            // (the contribution path scrubs; the load path must not trust more).
+            // (the load path must not trust it).
             const trigger = b.trigger_terms.filter((t) => t.length <= MAX_SHARE_TERM_LEN);
             const expansion = b.expansion_terms.filter((t) => t.length <= MAX_SHARE_TERM_LEN);
             if (trigger.length === 0 || expansion.length === 0) continue;

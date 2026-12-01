@@ -123,7 +123,7 @@
     "[\"packages/daemon/src/cli/autostart.ts\",\"[\\\"function:refreshManagedAutostart\\\"]\",\"complexity\"]": 35,
     "[\"packages/daemon/src/cli/bootstrap.ts\",\"[\\\"function:describeBootstrap\\\"]\",\"complexity\"]": 19,
     "[\"packages/daemon/src/cli/bootstrap.ts\",\"[\\\"function:ensureBootstrap\\\"]\",\"complexity\"]": 31,
-    "[\"packages/daemon/src/cli/bridges.ts\",\"[\\\"function:cmdBridges\\\"]\",\"complexity\"]": 57,
+    "[\"packages/daemon/src/cli/bridges.ts\",\"[\\\"function:cmdBridges\\\"]\",\"complexity\"]": 52,
     "[\"packages/daemon/src/cli/client-memory.ts\",\"[\\\"function:migrateOne\\\"]\",\"complexity\"]": 48,
     "[\"packages/daemon/src/cli/commands.ts\",\"[\\\"function:cmdDoctor\\\"]\",\"complexity\"]": 20,
     "[\"packages/daemon/src/cli/commands.ts\",\"[\\\"function:cmdInstall\\\"]\",\"complexity\"]": 20,

@@ -34,6 +34,7 @@ test("isScopeCompatible: foreign project scopes filtered, family/global scopes p
   for (const g of GLOBAL_SCOPES) {
     assert.equal(isScopeCompatible(g, "bastra-recall"), true, `${g} is global`);
   }
+  assert.equal(isScopeCompatible("commons", "bastra-recall"), false, "commons is an ordinary scope since 1.3.0");
   assert.equal(isScopeCompatible("bastra-io", null), true, "no project → no filter");
   assert.equal(isScopeCompatible("", "bastra-recall"), true, "no scope → no filter");
 });

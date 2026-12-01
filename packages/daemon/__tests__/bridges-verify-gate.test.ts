@@ -1,24 +1,19 @@
 /**
- * `bastra bridges contribute` is coupled to the #129 held-out check.
+ * `bastra bridges verify` runs the #129 held-out check (learned-recall/verify.ts):
+ * k-fold over the candidate-pool log, lift ≥ 0 in every slice, no near
+ * regression, not below the foreign-expansion null, confirmed on independent
+ * occasions, not demoted. This test runs the real CLI over a real vault, log
+ * and local pool:
  *
- * Until #129 the command refused outright: a harvested bridge was scored by the
- * judge that minted it, had no way down, and perturbed every query sharing its
- * trigger terms. The gate now exists (learned-recall/verify.ts): k-fold over
- * the candidate-pool log, lift ≥ 0 in every slice, no near regression, not
- * below the foreign-expansion null, confirmed on independent occasions, not
- * demoted. This test runs the real CLI over a real vault, log and local pool:
- *
- *   - `verify` prints the verdicts and stages nothing;
- *   - `contribute` stages exactly the bridges that pass, scrubbed and signed;
- *   - a demoted bridge stays home even when its lift is positive;
+ *   - `verify` prints the verdicts;
+ *   - a demoted bridge fails even when its lift is positive;
  *   - without a vault the command refuses instead of guessing.
  *
- * Run: node --import tsx --import ./scripts/test-env.mjs --test packages/daemon/__tests__/bridges-contribute-gate.test.ts
+ * Run: node --import tsx --import ./scripts/test-env.mjs --test packages/daemon/__tests__/bridges-verify-gate.test.ts
  */
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -73,7 +68,6 @@ function memory(id: string, title: string, summary: string): string {
 function twoQueries(): [string, string] {
   const qs: string[] = [];
   for (let i = 0; qs.length < 2 && i < 500; i++) {
-    // letters, not digits: a digit-bearing term is scrubbed before sharing
     const q = `warum schließt sich das fenster beim dialog variante${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`;
     if (qs.length === 0 || foldOf(q) !== foldOf(qs[0])) qs.push(q);
   }
@@ -153,51 +147,26 @@ async function withSetup(fn: (d: { bridgesRoot: string }) => Promise<void>): Pro
   }
 }
 
-async function staged(bridgesRoot: string): Promise<Array<Record<string, unknown>>> {
-  const dir = join(bridgesRoot, "contribute");
-  if (!existsSync(dir)) return [];
-  const out: Array<Record<string, unknown>> = [];
-  for (const lang of await readdir(dir)) {
-    for (const f of await readdir(join(dir, lang))) out.push(JSON.parse(await readFile(join(dir, lang, f), "utf8")));
-  }
-  return out;
-}
-
-test("verify reports the held-out check and stages nothing", async () => {
-  await withSetup(async ({ bridgesRoot }) => {
+test("verify reports the held-out check", async () => {
+  await withSetup(async () => {
     const { rc, out } = await run("verify");
     assert.equal(rc, 0, out);
     assert.match(out, /held-out check \(#129\)/);
     assert.match(out, /far-out-of-pool: 2 case\(s\), bridges fired on 2/);
     assert.match(out, /2 of 2 local bridge\(s\) pass the #129 gate/);
-    assert.deepEqual(await staged(bridgesRoot), []);
   });
 });
 
-test("contribute stages exactly the bridges that pass, scrubbed and signed", async () => {
-  await withSetup(async ({ bridgesRoot }) => {
-    const { rc, out } = await run("contribute");
-    assert.equal(rc, 0, out);
-    const files = await staged(bridgesRoot);
-    assert.equal(files.length, 2, out);
-    for (const b of files) {
-      assert.equal(typeof b.verifier, "string", "a staged bridge carries the pseudonymous verifier");
-      assert.equal(b.first_seen, undefined, "local bookkeeping stays home");
-      assert.ok((b.evidence as number) >= 2);
-    }
-  });
-});
-
-test("a demoted bridge stays home even with a positive held-out lift", async () => {
+test("a demoted bridge fails even with a positive held-out lift", async () => {
   await withSetup(async ({ bridgesRoot }) => {
     const dir = join(bridgesRoot, "bridges", "de");
     const [first] = await readdir(dir);
     const path = join(dir, first);
     const b = JSON.parse(await readFile(path, "utf8"));
     await writeFile(path, JSON.stringify({ ...b, demoted_at: "2026-09-25T00:00:00.000Z" }));
-    const { out } = await run("contribute");
+    const { out } = await run("verify");
     assert.match(out, /demoted/);
-    assert.equal((await staged(bridgesRoot)).length, 1);
+    assert.match(out, /1 of 2 local bridge\(s\) pass the #129 gate/);
   });
 });
 
@@ -212,7 +181,7 @@ test("without a vault the check refuses instead of guessing", async () => {
   process.env.BASTRA_BRIDGES_PATH = join(root, "b");
   process.env.BASTRA_COMMONS_PATH = join(root, "c");
   try {
-    const { rc, out } = await run("contribute");
+    const { rc, out } = await run("verify");
     assert.equal(rc, 1);
     assert.match(out, /BASTRA_VAULT_PATH/);
   } finally {

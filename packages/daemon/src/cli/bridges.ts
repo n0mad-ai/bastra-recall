@@ -3,21 +3,16 @@
  *
  * The pool lives in `bridgesPath()` (~/.bastra/bridges since #648) under
  * bridges/<lang>/*.json. `bastra bridges enable` flips the sharedRecall toggle so
- * the daemon loads that pool and uses it to widen recall queries. Sharing goes
- * through PRs only.
+ * the daemon loads that pool and uses it to widen recall queries.
  *
  * A bridge is a language-tagged vocabulary-expansion rule {lang, trigger_terms,
  * expansion_terms} — no memory id or vault content (see learned-recall/bridges.ts).
  *
  * Local-first: toggle off ⇒ the daemon never builds the pool; nothing leaves the
- * machine. Contribution is opt-in and PR-only — there is no auto-egress.
- * (Local mints — CLI or the daemon's own #353 schedule — write new local bridge
- * files into `bridgesPath()`; they only ever leave via the PR flow.)
+ * machine. (Local mints — CLI or the daemon's own #353 schedule — write new local
+ * bridge files into `bridgesPath()`.)
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
-import { homedir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { SearchIndex, Vault } from "@bastra-recall/core";
 import {
@@ -36,7 +31,6 @@ import {
   distinctiveTerms,
   isConfirmedBridge,
   MIN_BRIDGE_EVIDENCE,
-  scrubBridge,
   type Bridge,
 } from "../learned-recall/bridges.js";
 import {
@@ -57,18 +51,6 @@ import { usageWordsIn } from "./usage-words.js";
 import { bridgesWordsIn } from "./bridges-words.js";
 import { taskCliLanguage } from "./task-cli-words.js";
 
-/** Where `bastra bridges contribute` points the reviewed PR. */
-const BRIDGES_CONTRIBUTION_REPO = "https://github.com/n0mad-ai/bastra-commons";
-
-/** Pseudonymous, stable verifier key: a short hash of the git email. The real
- *  name only appears in the PR; the hash just makes the signature deterministic. */
-function verifierId(): string {
-  const r = spawnSync("git", ["config", "user.email"], { stdio: ["ignore", "pipe", "ignore"], timeout: 5_000 });
-  const email = r.status === 0 ? String(r.stdout).trim() : "";
-  const seed = email || `${homedir()}`;
-  return createHash("sha256").update(seed).digest("hex").slice(0, 12);
-}
-
 /** #129: how deep the held-out check reads the ranking. Beyond it a gold
  *  counts as not found (reciprocal rank 0). */
 const VERIFY_RANK_DEPTH = 50;
@@ -86,26 +68,6 @@ export function formatVerifyReport(r: VerifyReport): string {
     );
   }
   return lines.join("\n") + "\n";
-}
-
-/** #129: write each eligible bridge, scrubbed and signed with the pseudonymous
- *  verifier id, to <bridgesPath>/contribute/<lang>/<id>.json — the files a PR
- *  would add to the contribution repo. Returns what was staged. */
-function stageContribution(bridges: Bridge[]): Bridge[] {
-  const verifier = verifierId();
-  const date = new Date().toISOString().slice(0, 10);
-  const staged: Bridge[] = [];
-  for (const b of bridges) {
-    const scrubbed = scrubBridge(b);
-    if (!scrubbed) continue;
-    const { first_seen: _local, demoted_at: _never, ...shared } = scrubbed;
-    const out: Bridge = { ...shared, verifier, date };
-    const dir = join(bridgesPath(), "contribute", out.lang);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${out.id}.json`), JSON.stringify(out, null, 2) + "\n", "utf8");
-    staged.push(out);
-  }
-  return staged;
 }
 
 export async function cmdBridges(opts: { sub: string | null; positional?: string[] }): Promise<number> {
@@ -288,15 +250,11 @@ export async function cmdBridges(opts: { sub: string | null; positional?: string
       process.stdout.write(w.harvested(result.judged, result.minted, written, join(bridgesPath(), "bridges")));
       return 0;
     }
-    case "verify":
-    case "contribute": {
-      // #129: a bridge may leave this machine only after the held-out check in
-      // learned-recall/verify.ts: k-fold over the #121 candidate-pool log, lift
-      // ≥ 0 in every slice it fires on, no near regression, not below the
-      // foreign-expansion null, confirmed on independent occasions, not demoted.
-      // `verify` prints the verdicts; `contribute` also stages the eligible
-      // bridges (scrubbed) for a reviewed PR. Nothing is pushed from here — the
-      // PR is opened by a person who has read what it carries.
+    case "verify": {
+      // #129: the held-out check in learned-recall/verify.ts: k-fold over the
+      // #121 candidate-pool log, lift ≥ 0 in every slice it fires on, no near
+      // regression, not below the foreign-expansion null, confirmed on
+      // independent occasions, not demoted. `verify` prints the verdicts.
       const daysArg = opts.positional?.[2];
       const days = daysArg ? parseInt(daysArg, 10) : null;
       const vaultPath = envFirst("BASTRA_VAULT_PATH", "NEXUS_VAULT_PATH");
@@ -338,18 +296,15 @@ export async function cmdBridges(opts: { sub: string | null; positional?: string
         await vault.stop();
       }
       process.stdout.write(formatVerifyReport(report));
-      const eligible: Bridge[] = [];
+      let eligible = 0;
       for (const b of local) {
         const verdict = contributionVerdict(b, report.perBridge.get(b.id));
         process.stdout.write(
           `  ${verdict.eligible ? "✓" : "·"} ${b.id} [${b.lang}] ${b.trigger_terms.join(" ")}${verdict.eligible ? "" : ` — ${verdict.reasons.join("; ")}`}\n`
         );
-        if (verdict.eligible) eligible.push(b);
+        if (verdict.eligible) eligible++;
       }
-      process.stdout.write(w.passGate(eligible.length, local.length));
-      if (sub === "verify" || eligible.length === 0) return 0;
-      const staged = stageContribution(eligible);
-      process.stdout.write(w.staged(staged.length, join(bridgesPath(), "contribute"), BRIDGES_CONTRIBUTION_REPO));
+      process.stdout.write(w.passGate(eligible, local.length));
       return 0;
     }
     case "status": {

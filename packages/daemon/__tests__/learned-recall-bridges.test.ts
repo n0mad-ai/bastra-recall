@@ -1,5 +1,5 @@
 /**
- * Tests for src/learned-recall/bridges.ts — bridge model, pool, expansion, scrub, mint.
+ * Tests for src/learned-recall/bridges.ts — bridge model, pool, expansion, mint.
  *
  * Run: npx tsx --test packages/daemon/__tests__/learned-recall-bridges.test.ts
  */
@@ -20,7 +20,6 @@ import {
   expandQuery,
   isEphemeralTerm,
   mintBridge,
-  scrubBridge,
   type Bridge,
 } from "../src/learned-recall/bridges.js";
 
@@ -162,31 +161,6 @@ test("#707: a Greek and a Turkish bridge fire on their own queries", async () =>
 
 test("mintBridge returns null when there is no non-overlapping expansion", () => {
   assert.equal(mintBridge("panel sheet observer", ["panel", "sheet"], "en"), null);
-});
-
-test("scrubBridge strips identifier-shaped and path-shaped terms", () => {
-  const dirty = bridge({
-    lang: "en",
-    trigger_terms: ["panel", "config_secret"],
-    expansion_terms: ["observer", "/Users/me/x", "a1b2c3d4e5", "v2", "modal"],
-  });
-  const clean = scrubBridge(dirty);
-  assert.ok(clean);
-  assert.deepEqual(clean!.trigger_terms, ["panel"], "snake_case identifier removed");
-  assert.ok(clean!.expansion_terms.includes("observer"));
-  assert.ok(clean!.expansion_terms.includes("modal"));
-  assert.ok(!clean!.expansion_terms.includes("/Users/me/x"), "path removed");
-  assert.ok(!clean!.expansion_terms.includes("a1b2c3d4e5"), "hex hash removed");
-  assert.ok(!clean!.expansion_terms.includes("v2"), "digit-bearing term removed");
-});
-
-test("scrubBridge returns null when too little survives", () => {
-  const dirty = bridge({
-    lang: "en",
-    trigger_terms: ["config_x"],
-    expansion_terms: ["/a/b", "h4sh0000"],
-  });
-  assert.equal(scrubBridge(dirty), null);
 });
 
 test("BridgePool.load partitions by language and only matching-language bridges fire", async () => {

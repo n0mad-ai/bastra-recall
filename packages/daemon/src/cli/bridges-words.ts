@@ -52,9 +52,6 @@ const en = {
     "  restart the daemon to load them\n",
   noVaultVerify: "✗ BASTRA_VAULT_PATH not set — the held-out check ranks against the vault\n",
   passGate: (eligible: number, local: number) => `${eligible} of ${local} local bridge(s) pass the #129 gate\n`,
-  staged: (n: number, dir: string, repo: string) =>
-    `✓ staged ${n} scrubbed bridge(s) in ${dir}\n` +
-    `  review them, then open a PR adding them under bridges/<lang>/ to ${repo}\n`,
   poolNone: "none",
   poolCount: (n: number, languages: string) => `${n} bridges (${languages})`,
   poolOff: "(not loaded — disabled)",
@@ -74,7 +71,7 @@ const en = {
     `pool: ${pool} · repo: ${repo}\n` +
     `${mint}\n`,
   unknownSub: (sub: string) =>
-    `unknown bridges subcommand '${sub}' — use enable|disable|status|language|live|mint|harvest|verify|contribute\n`,
+    `unknown bridges subcommand '${sub}' — use enable|disable|status|language|live|mint|harvest|verify\n`,
 };
 export type BridgesWords = typeof en;
 
@@ -130,9 +127,6 @@ const de: BridgesWords = {
   noVaultVerify: "✗ BASTRA_VAULT_PATH ist nicht gesetzt — die Gegenprobe misst die Rangfolge am Vault\n",
   passGate: (eligible: number, local: number) =>
     `${eligible} von ${local} lokalen Brücke(n) bestehen die #129-Prüfung\n`,
-  staged: (n: number, dir: string, repo: string) =>
-    `✓ ${n} bereinigte Brücke(n) in ${dir} bereitgelegt\n` +
-    `  prüfen, dann einen PR öffnen, der sie unter bridges/<lang>/ zu ${repo} hinzufügt\n`,
   poolNone: "keine",
   poolCount: (n: number, languages: string) => `${n} Brücken (${languages})`,
   poolOff: "(nicht geladen — ausgeschaltet)",
@@ -152,7 +146,7 @@ const de: BridgesWords = {
     `Pool: ${pool} · Repo: ${repo}\n` +
     `${mint}\n`,
   unknownSub: (sub: string) =>
-    `unbekannter Brücken-Unterbefehl '${sub}' — möglich sind enable|disable|status|language|live|mint|harvest|verify|contribute\n`,
+    `unbekannter Brücken-Unterbefehl '${sub}' — möglich sind enable|disable|status|language|live|mint|harvest|verify\n`,
 };
 
 export const BRIDGES_WORDS: Readonly<Record<string, BridgesWords>> = { en, de };
