@@ -532,7 +532,10 @@ until a new design replaces it; this name is independent of the product version.
 
 - Updating the skill removes `commons.md`, a reference file earlier versions
   shipped. Files the user added stay. Until then doctor reports the leftover
-  as stale instead of up to date (#1765).
+  as stale instead of up to date (#1765). The update recognizes the file by
+  its name and does not compare its content, so a `commons.md` you edited, or
+  one you created yourself under that name, is removed too. Copy anything you
+  want to keep out of the skill folder before updating.
 
 - The Stop hook and the session harvest no longer queue save suggestions,
   quotes or topic-drift notices that session start skips. They no longer push
