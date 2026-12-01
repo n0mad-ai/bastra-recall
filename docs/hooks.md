@@ -1279,13 +1279,20 @@ human text. Both cmux senders must use the [marked sender](./agent-messages.md).
 assignment/JSON/query/flag syntax, PSK_KEY/psk1/wifi_key aliases, curl userinfo,
 `wpa_passphrase`'s key argument, line-start `wpa-psk`, nmcli
 wifi-sec.psk/802-11-wireless-security.psk, `-psk`, `pre-shared-key`, IPsec `: PSK`,
-and `<psk>`/`<keyMaterial>` values. Benign PSK booleans/mode questions and
-supported references (`$NAME`, paths, `{{ … }}` inside the XML tags) stay readable.
+and `<psk>`/`<keyMaterial>` values. A PSK value that is only a boolean or mode
+(`psk: true`, `PSK=WPA2`) and supported references (`$NAME`, paths, `{{ … }}`
+inside the XML tags) stay readable.
 
-Assignment forms at the key name (`psk=…`, `PSK_KEY=…`, `psk: "…"`,
-`<psk>…</psk>`) redact to the end of the value; a bare multi-word passphrase
-extends to the line/field boundary, quoted values and existing continuations
-retain their parser.
+Assignment forms at the key name (`psk=…`, `PSK_KEY=…`, `password: …`,
+`psk: "…"`, `<psk>…</psk>`) redact to the end of the value. An unquoted value of
+any credential key (`password: correct horse battery staple`) extends to the
+line/field/flag boundary: the line end, `,` `;` `<` `>` `}` `]`, a following
+` -flag` or a following ` key=`. Everything else on that line is redacted with
+it, including a trailing comment, a shell operator or a command after
+`GH_TOKEN=abc`. A mode word is exempt only as the whole value, so
+`Ist PSK = WPA2 Personal oder Enterprise?` becomes `Ist PSK = [REDACTED]`
+(#1769). Quoted values, references, block scalars, URL query values and existing
+continuations retain their parser.
 
 Prose and forms without `=` redact only a value that looks like a secret. These
 are the German PSK/Pre-Shared-Key bindings “ist/lautet”, the English “is”,
@@ -3645,13 +3652,20 @@ Unterstützt sind die belegten Zuweisungs-/JSON-/Query-/Flag-Formen, PSK_KEY/psk
 wifi_key, curl-Userinfo, der Schlüsselparameter von `wpa_passphrase`,
 `wpa-psk` am Zeilenanfang, die nmcli-Felder wifi-sec.psk und
 802-11-wireless-security.psk, `-psk`, `pre-shared-key`, IPsec `: PSK` sowie
-`<psk>`/`<keyMaterial>`. Harmlose Boolean-/Modusfragen und unterstützte Referenzen
-(`$NAME`, Pfade, `{{ … }}` in den XML-Tags) bleiben lesbar.
+`<psk>`/`<keyMaterial>`. Ein PSK-Wert, der nur ein Boolean oder Modus ist
+(`psk: true`, `PSK=WPA2`), und unterstützte Referenzen (`$NAME`, Pfade, `{{ … }}`
+in den XML-Tags) bleiben lesbar.
 
-Zuweisungen direkt am Schlüsselnamen (`psk=…`, `PSK_KEY=…`, `psk: "…"`,
-`<psk>…</psk>`) werden bis zum Wertende geschwärzt; eine unquotierte Passphrase
-aus mehreren Wörtern reicht bis zur Zeilen-/Feldgrenze, quotierte Werte und
-bestehende Fortsetzungen nutzen denselben Parser.
+Zuweisungen direkt am Schlüsselnamen (`psk=…`, `PSK_KEY=…`, `password: …`,
+`psk: "…"`, `<psk>…</psk>`) werden bis zum Wertende geschwärzt. Ein unquotierter
+Wert eines beliebigen Zugangsdaten-Schlüssels (`password: correct horse battery
+staple`) reicht bis zur Zeilen-/Feld-/Flag-Grenze: Zeilenende, `,` `;` `<` `>`
+`}` `]`, ein folgendes ` -flag` oder ein folgendes ` key=`. Alles andere auf
+dieser Zeile wird mitgeschwärzt, auch ein Kommentar, ein Shell-Operator oder ein
+Befehl nach `GH_TOKEN=abc`. Ein Moduswort bleibt nur als ganzer Wert lesbar;
+`Ist PSK = WPA2 Personal oder Enterprise?` wird zu `Ist PSK = [REDACTED]`
+(#1769). Quotierte Werte, Referenzen, Block-Skalare, URL-Query-Werte und
+bestehende Fortsetzungen nutzen ihren bisherigen Parser.
 
 Prosa und Formen ohne `=` schwärzen nur einen Wert, der wie ein Geheimnis
 aussieht. Das sind die deutschen PSK/Pre-Shared-Key-Bindungen mit „ist/lautet“,

@@ -2,12 +2,17 @@
 export function pskLineEnd(text: string, start: number): number {
   for (let pos = start; pos < text.length; pos++) {
     const c = text[pos];
+    // An escaped separator (`first\;second`) belongs to the value.
+    if (c === "\\" && !/[\r\n]/.test(text[pos + 1] ?? "\n")) {
+      pos++;
+      continue;
+    }
     if ("\r\n,;<>}]".includes(c)) return pos;
     if (c !== " " && c !== "\t") continue;
     let next = pos;
     while (text[next] === " " || text[next] === "\t") next++;
     if (/^--?[a-z]/i.test(text.slice(next, next + 3))) return pos;
-    const key = /^[a-z_][a-z0-9_.-]{0,127}/i.exec(text.slice(next, next + 128));
+    const key = /^[\p{L}_][\p{L}\p{N}_.-]{0,127}/u.exec(text.slice(next, next + 128));
     if (key) {
       let end = next + key[0].length;
       while (text[end] === " " || text[end] === "\t") end++;

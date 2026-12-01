@@ -23,14 +23,21 @@ test("a PSK assignment inside a question is redacted whatever the sentence langu
   }
 });
 
-test("a protocol-mode comparison stays readable whatever the sentence language", () => {
-  for (const text of [
-    "Ist PSK = WPA2 Personal oder brauche ich Enterprise?",
-    "Is PSK = WPA2 Personal or do I need Enterprise?",
-    "Это PSK = WPA3 или Enterprise?",
-    "¿Es PSK = WPA2 o Enterprise?",
-    "psk: true",
-    "PSK=$VPN_PSK",
-  ])
+test("a lone protocol-mode value stays readable whatever the sentence language", () => {
+  for (const text of ["psk: true", "PSK=WPA2", "PSK = WPA3, bitte", "PSK=$VPN_PSK"])
     assert.equal(scrub(text), text, text);
+});
+
+// #1769 (owner decision): the mode word is exempt only as the whole value. A
+// comparison that goes on is redacted from the value on, in every language.
+test("a protocol-mode comparison is redacted from the value on whatever the sentence language", () => {
+  for (const [text, expected] of [
+    ["Ist PSK = WPA2 Personal oder brauche ich Enterprise?", "Ist PSK = [REDACTED]"],
+    ["Is PSK = WPA2 Personal or do I need Enterprise?", "Is PSK = [REDACTED]"],
+    ["Это PSK = WPA3 или Enterprise?", "Это PSK = [REDACTED]"],
+    ["¿Es PSK = WPA2 o Enterprise?", "¿Es PSK = [REDACTED]"],
+  ]) {
+    assert.equal(scrub(text), expected, text);
+    assert.equal(scrub(expected), expected, text);
+  }
 });

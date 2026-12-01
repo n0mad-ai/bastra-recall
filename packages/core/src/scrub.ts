@@ -309,18 +309,27 @@ class SecretScan {
     return end;
   }
 
-  // Bare PSK assignment passphrases may contain spaces. Stop at a line/field/flag
+  private phraseEnd = 0;
+
+  // Bare credential passphrases may contain spaces (#1769). Stop at a line/field/flag
   // boundary; quoted values, references and block scalars keep the existing parser.
-  markPsk(start: number): number {
+  // A PSK value that is only a protocol mode (`WPA2`, `true`) stays readable.
+  // Returns the end of the first token, so bindings inside the phrase (a key whose
+  // value follows on the next line, an Authorization header) are still scanned.
+  markPhrase(start: number, psk = false): number {
     const text = this.text;
     const tail = text.slice(start);
     if (tail.startsWith("[REDACTED]")) return start + "[REDACTED]".length;
-    if (valueSpans(text, start).spans.length > 1) return this.markValue(start, true);
-    if (/^(?:true|false|[01]|WPA[23])(?=\s|[,;}]|$)/i.test(tail)) return start;
+    const parsed = valueSpans(text, start);
+    if (parsed.spans.length > 1) return this.markValue(start, true);
     if (/^["'`$|>\\]/.test(tail) || isReference(/^\S*/.exec(tail)![0])) return this.markValue(start, true);
+    // Inside a phrase marked already; its boundary is this binding's boundary too.
+    if (start < this.phraseEnd) return parsed.end;
     const value = text.slice(start, pskLineEnd(text, start)).trimEnd();
+    if (psk && /^(?:true|false|[01]|WPA[23])$/i.test(value)) return start;
     if (value && value !== "[REDACTED]") this.mark(start, value.length);
-    return start + value.length;
+    this.phraseEnd = start + value.length;
+    return parsed.end;
   }
 
   // Prose and command forms without `=` name no value boundary, so only a quoted
@@ -460,12 +469,12 @@ function markAuthorization(scan: SecretScan, index: number, start: number): numb
 }
 
 /** Marks a PSK binding; returns where it ends. The words before the key do not
- * decide (INV-LANG-01): a protocol-mode value (`WPA2`, `true`) is left by
- * `markPsk`, in every language. */
+ * decide (INV-LANG-01): a value that is only a protocol mode (`WPA2`, `true`)
+ * is left by `markPhrase`, in every language. */
 function markPskAssignment(scan: SecretScan, index: number, start: number): number {
   const text = scan.text;
   const query = /[?&]/.test(text[index - 1] ?? "");
-  return query ? scan.markValue(start, true, true) : scan.markPsk(start);
+  return query ? scan.markValue(start, true, true) : scan.markPhrase(start, true);
 }
 
 // A key in an object with a separate value field names that field, and a
@@ -494,7 +503,8 @@ function markAssignments(scan: SecretScan): void {
     else {
       const strong = credentialKey(key) && !namesKeyField(text, key, assignment, start);
       if (!strong && start < neutralEnd) continue;
-      end = scan.markValue(start, strong, /[?&]/.test(text[assignment.index - 1] ?? ""));
+      const query = /[?&]/.test(text[assignment.index - 1] ?? "");
+      end = strong && !query ? scan.markPhrase(start) : scan.markValue(start, strong, query);
       // Cache a neutral wrapper's end, so its inner neutral bindings do not
       // rescan the same suffix. Credential bindings inside it still run.
       if (!strong) {

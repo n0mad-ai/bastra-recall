@@ -258,6 +258,19 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Changed
 
+- **Unquoted multi-word credential values are redacted to the end of the
+  field.** `password: correct horse battery staple` used to keep everything
+  after the first word, and `psk: true love forever` stayed visible because it
+  started with a mode word. An unquoted value of any credential key now runs
+  to the line/field/flag boundary (line end, `,` `;` `}` `]`, a following
+  `-flag` or `key=`), in every script. Other text on the same line after the
+  value is redacted with it, such as a trailing comment or the command after
+  `GH_TOKEN=abc`. A mode word stays visible only as the whole value
+  (`psk: true`, `PSK=WPA2`); mode-comparison prose such as
+  `Ist PSK = WPA2 Personal oder Enterprise?` is now redacted from the value
+  on. Quoted values, `$VAR` references, paths, block scalars and URL query
+  values are unchanged. A backslash-escaped separator (`first\;second`) no
+  longer ends a PSK value early (#1769).
 - The `recall` tool shares argument validation and core hit fields over REST
   and the stdio forwarder, including `matched_recall_when` and `anchor_strength`.
   REST still adds `conflict: true` for hits with an unresolved conflict. Set

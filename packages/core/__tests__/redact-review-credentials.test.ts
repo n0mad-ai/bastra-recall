@@ -30,15 +30,11 @@ test("review credential forms remove complete PSKs and curl userinfo", () => {
     assert.equal(redactSecrets(out).text, out);
   }
 });
-test("PSK mode flags, questions, prose and references survive", () => {
-  for (const text of [
-    "psk: true",
-    "use_psk=1",
-    "Ist PSK = WPA2 Personal oder brauche ich Enterprise?",
-    "PSK=$VPN_PSK",
-    "PSK=/etc/fixture/key",
-  ])
+test("PSK mode flags and references survive", () => {
+  for (const text of ["psk: true", "use_psk=1", "PSK=$VPN_PSK", "PSK=/etc/fixture/key"])
     assert.equal(redactSecrets(text).text, text, text);
+  // #1769: a mode word is exempt only as the whole value.
+  assert.equal(redactSecrets("Ist PSK = WPA2 Personal oder brauche ich Enterprise?").text, "Ist PSK = [REDACTED]");
 });
 // #1625 Sprachlisten 1 (owner decision A): no fixed hint-word list. A PSK binding
 // is redacted in every language alike, even when the value is only a pointer.
