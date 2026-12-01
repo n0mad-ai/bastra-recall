@@ -519,6 +519,12 @@ until a new design replaces it; this name is independent of the product version.
   exits, even without a final hook event. It still follows a new session
   started in the same pane (#1766).
 
+- Vault and audit diagnostics on stderr stay one line. Line breaks, terminal
+  escape sequences and other control characters from file names, frontmatter
+  ids and parser messages are written as `\uXXXX`. A vault file can no longer
+  add forged lines to `bastra logs` or send escape sequences to the terminal
+  that shows them. The message still names the file and id (#1767).
+
 - A `recall` answer with `max_tokens` stays within the budget for very long
   queries. Both transports return the trimmed query they measured. If the
   answer does not fit even without hits, the returned `query` is shortened

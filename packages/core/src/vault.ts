@@ -1,4 +1,5 @@
 import { isCloudPlaceholderError, CLOUD_OFFLINE_GUIDANCE } from "./cloud-placeholder.js";
+import { diagnosticLine } from "./diagnostic-line.js";
 import { createHash } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join, basename, relative, sep } from "node:path";
@@ -144,7 +145,7 @@ export class Vault {
     const skipped: { path: string; err: string }[] = [];
     for (const dir of scan.unreadable) {
       const err = "directory could not be read — its memories are invisible to this index";
-      console.warn(`[vault] init blind spot (${basename(dir)}): ${err}`);
+      console.warn(diagnosticLine(`[vault] init blind spot (${basename(dir)}): ${err}`));
       skipped.push({ path: dir, err });
     }
     const BATCH = 32;
@@ -170,7 +171,7 @@ export class Vault {
             // eine Datei kann jede id tragen, die andere trägt nachweislich
             // keine.
             if (!(err instanceof VaultIOError) || this.noteReadFailure(f, err))
-              console.warn(`[vault] init skipped (${basename(f)}): ${msg}`);
+              console.warn(diagnosticLine(`[vault] init skipped (${basename(f)}): ${msg}`));
             results[i + j] = { kind: "fail", file: f, err: msg };
           }
         }
@@ -245,7 +246,9 @@ export class Vault {
     // daemon down: EMFILE is reachable for a launchd-spawned daemon at the
     // macOS default of 256 descriptors.
     this.watcher.on("error", (err) => {
-      console.error(`[vault] watcher error — falling back to periodic reconcile: ${(err as Error).message}`);
+      console.error(
+        diagnosticLine(`[vault] watcher error — falling back to periodic reconcile: ${(err as Error).message}`)
+      );
     });
   }
 
@@ -465,7 +468,7 @@ export class Vault {
     if (claimed && extendsName(claimed.filePath, filePath)) {
       // A different id this path held before goes first (no-op when none).
       this.handleRemove(filePath);
-      console.warn(`[vault] ${this.yieldToOriginal(claimed, filePath)}`);
+      console.warn(diagnosticLine(`[vault] ${this.yieldToOriginal(claimed, filePath)}`));
       this.filePathToId.set(filePath, m.fm.id);
     } else if (claimed && claimed.filePath !== filePath) {
       // #355 follow-up: the skip fires before the A2.1 block below, so a
@@ -480,7 +483,9 @@ export class Vault {
       if (!this.duplicateSkipLogged.has(filePath)) {
         this.duplicateSkipLogged.add(filePath);
         console.warn(
-          `[vault] ${kind} skipped (${basename(filePath)}): ` + duplicateIdSkipMessage(m.fm.id, claimed.filePath)
+          diagnosticLine(
+            `[vault] ${kind} skipped (${basename(filePath)}): ` + duplicateIdSkipMessage(m.fm.id, claimed.filePath)
+          )
         );
       }
       return false;
@@ -645,8 +650,10 @@ export class Vault {
       if (err instanceof VaultIOError) {
         if (this.noteReadFailure(filePath, err))
           console.error(
-            `[vault] ${kind} could not read ${basename(filePath)} (${err.message}) — ` +
-              `keeping the last indexed version, will retry`
+            diagnosticLine(
+              `[vault] ${kind} could not read ${basename(filePath)} (${err.message}) — ` +
+                `keeping the last indexed version, will retry`
+            )
           );
         return;
       }
@@ -667,15 +674,17 @@ export class Vault {
         this.fileStats.delete(filePath);
         this.emit({ kind: "remove", id: staleId, filePath });
         console.error(
-          `[vault] ${basename(filePath)} no longer parses as a memory — ` +
-            `dropped '${staleId}' from the index until it is valid again` +
-            (err instanceof NotAMemoryFile ? "" : `: ${(err as Error).message}`)
+          diagnosticLine(
+            `[vault] ${basename(filePath)} no longer parses as a memory — ` +
+              `dropped '${staleId}' from the index until it is valid again` +
+              (err instanceof NotAMemoryFile ? "" : `: ${(err as Error).message}`)
+          )
         );
         return;
       }
       // Silent on plain notes; loud only on actual schema breakage.
       if (err instanceof NotAMemoryFile) return;
-      console.error(`[vault] ${kind} skipped (${basename(filePath)}): ${(err as Error).message}`);
+      console.error(diagnosticLine(`[vault] ${kind} skipped (${basename(filePath)}): ${(err as Error).message}`));
     }
   }
 

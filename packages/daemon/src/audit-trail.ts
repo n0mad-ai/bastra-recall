@@ -34,6 +34,7 @@
 import {
   AuditLog,
   assertBodyTail,
+  diagnosticLine,
   saveMemory,
   newOperationId,
   reportMutationIncident,
@@ -145,7 +146,9 @@ export async function recordAudit(
     );
   } catch (err) {
     console.error(
-      `[bastra-recall] audit: could not record ${input.operation} of ${input.memoryId}: ${(err as Error).message}`
+      diagnosticLine(
+        `[bastra-recall] audit: could not record ${input.operation} of ${input.memoryId}: ${(err as Error).message}`
+      )
     );
     // #377: stderr ist im Moment des Fehlers da und zwei Wochen später nicht.
     // Genau dieser Pfad trägt JEDEN Agentenschreibvorgang über MCP und REST —

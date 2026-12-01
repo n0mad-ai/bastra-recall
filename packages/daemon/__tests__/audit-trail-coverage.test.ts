@@ -389,6 +389,35 @@ test("#380: recordAudit gibt die Warnung heraus, statt sie zu behalten", async (
   assert.match(warning, /was committed/, "und die Mutation gilt als geschehen");
 });
 
+test("#1767: the audit failure line on stderr escapes control characters in the id", async (t) => {
+  const { recordAudit } = await import("../src/audit-trail.js");
+  const { mkdir } = await import("node:fs/promises");
+
+  resetAuditLogCache();
+  const vaultPath = await mkdtemp(join(tmpdir(), "bastra-audit-line-"));
+  t.after(() => rm(vaultPath, { recursive: true, force: true }));
+  await mkdir(join(vaultPath, ".bastra", "audit-log.ndjson"), { recursive: true });
+
+  const lines: string[] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => lines.push(args.join(" ")));
+  await recordAudit({
+    vaultRoot: vaultPath,
+    // A frontmatter id only has to be path-safe; ESC and line breaks pass.
+    memoryId: "m\u001b[2J\n[bastra-recall] forged",
+    operation: "update",
+    actor: "assistant",
+    actorDetail: "mcp:save_memory",
+    diffBefore: null,
+    diffAfter: null,
+  });
+  t.mock.restoreAll();
+
+  const line = lines.find((l) => l.includes("audit: could not record"));
+  assert.ok(line, `audit failure line expected, got ${JSON.stringify(lines)}`);
+  assert.doesNotMatch(line, /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u, JSON.stringify(line));
+  assert.match(line, /m\\u001b\[2J\\u000a\[bastra-recall\] forged/, "the id stays identifiable");
+});
+
 test("#380: im Normalfall gibt recordAudit nichts heraus", async () => {
   const { deps, cleanup } = await makeDeps();
   try {
