@@ -560,6 +560,12 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Fixed
 
+- The first Bash command after a daemon start is checked like every later
+  one. Setting up the shell parser used to run inside that command's time
+  budget; on a slow or busy machine the budget ran out and the GitHub
+  convention check and the rulebook check let the command through unchecked.
+  The parser is now set up when the daemon starts.
+
 - The cmux live panel returns to its waiting state when the Codex process
   exits, even without a final hook event. It still follows a new session
   started in the same pane (#1766).
