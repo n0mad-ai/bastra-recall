@@ -10,7 +10,7 @@ import { runGateLane } from "../src/gate-lane.js";
 import { runPromptLane } from "../src/prompt-lane.js";
 import { runStopLane } from "../src/stop-lane.js";
 import { recordRulebookCheck, RulebookCheckArgs } from "../src/rulebook-check.js";
-import { loadSessionState } from "../src/session-state.js";
+import { loadSessionState, warmSessionState } from "../src/session-state.js";
 import { drainRulebookFailures } from "../src/rulebook-spool.js";
 import { renderRuleKernel } from "../src/rule-kernel.js";
 import type { KernelCandidates } from "../src/rulebook-catalog.js";
@@ -50,6 +50,10 @@ before(async () => {
   dir = await mkdtemp(join(tmpdir(), "phase4-"));
   process.env.BASTRA_HOOK_STATE_DIR = dir;
   process.env.BASTRA_TELEMETRY = "off";
+  // The daemon sets up the hook state when its server starts; these lanes run
+  // without one, so the first prompt would pay that setup inside its 150 ms
+  // catalog budget and fail open (hook-state-warm.test.ts).
+  await warmSessionState();
 });
 after(async () => {
   if (previous === undefined) delete process.env.BASTRA_HOOK_STATE_DIR;

@@ -109,6 +109,7 @@ import { codeGraphRefresher } from "./code-graph/service.js";
 import { dispatchApiSurface } from "./http-api-surface.js";
 import { dispatchOAuthWellKnown } from "./oauth-server.js";
 import { createHttpServerContext } from "./http-context.js";
+import { warmSessionState } from "./session-state.js";
 import { listenHttp } from "./http-listen.js";
 
 // File-size split: the auth/CORS policy, the hook handlers, the /api/v1
@@ -228,6 +229,9 @@ export async function startHttpServer(opts: HttpOptions): Promise<HttpHandle> {
   // telemetry bindings, /health payload. Resolved once, before the first
   // request (http-context.ts).
   const ctx = await createHttpServerContext(opts);
+  // The hook lanes answer here: set up their state now, not inside the first
+  // prompt's, gate's or stop's rulebook budget (warmSessionState).
+  void warmSessionState();
 
   let addressListener: ReturnType<typeof createAssistantAddressListener> | null = null;
   const addressOptions = assistantAddressOptions(opts.assistantAddress);

@@ -52,6 +52,7 @@ export {
   persistDraftHintClaims,
   saveSessionState,
   touchLoadedMarker,
+  warmSessionState,
 } from "./session-state/store.js";
 export {
   MAX_SHOW,

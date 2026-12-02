@@ -11,6 +11,7 @@ import {
   cleanupHookState,
   writeHookMarker,
   readHookMarker,
+  warmHookState,
 } from "../hook-state-database.js";
 import { sweepUnreachableNotices } from "../hook-unreachable-notice.js";
 import { withPathLock, tryWithPathLock } from "../path-lock.js";
@@ -25,6 +26,15 @@ import type { ActiveConvention, ReadonlySessionState, SessionState } from "./typ
  */
 export async function loadSessionState(sessionId: string): Promise<ReadonlySessionState> {
   return readSessionState(sessionId);
+}
+
+/** Opens, migrates and reads the hook state once, before any hook arrives.
+ * Started by the first prompt, gate or stop call instead, this setup (17-20 ms
+ * on a fresh database, more on a loaded machine) ran inside that call's 150 ms
+ * rulebook catalog budget, and the rulebook check failed open for it. A failed
+ * setup is not cached; the first lane call then retries it as before. */
+export function warmSessionState(): Promise<void> {
+  return warmHookState(sessionStateDir()).catch(() => {});
 }
 
 /** #1637: read parent membership without hydration or draft-hint claims. */
