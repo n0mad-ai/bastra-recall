@@ -318,11 +318,14 @@ try {
       errors.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
     else if (msg.method === "Runtime.consoleAPICalled" && msg.params.args[0]?.value === "MB-PROBE")
       // One probe result per line: the page under test cannot forge further lines.
+      // Breaks are dropped, not turned into spaces: only an empty replacement of a
+      // named break is a barrier CodeQL's js/log-injection recognises (alert 222).
       console.log(
         msg.params.args
           .map((a) => a.value)
           .join(" ")
-          .replace(/[\r\n]+/g, " ")
+          .replaceAll("\n", "")
+          .replaceAll("\r", "")
       );
   });
   await send("Runtime.enable");
