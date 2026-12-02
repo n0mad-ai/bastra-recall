@@ -984,6 +984,8 @@ until a new design replaces it; this name is independent of the product version.
   admitted id, the Web UI cuts fence indentation without a built pattern, and
   the bounded file read checks the file type on the opened descriptor only
   (special files are opened non-blocking and closed again unread).
+- The lockfile moves `cross-spawn` to 7.1.2 and `node-forge` to 1.4.4 for their
+  advisories (GHSA-ghv9-86vm-4v8m, Windows batch files; GHSA-w73w-hhm4-q25p).
 - Dependabot no longer proposes knip, which the Knip contract pins to one
   version (#1779, #1791).
 - Import receipts use per-field redaction counts from the audit snapshot's
