@@ -11,6 +11,18 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Added
 
+- Statusline: an opt-in pace view for the `weekly` segment. With `pace: true`
+  and a bar style the bar shows a window of a few days around a time mark that
+  stands where an even pace across the week would be now: used quota is dark,
+  the reserve up to the mark is blue, and the label is the weekly used
+  percentage. Options: `barLength`, `spanDays` (default 2) and `sleep` (local
+  sleep hours; the mark stands still at night), plus the new bar style
+  `blocks-eighths` with a 1/8-cell fill. The bar colours follow the colour
+  depth (`colorCompatibility`, `NO_COLOR`). Only in the Claude Code status line
+  with the styles powerline, minimal and capsule; not in `tui`, the cmux panel
+  or the Codex panel. The 50 %/80 % warning colours do not apply in this view.
+  Thanks @zzallirog (#1761).
+
 - Reports with handed-over notes show how many the agent completed. The agent can
   leave a short progress update on an open note via `task_report_note_progress`.
   The list shows one update, and the reader shows it underneath its note.

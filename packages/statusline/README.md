@@ -31,6 +31,58 @@ Installation and updates preserve an existing `refreshInterval`; the default is 
 
 After a session-start or prompt hook confirms a connection failure, that Claude Code session shows **Recall offline**. The next successful hook for that session clears the message. The statusline uses the hook's last observation and does not poll the service.
 
+### Weekly pace view
+
+The `weekly` segment can show your weekly usage against an even pace instead of
+a plain fill. It is off by default. Turn it on in the statusline config
+(`~/.claude/claude-powerline.json`, or `.claude-powerline.json` in the project)
+with `pace: true` plus a bar style:
+
+```jsonc
+{
+  "display": {
+    "lines": [
+      {
+        "segments": {
+          "weekly": {
+            "enabled": true,
+            "pace": true,
+            "displayStyle": "blocks-eighths",
+            "barLength": 28,
+            "spanDays": 2,
+            "sleep": { "start": 23, "end": 7 }
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+The bar shows a window around a time mark (`┃`, `|` for ASCII bars). The mark
+always sits in the middle and stands where an even pace across the week would be
+right now. The fill is what you have used: if it ends before the mark, the blue
+part up to the mark is the reserve you can still spend without getting ahead of
+pace; fill past the mark is usage ahead of pace. Used quota is drawn dark. The
+label is the weekly used percentage; the time until the reset is not shown in
+this view.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `pace` | `false` | Turns the pace view on. |
+| `displayStyle` | `text` | Bar style. With `text` the segment shows only the percentage, no bar. Any bar style works; `blocks-eighths` fills in steps of 1/8 cell. |
+| `barLength` | `10` | Number of bar cells, 1 to 60. |
+| `spanDays` | `2` | Days shown on each side of the mark. Usage further ahead or behind runs to the edge of the bar. |
+| `sleep` | none | Local sleep hours as `{ "start": 23, "end": 7 }` (whole hours, may cross midnight). Sleeping hours are left out of the even pace, so the mark stands still at night. |
+
+Limits: the pace view exists only in the Claude Code status line with the styles
+`powerline`, `minimal` and `capsule`. The style `tui` ignores it, and the cmux
+panel and the Codex panel do not show it. The 50 % and 80 % warning colours of the
+normal weekly segment do not apply in the pace view; the segment keeps its theme
+colours. The bar colours follow the colour depth (`colorCompatibility`, `NO_COLOR`):
+without colours the bar is drawn without colour codes, and spent and reserve then
+look the same. Contributed by @zzallirog (#1761).
+
 ### Codex Powerline panel
 
 `bastra-codex-statusline --cmux` opens a compact live Powerline panel below the
@@ -238,6 +290,61 @@ Einrichtung setzt du Claudes `statusLine`-Befehl auf den Aufruf des Node.js-Skri
 Installation und Updates behalten ein vorhandenes `refreshInterval`; der Standard ist eine Sekunde. Jeder Tick liest Git-Status und voraus/zurück gemeinsam, mit einem Fallback für Git vor 2.17. Fortgesetzte Claude-Sitzungen bestimmen Terminalbreite, tty und Feed-PID je Elternprozess neu.
 
 Wenn der Start- oder Prompt-Hook einen Verbindungsfehler feststellt, zeigt die betroffene Claude-Code-Sitzung **Recall nicht erreichbar**. Der nächste erfolgreiche Hook derselben Sitzung blendet die Meldung aus. Die Statuszeile übernimmt den zuletzt vom Hook ermittelten Zustand und fragt den Dienst nicht selbst ab.
+
+### Tempo-Ansicht der Wochennutzung
+
+Das Segment `weekly` kann die Wochennutzung statt als einfache Füllung im
+Vergleich zu einem gleichmäßigen Tempo zeigen. Die Ansicht ist standardmäßig
+aus. Du schaltest sie in der Statusline-Konfiguration ein
+(`~/.claude/claude-powerline.json` oder `.claude-powerline.json` im Projekt),
+mit `pace: true` und einem Balkenstil:
+
+```jsonc
+{
+  "display": {
+    "lines": [
+      {
+        "segments": {
+          "weekly": {
+            "enabled": true,
+            "pace": true,
+            "displayStyle": "blocks-eighths",
+            "barLength": 28,
+            "spanDays": 2,
+            "sleep": { "start": 23, "end": 7 }
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+Der Balken zeigt einen Ausschnitt um eine Zeitmarke (`┃`, bei ASCII-Balken `|`).
+Die Marke steht immer in der Mitte und dort, wo ein gleichmäßiges Tempo über die
+Woche jetzt stünde. Die Füllung ist dein Verbrauch: Endet sie vor der Marke, ist
+der blaue Teil bis zur Marke die Reserve, die du noch verbrauchen kannst, ohne
+dem Tempo vorauszulaufen. Füllung hinter der Marke ist Verbrauch vor dem Tempo.
+Verbrauchtes Kontingent ist dunkel gezeichnet. Die Zahl daneben ist der
+verbrauchte Wochenanteil in Prozent; die Zeit bis zum Reset zeigt diese Ansicht
+nicht.
+
+| Option | Standard | Bedeutung |
+| --- | --- | --- |
+| `pace` | `false` | Schaltet die Tempo-Ansicht ein. |
+| `displayStyle` | `text` | Balkenstil. Mit `text` zeigt das Segment nur die Prozentzahl, keinen Balken. Jeder Balkenstil funktioniert; `blocks-eighths` füllt in Schritten von 1/8 Zelle. |
+| `barLength` | `10` | Anzahl der Balkenzellen, 1 bis 60. |
+| `spanDays` | `2` | Tage, die links und rechts der Marke sichtbar sind. Verbrauch, der weiter vor- oder zurückliegt, läuft bis an den Balkenrand. |
+| `sleep` | keiner | Schlafenszeit in Ortszeit als `{ "start": 23, "end": 7 }` (volle Stunden, darf über Mitternacht gehen). Schlafstunden zählen nicht zum gleichmäßigen Tempo, die Marke steht nachts still. |
+
+Grenzen: Die Tempo-Ansicht gibt es nur in der Claude-Code-Statuszeile mit den
+Stilen `powerline`, `minimal` und `capsule`. Der Stil `tui` ignoriert sie, das
+cmux-Panel und das Codex-Panel zeigen sie nicht. Die Warnfarben des normalen
+Wochensegments bei 50 % und 80 % gelten in der Tempo-Ansicht nicht; das Segment
+behält seine Theme-Farben. Die Balkenfarben folgen der Farbtiefe
+(`colorCompatibility`, `NO_COLOR`): Ohne Farben wird der Balken ohne Farbcodes
+gezeichnet, Verbrauch und Reserve sehen dann gleich aus. Beitrag von @zzallirog
+(#1761).
 
 ### Codex-Powerline-Panel
 

@@ -144,6 +144,15 @@ export class PowerlineTheme {
       bold: colorSupport !== "none",
     };
 
+    // Weekly pace view (#1761): fixed across themes, like the bastra colour.
+    // Spent is darker than the mark, so the spend reads as a weight; the reserve
+    // up to the mark is blue; the mark is light so it shows against both.
+    const weeklyPace = {
+      spent: convertHex("#565f89", false),
+      reserve: convertHex("#7aa2f7", false),
+      mark: convertHex("#c0caf5", false),
+    };
+
     return {
       reset: colorSupport === "none" ? "" : RESET_CODE,
       modeBg: directory.bg,
@@ -188,6 +197,9 @@ export class PowerlineTheme {
       weeklyBg: weekly.bg,
       weeklyFg: weekly.fg,
       weeklyBold: weekly.bold,
+      weeklyPaceSpentFg: weeklyPace.spent,
+      weeklyPaceReserveFg: weeklyPace.reserve,
+      weeklyPaceMarkFg: weeklyPace.mark,
       agentBg: agent.bg,
       agentFg: agent.fg,
       agentBold: agent.bold,

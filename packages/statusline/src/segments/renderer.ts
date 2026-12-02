@@ -446,7 +446,12 @@ export class SegmentRenderer {
         null,
         win.markPct,
         config.barLength,
-        colors.weeklyFg,
+        {
+          spent: colors.weeklyPaceSpentFg,
+          reserve: colors.weeklyPaceReserveFg,
+          mark: colors.weeklyPaceMarkFg,
+          restore: colors.weeklyFg,
+        },
         pct
       );
       return {

@@ -3,7 +3,6 @@
 // symbol set, passed in by the caller.
 
 import type { BarDisplayStyle, PowerlineSymbols } from "./renderer-types";
-import { hexToAnsi } from "../utils/colors";
 
 interface BarStyleDef {
   filled: string;
@@ -131,28 +130,29 @@ function eighthsCells(pct: number, barLength: number): { glyphs: string[]; fille
   return { glyphs, filled: glyphs.map((g) => g !== " ") };
 }
 
-// Spent: fill up to and past the time mark. Darker than the mark, so the spend reads as a weight.
-const SPENT_FG = hexToAnsi("#565f89", false);
-// Reserve: the time mark is past the fill, so this much can still be spent without
-// leaving pace. The opposite of overspend, so blue.
-const HEADROOM_FG = hexToAnsi("#7aa2f7", false);
-// Time mark. Light, so it stays visible against both spent and reserve.
-const NEUTRAL_FG = hexToAnsi("#c0caf5", false);
+// Pace-view colours as SGR sequences at the active colour depth, resolved by
+// PowerlineTheme. restore is the segment's own fg and closes every colour run.
+// With colour depth "none" every field is "".
+export interface PaceBarColors {
+  spent: string;
+  reserve: string;
+  mark: string;
+  restore: string;
+}
 
 type CellClass = "fill" | "over" | "headroom" | "track";
 
 // Draws the locked track (every cell) with the time mark in front of cell `at`.
 // Spent (the fill, before and past the mark) is dark, the gap from the fill end
 // to the mark is blue (drawn with fillGlyph), the rest is blank.
-// restoreSgr is the segment's own fg and closes every colour run; without it
-// nothing is coloured.
+// Without colours (none passed, or colour depth "none") nothing is coloured.
 function paintBar(
   glyphs: string[],
   filled: boolean[],
   elapsedPct: number | null | undefined,
   mark: string,
   fillGlyph: string,
-  restoreSgr?: string
+  paint?: PaceBarColors
 ): string {
   if (elapsedPct == null) return glyphs.join("");
   const n = glyphs.length;
@@ -160,13 +160,13 @@ function paintBar(
   const fillEnd = filled.lastIndexOf(true) + 1;
   const cls = (i: number): CellClass => (i < fillEnd ? (i < at ? "fill" : "over") : i < at ? "headroom" : "track");
   const glyphAt = (i: number): string => (cls(i) === "headroom" ? fillGlyph : (glyphs[i] ?? " "));
-  if (restoreSgr === undefined) {
+  if (!paint || paint.restore === "") {
     const cells = Array.from({ length: n }, (_, i) => glyphAt(i));
     return [...cells.slice(0, at), mark, ...cells.slice(at)].join("");
   }
-  const close = restoreSgr;
+  const close = paint.restore;
   const colourOf = (c: CellClass): string | null =>
-    c === "fill" || c === "over" ? SPENT_FG : c === "headroom" ? HEADROOM_FG : null;
+    c === "fill" || c === "over" ? paint.spent : c === "headroom" ? paint.reserve : null;
   let out = "";
   let open: string | null = null;
   for (let i = 0; i <= n; i++) {
@@ -175,7 +175,7 @@ function paintBar(
         out += close;
         open = null;
       }
-      out += NEUTRAL_FG + mark + close;
+      out += paint.mark + mark + close;
     }
     if (i === n) break;
     const want = colourOf(cls(i));
@@ -197,7 +197,7 @@ export function formatPercentageWithBar(
   timeStr?: string | null,
   elapsedPct?: number | null,
   cellCount = 10,
-  restoreSgr?: string,
+  paceColors?: PaceBarColors,
   labelPct?: number
 ): string {
   const style = displayStyle ?? "text";
@@ -206,7 +206,7 @@ export function formatPercentageWithBar(
 
   if (style === "blocks-eighths") {
     const { glyphs, filled } = eighthsCells(pct, barLength);
-    bar = paintBar(glyphs, filled, elapsedPct, "┃", "█", restoreSgr);
+    bar = paintBar(glyphs, filled, elapsedPct, "┃", "█", paceColors);
   } else {
     const barStyleDef = resolveBarStyleDef(symbols, style);
     if (barStyleDef) {
@@ -214,7 +214,7 @@ export function formatPercentageWithBar(
       const emptyCount = barLength - filledCount;
       const glyphs = Array.from(buildBar(barStyleDef, filledCount, emptyCount, barLength));
       const filled = glyphs.map((_, i) => i < filledCount);
-      bar = paintBar(glyphs, filled, elapsedPct, paceMarkFor(barStyleDef), barStyleDef.filled, restoreSgr);
+      bar = paintBar(glyphs, filled, elapsedPct, paceMarkFor(barStyleDef), barStyleDef.filled, paceColors);
     }
   }
 

@@ -75,6 +75,10 @@ export interface PowerlineColors {
   weeklyBg: string;
   weeklyFg: string;
   weeklyBold: boolean;
+  // Pace view of the weekly bar: spent, reserve and time mark, at the active colour depth.
+  weeklyPaceSpentFg: string;
+  weeklyPaceReserveFg: string;
+  weeklyPaceMarkFg: string;
   agentBg: string;
   agentFg: string;
   agentBold: boolean;
