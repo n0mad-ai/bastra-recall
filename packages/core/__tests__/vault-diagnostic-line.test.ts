@@ -53,3 +53,9 @@ test(
     assert.match(lines[0], /'dup\\u001b\[2J'/, "the id stays identifiable");
   }
 );
+
+test("diagnosticLine escapes line breaks instead of dropping them (#1767)", async () => {
+  const { diagnosticLine } = await import("../src/diagnostic-line.js");
+  assert.equal(diagnosticLine("a\r\nb c\u001b"), "a\\u000d\\u000ab\\u2028c\\u001b");
+  assert.equal(diagnosticLine("plain line"), "plain line");
+});

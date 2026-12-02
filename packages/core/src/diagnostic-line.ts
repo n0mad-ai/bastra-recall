@@ -10,5 +10,12 @@
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
 
 export function diagnosticLine(text: string): string {
-  return text.replace(UNSAFE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  // After the escape no raw line break is left, so the two drops below change
+  // nothing. They are the barrier CodeQL's js/log-injection recognises — an
+  // empty replacement of a named break — which an escaping callback is not
+  // (alerts 244-249; same form as forLog in daemon/src/call-corruption.ts).
+  return text
+    .replace(UNSAFE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
+    .replaceAll("\n", "")
+    .replaceAll("\r", "");
 }

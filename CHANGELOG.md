@@ -31,6 +31,18 @@ until a new design replaces it; this name is independent of the product version.
   The Android app on `/ui` is a Recall Pulse feature, off by default
   (`bastra config set ui.android_app true`); the web UI in a browser stays free.
 
+- Statusline: an opt-in pace view for the `weekly` segment. With `pace: true`
+  and a bar style the bar shows a window of a few days around a time mark that
+  stands where an even pace across the week would be now: used quota is dark,
+  the reserve up to the mark is blue, and the label is the weekly used
+  percentage. Options: `barLength`, `spanDays` (default 2) and `sleep` (local
+  sleep hours; the mark stands still at night), plus the new bar style
+  `blocks-eighths` with a 1/8-cell fill. The bar colours follow the colour
+  depth (`colorCompatibility`, `NO_COLOR`). Only in the Claude Code status line
+  with the styles powerline, minimal and capsule; not in `tui`, the cmux panel
+  or the Codex panel. The 50 %/80 % warning colours do not apply in this view.
+  Thanks @zzallirog (#1761).
+
 - Reports with handed-over notes show how many the agent completed. The agent can
   leave a short progress update on an open note via `task_report_note_progress`.
   The list shows one update, and the reader shows it underneath its note.
@@ -986,6 +998,16 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Internal
 
+- Ten code-scanning findings, none exploitable, are written in a form the
+  scanner recognises, with unchanged behaviour: diagnostics drop line breaks
+  after escaping them, the task controls compare the adapter id with the one
+  admitted id, the Web UI cuts fence indentation without a built pattern, and
+  the bounded file read checks the file type on the opened descriptor only
+  (special files are opened non-blocking and closed again unread).
+- The lockfile moves `cross-spawn` to 7.1.2 and `node-forge` to 1.4.4 for their
+  advisories (GHSA-ghv9-86vm-4v8m, Windows batch files; GHSA-w73w-hhm4-q25p).
+- Dependabot no longer proposes knip, which the Knip contract pins to one
+  version (#1779, #1791).
 - Import receipts use per-field redaction counts from the audit snapshot's
   existing pass. The audit entry format stays the same (#1725).
 - Characterization tests pin all 50 settings registry entries and current

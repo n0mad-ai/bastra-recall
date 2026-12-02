@@ -21,6 +21,7 @@ const INDENT = /^(?: {4}| {0,3}\t)/;
 // a list item as the renderer sees one (markdown.js)
 const ITEM = /^\s*(?:[-*]|\d+\.)\s+/;
 const blank = (line) => !line.trim();
+const leadingSpaces = (line) => /^ */.exec(line)[0].length;
 
 /** The indented run starting at `start`: its lines into `out`, returns the index after its last line
  *  (blank lines after the last indented line are not part of it). */
@@ -46,7 +47,7 @@ export function codeLines(lines) {
     const line = lines[i++];
     if (fence) {
       fence = FENCE.test(line) ? null : fence;
-      out.push(fence ? { code: line.replace(fence, "") } : { fence: "close" });
+      out.push(fence ? { code: line.slice(Math.min(fence.indent, leadingSpaces(line))) } : { fence: "close" });
       continue;
     }
     if (!inList && INDENT.test(line) && !blank(line) && (i === 1 || blank(lines[i - 2]))) {
@@ -54,7 +55,7 @@ export function codeLines(lines) {
       continue;
     }
     // an indented fence takes its own indentation off its lines (as in CommonMark)
-    fence = FENCE.test(line) ? new RegExp(`^ {0,${/^ */.exec(line)[0].length}}`) : null;
+    fence = FENCE.test(line) ? { indent: leadingSpaces(line) } : null;
     out.push(fence ? { fence: "open" } : null);
     // a list goes on over blank and indented lines; any other line at column 0 ends it
     if (ITEM.test(line)) inList = true;

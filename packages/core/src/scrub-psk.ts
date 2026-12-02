@@ -1,23 +1,35 @@
+/** Length of a piece at `pos` that belongs to the value whatever it contains:
+ * an escaped separator (`first\;second`) or a `${NAME}` reference, one piece
+ * as in `valueSpans` (`DB_PASSWORD=Pr0d${ENV}Hunter2`). 0 when there is none. */
+function opaquePiece(text: string, pos: number): number {
+  const c = text[pos];
+  if (c === "\\") return /[\r\n]/.test(text[pos + 1] ?? "\n") ? 0 : 2;
+  if (c !== "$") return 0;
+  return /^\$\{[a-z_][a-z0-9_]*\}/i.exec(text.slice(pos, pos + 130))?.[0].length ?? 0;
+}
+/** After blanks at `next`: a `-flag` or a `key=` that starts the next field. */
+function startsNextField(text: string, next: number): boolean {
+  if (/^--?[a-z]/i.test(text.slice(next, next + 3))) return true;
+  const key = /^[\p{L}_][\p{L}\p{N}_.-]{0,127}/u.exec(text.slice(next, next + 128));
+  if (!key) return false;
+  let end = next + key[0].length;
+  while (text[end] === " " || text[end] === "\t") end++;
+  return text[end] === "=";
+}
 /** Explicit PSK command/XML/prose syntax; no conversation intent classification. */
 export function pskLineEnd(text: string, start: number): number {
   for (let pos = start; pos < text.length; pos++) {
-    const c = text[pos];
-    // An escaped separator (`first\;second`) belongs to the value.
-    if (c === "\\" && !/[\r\n]/.test(text[pos + 1] ?? "\n")) {
-      pos++;
+    const opaque = opaquePiece(text, pos);
+    if (opaque) {
+      pos += opaque - 1;
       continue;
     }
+    const c = text[pos];
     if ("\r\n,;<>}]".includes(c)) return pos;
     if (c !== " " && c !== "\t") continue;
     let next = pos;
     while (text[next] === " " || text[next] === "\t") next++;
-    if (/^--?[a-z]/i.test(text.slice(next, next + 3))) return pos;
-    const key = /^[\p{L}_][\p{L}\p{N}_.-]{0,127}/u.exec(text.slice(next, next + 128));
-    if (key) {
-      let end = next + key[0].length;
-      while (text[end] === " " || text[end] === "\t") end++;
-      if (text[end] === "=") return pos;
-    }
+    if (startsNextField(text, next)) return pos;
     pos = next - 1;
   }
   return text.length;

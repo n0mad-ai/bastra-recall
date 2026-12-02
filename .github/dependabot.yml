@@ -26,6 +26,11 @@ updates:
       # 7.0 are explicitly not that API and would mean porting twice.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # knip is pinned to one exact version by the Knip contract
+      # (scripts/lint-knip-contract.mjs): a bump of package.json alone can
+      # never pass CI (#1779). It is bumped by hand together with the contract,
+      # tracked in #1791.
+      - dependency-name: "knip"
     open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions

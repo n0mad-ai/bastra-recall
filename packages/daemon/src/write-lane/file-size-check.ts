@@ -16,7 +16,7 @@ import { bastraDataDir } from "../platform-paths.js";
  * an automatic split or a blanket growth ban.
  */
 import { constants } from "node:fs";
-import { open, readFile, stat } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { envOff } from "../env.js";
 import { escapeAttr } from "../escape-attr.js";
@@ -40,7 +40,12 @@ const CODE_EXTS = new Set([
 ]);
 /** Generated blobs / bundles are none of the convention's business. */
 const MAX_BYTES = 2 * 1024 * 1024;
-const NONBLOCKING_TEXT = { encoding: "utf8", flag: constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) } as const;
+// O_NOCTTY: the path may name a terminal device, which is opened before its
+// type is known; the daemon must not take it as its controlling terminal.
+const NONBLOCKING_TEXT = {
+  encoding: "utf8",
+  flag: constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOCTTY ?? 0),
+} as const;
 
 /**
  * Throwaway contexts the convention does not apply to (#280).
@@ -197,13 +202,15 @@ const READ_CHUNK = 256 * 1024;
 
 /**
  * #1650: the text of a regular file of at most MAX_BYTES bytes, else null.
- * Anything else (FIFO, device, directory — also behind a symlink) is never
- * opened. The opened descriptor is checked again, and the byte limit holds
- * even if the file grows after that check. Past `deadline` reading stops; the
- * handle is closed in every case.
+ * Anything else (FIFO, device, directory — also behind a symlink) is closed
+ * again unread: the non-blocking open returns at once even for a FIFO without
+ * a writer, and the type is checked on the opened descriptor, so no swap of
+ * the path between a check and the open can slip past it (CodeQL
+ * js/file-system-race, alert 243). The byte limit holds even if the file grows
+ * after that check. Past `deadline` reading stops; the handle is closed in
+ * every case.
  */
 async function readBoundedText(filePath: string, deadline: number): Promise<string | null> {
-  if (!(await stat(filePath)).isFile()) return null;
   const handle = await open(filePath, NONBLOCKING_TEXT.flag);
   try {
     const info = await handle.stat();

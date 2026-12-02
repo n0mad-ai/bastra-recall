@@ -23,6 +23,19 @@ test("an unquoted multi-word credential value is redacted to the line boundary",
   }
 });
 
+test("a ${NAME} reference inside an unquoted value does not end it", () => {
+  for (const [text, expected] of [
+    ["DB_PASSWORD=Pr0d${ENV}Hunter2xyz", "DB_PASSWORD=[REDACTED]"],
+    ["export API_TOKEN=sk${SUFFIX}9f8e7d6c5b4a", "export API_TOKEN=[REDACTED]"],
+    ["client_secret = a${B}c d", "client_secret = [REDACTED]"],
+    ["psk=ab${X}cd", "psk=[REDACTED]"],
+    ["{password: fixture${A}words}", "{password: [REDACTED]}"],
+  ]) {
+    assert.equal(scrub(text), expected, text);
+    assert.equal(scrub(expected), expected, text);
+  }
+});
+
 test("a following field, flag or separator on the same line still ends the value", () => {
   for (const [text, expected] of [
     ["password=fixture words user=bob", "password=[REDACTED] user=bob"],

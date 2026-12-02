@@ -247,7 +247,9 @@ export async function taskControls(ctx: TaskServiceContext, authorization: strin
           source.revision++;
         }
       }
-      if (input.adapter)
+      // The schema admits exactly this id; comparing against it here keeps the
+      // request from naming any other key of the adapters record (alert 236).
+      if (input.adapter?.id === "local-artifact-v1")
         s.controls.adapters[input.adapter.id] = {
           enabled: input.adapter.enabled,
           coverage: "registered local artifacts only",
