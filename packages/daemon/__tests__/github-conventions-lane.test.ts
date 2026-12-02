@@ -177,3 +177,57 @@ test("#1330 final review: wrapper help is read-only and eval accepts its option 
     assert.deepEqual(await githubWriteActions(command), [], command);
   assert.ok((await githubWriteActions("eval -- 'gh issue create --title fixture'")).length);
 });
+test("the first parse of a process is not charged to the first command's 50 ms budget", async () => {
+  // The engine compiles the grammar lazily, on the first parse: 5 ms idle, up to
+  // 65 ms measured on a loaded machine, ~0.1 ms afterwards. A fresh process makes
+  // that first parse cost 60 ms of clock; the first real command must still be seen.
+  const { fileURLToPath, pathToFileURL } = await import("node:url"),
+    { execFileSync } = await import("node:child_process");
+  const module = pathToFileURL(fileURLToPath(new URL("../src/github-shell-actions.ts", import.meta.url))).href;
+  const source = `
+    const { Parser } = await import("web-tree-sitter");
+    const parse = Parser.prototype.parse, now = Date.now;
+    let skew = 0;
+    Date.now = () => now() + skew;
+    Parser.prototype.parse = function (...args) {
+      const tree = parse.apply(this, args);
+      if (skew === 0) skew = 60;
+      return tree;
+    };
+    const m = await import(${JSON.stringify(module)});
+    process.stdout.write(JSON.stringify(await m.githubWriteActions("gh issue create --title fixture")));`;
+  const actions = JSON.parse(
+    execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "--eval", source], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      encoding: "utf8",
+      timeout: 10000,
+    })
+  );
+  assert.equal(actions.length, 1, JSON.stringify(actions));
+});
+test("loading the module starts the parser setup, before any command arrives", async () => {
+  // The daemon imports this module at boot. Setup (grammar load and compile) took
+  // 12-110 ms on a loaded machine; started by the first Bash command instead, it
+  // ran inside that command's 150 ms rulebook budget and the gate failed open.
+  const { fileURLToPath, pathToFileURL } = await import("node:url"),
+    { execFileSync } = await import("node:child_process");
+  const module = pathToFileURL(fileURLToPath(new URL("../src/github-shell-actions.ts", import.meta.url))).href;
+  const source = `
+    const { Parser } = await import("web-tree-sitter");
+    let started = false, report;
+    const called = new Promise((resolve) => (report = resolve));
+    const init = Parser.init;
+    Parser.init = function (...args) { started = true; report(); return init.apply(this, args); };
+    await import(${JSON.stringify(module)});
+    // Nothing else calls into the module: only setup started by the import can arrive.
+    await Promise.race([called, new Promise((resolve) => setTimeout(resolve, 5000))]);
+    process.stdout.write(JSON.stringify(started));`;
+  const started = JSON.parse(
+    execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "--eval", source], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      encoding: "utf8",
+      timeout: 10000,
+    })
+  );
+  assert.equal(started, true);
+});

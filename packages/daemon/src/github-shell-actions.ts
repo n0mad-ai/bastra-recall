@@ -16,9 +16,29 @@ function parser() {
     await Parser.init();
     const p = new Parser();
     p.setLanguage(await Language.load(bytes));
+    // The engine compiles the grammar's functions on their first call: the first
+    // parse of a process cost 5 ms idle and up to 65 ms on a loaded machine, every
+    // later one ~0.1 ms. Charged to the first command's 50 ms budget, it silently
+    // left that GitHub write ungated. Parse and walk once here, as the analysis does.
+    const warm = p.parse(`gh issue create --title "a" | cat; bash -c 'gh pr edit 1' <<EOF\nc\nEOF`);
+    if (warm) {
+      const walk = (node: Node): void => {
+        void [node.type, node.text, node.parent, node.childForFieldName("name")];
+        void node.childrenForFieldName("argument");
+        node.namedChildren.forEach(walk);
+      };
+      walk(warm.rootNode);
+      warm.delete();
+    }
+    p.reset();
     return p;
   })());
 }
+// Start the setup when the daemon (the only importer) loads this module, not in
+// the first Bash command's gate: loading and compiling the grammar took 12-110 ms
+// on a loaded machine, inside that command's 150 ms rulebook budget, and the gate
+// failed open. A failed setup stays cached and every caller reports it as before.
+parser().catch(() => {});
 function literal(node: Node): string | null {
   if (node.type === "command_name") return node.namedChildren.length === 1 ? literal(node.namedChildren[0]) : null;
   if (node.type === "raw_string") return node.text.slice(1, -1);
