@@ -191,6 +191,11 @@ function getSnapshot(dir: string): Promise<HookSnapshot> {
   return pending;
 }
 
+/** Hydrates the store ahead of the first lane call (see warmSessionState). */
+export async function warmHookState(dir: string): Promise<void> {
+  await getSnapshot(dir);
+}
+
 export async function readHookState(dir: string, session: string): Promise<string | undefined> {
   return (await getSnapshot(dir)).sessions.get(session)?.raw;
 }

@@ -546,6 +546,12 @@ until a new design replaces it; this name is independent of the product version.
   convention check and the rulebook check let the command through unchecked.
   The parser is now set up when the daemon starts.
 
+- The first prompt, tool call and stop after a daemon start get their
+  rulebook check like every later one. Opening the hook state database ran
+  inside that first call's time budget; on a slow or busy machine the budget
+  ran out and the check let the call through without the rulebook. The
+  database is now opened when the daemon starts.
+
 - The cmux live panel returns to its waiting state when the Codex process
   exits, even without a final hook event. It still follows a new session
   started in the same pane (#1766).
