@@ -978,6 +978,14 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Internal
 
+- Ten code-scanning findings, none exploitable, are written in a form the
+  scanner recognises, with unchanged behaviour: diagnostics drop line breaks
+  after escaping them, the task controls compare the adapter id with the one
+  admitted id, the Web UI cuts fence indentation without a built pattern, and
+  the bounded file read checks the file type on the opened descriptor only
+  (special files are opened non-blocking and closed again unread).
+- Dependabot no longer proposes knip, which the Knip contract pins to one
+  version (#1779, #1791).
 - Import receipts use per-field redaction counts from the audit snapshot's
   existing pass. The audit entry format stays the same (#1725).
 - Characterization tests pin all 50 settings registry entries and current

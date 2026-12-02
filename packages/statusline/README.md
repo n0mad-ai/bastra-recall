@@ -59,6 +59,11 @@ with `pace: true` plus a bar style:
 }
 ```
 
+`display.lines` replaces the default lines. If you already configure lines, add
+the three `weekly` options to your existing `weekly` segment. If you do not,
+list the other segments you want next to `weekly`, otherwise the line shows this
+segment only.
+
 The bar shows a window around a time mark (`┃`, `|` for ASCII bars). The mark
 always sits in the middle and stands where an even pace across the week would be
 right now. The fill is what you have used: if it ends before the mark, the blue
@@ -319,6 +324,11 @@ mit `pace: true` und einem Balkenstil:
   }
 }
 ```
+
+`display.lines` ersetzt die Standardzeilen. Wenn du schon Zeilen konfiguriert
+hast, ergänze die drei `weekly`-Optionen in deinem vorhandenen Segment `weekly`.
+Wenn nicht, trag die anderen gewünschten Segmente neben `weekly` ein, sonst
+zeigt die Zeile nur dieses Segment.
 
 Der Balken zeigt einen Ausschnitt um eine Zeitmarke (`┃`, bei ASCII-Balken `|`).
 Die Marke steht immer in der Mitte und dort, wo ein gleichmäßiges Tempo über die
