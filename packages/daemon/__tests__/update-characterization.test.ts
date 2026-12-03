@@ -21,6 +21,7 @@ import type { spawnSync } from "node:child_process";
 import { cmdUpdate, type UpdateIo } from "../src/cli/update.js";
 import { parseArgs } from "../src/cli/commands.js";
 import { resolveDaemonEndpoint } from "../src/daemon-endpoint.js";
+import { DAEMON_VERSION } from "../src/version.js";
 
 type Event = string | [string, unknown];
 
@@ -114,7 +115,8 @@ function fixture(
       events.push(["reapply", [mode.mode, root]]);
     },
     manifest: async (path, version) => {
-      events.push(["manifest", [path, version]]);
+      // The running version changes with every release; the snapshot pins that it is passed, not its value.
+      events.push(["manifest", [path, version === DAEMON_VERSION ? "<version>" : version]]);
       return { root: path, version: "9", created_at: "now", files: [] };
     },
     writeManifest: async (m) => {
