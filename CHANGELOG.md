@@ -546,6 +546,12 @@ until a new design replaces it; this name is independent of the product version.
   convention check and the rulebook check let the command through unchecked.
   The parser is now set up when the daemon starts.
 
+- A GitHub write in a Bash command is no longer let through unchecked when
+  the machine is busy. The 50 ms limit for reading a command counted clock
+  time, so a pause of the daemon by the system could use it up while almost
+  nothing was computed. It now counts the CPU time spent on the command, so
+  it still stops only input that really takes long to read (#1797).
+
 - The first prompt, tool call and stop after a daemon start get their
   rulebook check like every later one. Opening the hook state database ran
   inside that first call's time budget; on a slow or busy machine the budget
@@ -555,6 +561,12 @@ until a new design replaces it; this name is independent of the product version.
 - The cmux live panel returns to its waiting state when the Codex process
   exits, even without a final hook event. It still follows a new session
   started in the same pane (#1766).
+
+- The cmux live panel no longer keeps showing "Claude working" after a Claude
+  Code turn ended without a Stop hook. Claude Code fires no hook when you
+  press Esc, and fires StopFailure instead of Stop when an API error ends the
+  turn. The panel now takes the turn end from the session transcript and
+  treats StopFailure like Stop. The next turn is shown as working again.
 
 - Vault and audit diagnostics on stderr stay one line. Line breaks, terminal
   escape sequences and other control characters from file names, frontmatter
@@ -990,6 +1002,10 @@ until a new design replaces it; this name is independent of the product version.
 
 ### Internal
 
+- CI runs in parallel: lint, formatting, Knip and type-check once per run, the
+  test suite in three shards per Node version (`scripts/test-shard.mjs`), the
+  runtime checks in their own job. The required checks keep their names
+  "build + test (node 24|26)" and pass only when every part passed.
 - Ten code-scanning findings, none exploitable, are written in a form the
   scanner recognises, with unchanged behaviour: diagnostics drop line breaks
   after escaping them, the task controls compare the adapter id with the one
