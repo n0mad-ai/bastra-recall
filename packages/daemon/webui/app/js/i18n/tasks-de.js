@@ -436,7 +436,8 @@ export default {
   "tk.rep.find.none": "Kein Bericht passt.",
   "tk.rep.find.clear": "SUCHE UND FILTER LEEREN",
   "tk.rep.inWork": "IN BEARBEITUNG",
-  "tk.rep.inWorkTip": "Du hast Anmerkungen an diesem Bericht, die noch nicht übergeben sind",
+  "tk.rep.inWorkTip":
+    "Du hast Anmerkungen an diesem Bericht, die noch nicht übergeben sind, oder die Agenten arbeiten schon daran",
   "tk.rep.handedState": "ÜBERGEBEN",
   "tk.rep.handedStateTip": "Deine Anmerkungen liegen bei den Agenten; noch nicht alle sind erledigt",
   "tk.rep.doneState": "ABGEARBEITET",
@@ -446,6 +447,8 @@ export default {
   "tk.rep.askedAbout": "Folgebericht zu: {t}",
   "tk.rep.progress": "{n} von {total} erledigt",
   "tk.rep.milestone": "Milestone: {m}",
+  "tk.rep.milestoneNum": "Milestone {n} · {m}",
+  "tk.rep.milestoneNumLabel": "Milestone {n}: {m}",
   "tk.rep.outdated": "VERALTET",
   "tk.rep.outdatedTip": "Als veraltet markiert, zum Beispiel durch einen späteren Bericht überholt",
   "tk.rep.readState": "GELESEN",

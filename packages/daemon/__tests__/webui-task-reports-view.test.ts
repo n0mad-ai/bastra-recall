@@ -676,30 +676,62 @@ test("a row measures completed handed-over notes and shows the current progress 
   assert.equal(one(row, "tk-an__count").textContent, 'tk.rep.note.drafts {"n":1}');
 });
 
-test("a row names the milestone its open work is parked in, '+N' for more, nothing without one", async () => {
+test("a row shows a pill per milestone, 'M30' or the title, three then '+N', and a card naming each in full", async () => {
   const { v, host, context } = await view();
   const handed = { status: "handed", notes_open: 1, notes_handed: 2, notes_done: 1 };
+  const long = "Measurement windows — non-blocking";
   (context.data as { reports: unknown }).reports = v.reportRows({
     reports: [
-      { ...REPORTS[0], ...handed, note_milestones: ["v1.4.0"] },
-      { ...REPORTS[1], ...handed, note_milestones: ["Measurement windows — non-blocking", "v1.4.0", ""] },
+      // an agent has started (Daniel 03.12.2026): the daemon says in_progress, the pill says where the rest waits
+      { ...REPORTS[0], ...handed, status: "in_progress", note_milestones: [{ title: long, number: 30 }] },
+      {
+        ...REPORTS[1],
+        ...handed,
+        note_milestones: [
+          { title: "a", number: 1 },
+          { title: long },
+          { title: "c", number: 3 },
+          { title: "d", number: 4 },
+          { title: "", number: 5 },
+        ],
+      },
       { ...REPORTS[2], ...handed },
     ],
   });
   await v.openReports();
-  const [one_, two, none] = listRows(host);
-  const mark = one(one_, "tk-rv__ms");
-  assert.equal(mark.textContent, "v1.4.0");
-  assert.equal(mark.attrs.title, 'tk.rep.milestone {"m":"v1.4.0"}');
-  assert.equal(mark.attrs["aria-label"], mark.attrs.title);
-  assert.equal(one(one_, "mb-row__meta").children.at(-1), mark, "the meta line's last entry");
-  const more = one(two, "tk-rv__ms");
+  const [one_, four, none] = listRows(host);
+  const ms = one(one_, "tk-rv__ms");
   assert.deepEqual(
-    more.children.map((n) => n.textContent),
-    ["Measurement windows — non-blocking", "+1"],
-    "the name may be cut, the count stays; an empty entry is not counted"
+    byClass(ms, "tk-rv__pill").map((n) => n.textContent),
+    ["M30"]
   );
-  assert.equal(more.attrs.title, 'tk.rep.milestone {"m":"Measurement windows — non-blocking, v1.4.0"}');
+  assert.equal(one(one_, "mb-row__meta").children.at(-1), ms, "the meta line's last entry");
+  assert.equal(one(one_, "mb-row__ai").textContent, "tk.rep.inWork");
+  assert.equal(ms.attrs["aria-label"], `tk.rep.milestoneNumLabel {"n":30,"m":"${long}"}`);
+  assert.equal(ms.attrs.title, "", "the row's date tooltip does not cover the card");
+  const card = one(ms, "tk-rv__mscard");
+  assert.equal(card.attrs["aria-hidden"], "true");
+  assert.deepEqual(
+    card.children.map((n) => n.textContent),
+    [`tk.rep.milestoneNum {"n":30,"m":"${long}"}`]
+  );
+
+  const many = one(four, "tk-rv__ms");
+  assert.deepEqual(
+    byClass(many, "tk-rv__pill").map((n) => n.textContent),
+    ["M1", long, "M3", "+1"],
+    "without a number the title (cut in CSS); an entry without a title is not counted"
+  );
+  assert.deepEqual(
+    one(many, "tk-rv__mscard").children.map((n) => n.textContent),
+    [
+      'tk.rep.milestoneNum {"n":1,"m":"a"}',
+      `tk.rep.milestone {"m":"${long}"}`,
+      'tk.rep.milestoneNum {"n":3,"m":"c"}',
+      'tk.rep.milestoneNum {"n":4,"m":"d"}',
+    ],
+    "the card names all of them"
+  );
   assert.equal(byClass(none, "tk-rv__ms").length, 0);
 });
 

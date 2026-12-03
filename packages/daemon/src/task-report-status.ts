@@ -1,7 +1,9 @@
 /** The one state a task report shows in the owner's list (Daniel 18.11.2026), derived from data the
  * store already holds plus the follow-up link (`follow_up_of`) a report may carry:
- * - in_progress: the owner has notes not handed over yet (drafts);
- * - handed: every note is handed over, but an agent has not closed all of them yet;
+ * - in_progress: the owner has notes not handed over yet (drafts); or (Daniel 03.12.2026) every note is
+ *   handed over, not all are closed, and an agent has started: a handed-over note is done or an open
+ *   one carries the agent's update (progress or milestone);
+ * - handed: every note is handed over, none is closed and no agent update is on them yet;
  * - question: the report itself asks the owner something ([? … | …] answer options) and is
  *   not done. A standalone report keeps its note state or New until it is read;
  * - done: there are notes and an agent closed every one (task_report_note_done);
@@ -24,6 +26,9 @@ export type ReportStatus = "new" | "read" | "in_progress" | "handed" | "question
 export interface StatusNote {
   state: "open" | "done";
   handed_at?: number;
+  /** The agent's update on an open handed-over note: an agent has started. */
+  progress?: string;
+  milestone?: string;
 }
 export interface StatusReport {
   id: string;
@@ -131,7 +136,10 @@ export { OPTION_MAX };
 /** The state from the notes alone. */
 function notesStatus(notes: readonly StatusNote[]): ReportStatus | null {
   if (notes.some((n) => n.state === "open" && n.handed_at === undefined)) return "in_progress";
-  if (notes.some((n) => n.state === "open")) return "handed";
+  if (notes.some((n) => n.state === "open"))
+    return notes.some((n) => (n.state === "done" && n.handed_at !== undefined) || n.progress || n.milestone)
+      ? "in_progress"
+      : "handed";
   return notes.length > 0 ? "done" : null;
 }
 

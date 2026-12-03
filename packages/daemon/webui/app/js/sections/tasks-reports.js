@@ -34,7 +34,7 @@
 // edge; the open report shows the accent stripe there instead (css/tasks-reports.css).
 // The reader's head stands above the scrolling text, not inside it, so its line and shadow span the
 // reader's full width whether or not a scrollbar is shown (Daniel 26.11.2026).
-import { h } from "../dom.js";
+import { h, setVars } from "../dom.js";
 import { t } from "../i18n.js";
 import { ICON } from "../areas.js";
 import { state, setState } from "../state.js";
@@ -62,7 +62,7 @@ import {
   ATTENTION,
 } from "./tasks-reports-model.js";
 import { stateMark, reportLinks } from "./tasks-reports-status.js";
-import { annotateReport } from "./tasks-report-notes.js";
+import { annotateReport, milestoneText } from "./tasks-report-notes.js";
 import { R, write } from "./tasks-reports-state.js";
 import { behind, listed, hitsNow, shown, keepRow, searchText, setQuery } from "./tasks-reports-search.js";
 import { remove, undoNotice, undoable, deletedRow, resetClocks, runClocks } from "./tasks-reports-undo.js";
@@ -368,7 +368,11 @@ function listRow(r, lineAbove, lineBelow) {
       "aria-current": on ? "true" : null,
       "data-report-id": r.id,
       title: fmtAt(r.createdAt),
-      on: { click: () => openReport(r.id) },
+      on: {
+        click: () => openReport(r.id),
+        // the milestone card opens on keyboard focus too
+        ...(r.noteMilestones.length ? { focus: (e) => placeCard(e.currentTarget.querySelector(".tk-rv__ms")) } : {}),
+      },
     },
     h("span.mb-row__sq"),
     h("span.mb-row__t", { text: r.title }),
@@ -380,7 +384,7 @@ function listRow(r, lineAbove, lineBelow) {
       noteMarks({ drafts: r.notesDraft, handed: r.notesHanded ? 0 : r.notesOpen - r.notesDraft }, "span.tk-an__count"),
       r.project ? h("span", { text: r.project }) : null,
       h("span", { text: r.client || t("tk.rep.unknown") }),
-      milestoneMark(r.noteMilestones)
+      milestoneMarks(r.noteMilestones)
     ),
     r.notesHanded > 0 && r.notesDone < r.notesHanded ? progressLine(r) : null,
     r.followUpOf ? listDetail("relation", t("tk.rep.askedAbout", { t: r.followUpOf.title })) : null
@@ -391,17 +395,44 @@ function listDetail(kind, text) {
   return h(`span.tk-rv__detail.is-${kind}`, { text, title: text });
 }
 
-/** Where the open work is parked: the first milestone at the meta line's right end, "+N" for more
- *  (css/tasks-reports-list.css .tk-rv__ms). */
-function milestoneMark(list) {
+/** At most this many milestone pills in a row, then "+N". */
+const MS_SHOWN = 3;
+
+/** Where the open work is parked: a quiet pill per milestone at the meta line's right end, "M30" or,
+ *  without a number, the title cut short; at most three, then "+N". Pointing at them or focusing the
+ *  row opens a card naming each in full (css/tasks-reports-list.css .tk-rv__ms). The card is fixed,
+ *  so neither the meta line nor the list's scroll box cuts it; its place is set when it opens. The
+ *  empty title keeps the row's own tooltip (the date) from covering the card. */
+function milestoneMarks(list) {
   if (!list.length) return null;
-  const label = t("tk.rep.milestone", { m: list.join(", ") });
+  const card = h(
+    "span.tk-rv__mscard",
+    { "aria-hidden": "true" },
+    list.map((m) => h("span", { text: milestoneText(m) }))
+  );
   return h(
     "span.tk-rv__ms",
-    { title: label, "aria-label": label },
-    h("span.tk-rv__msn", { text: list[0] }),
-    list.length > 1 ? h("span", { text: `+${list.length - 1}` }) : null
+    {
+      title: "",
+      role: "img",
+      "aria-label": list.map((m) => milestoneText(m, true)).join("; "),
+      on: { pointerenter: (e) => placeCard(e.currentTarget) },
+    },
+    list.slice(0, MS_SHOWN).map((m) => h("span.tk-rv__pill", { text: m.number ? `M${m.number}` : m.title })),
+    list.length > MS_SHOWN ? h("span.tk-rv__pill.is-more", { text: `+${list.length - MS_SHOWN}` }) : null,
+    card
   );
+}
+
+/** Opens the card under the pills, right-aligned with them, or above them when the window ends below. */
+function placeCard(ms) {
+  const card = ms.querySelector(".tk-rv__mscard");
+  const at = ms.getBoundingClientRect();
+  const below = at.bottom + 6 + card.offsetHeight <= window.innerHeight;
+  setVars(card, {
+    "--ms-x": `${Math.round(window.innerWidth - at.right)}px`,
+    "--ms-y": `${Math.round(below ? at.bottom + 6 : at.top - 6 - card.offsetHeight)}px`,
+  });
 }
 
 function progressLine(r) {

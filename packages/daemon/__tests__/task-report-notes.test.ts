@@ -254,7 +254,11 @@ test("a milestone sits next to progress: set, kept, cleared, listed distinct in 
   await f.agentCall("task_report_note_progress", { ...c, milestone: "x".repeat(80) });
   for (const list of [f.call, f.agentCall]) {
     const { reports } = await list("task_report_list", {});
-    assert.deepEqual(reports[0].note_milestones, ["x".repeat(80), "v1.4.0"], "distinct, in note order");
+    assert.deepEqual(
+      reports[0].note_milestones,
+      [{ title: "x".repeat(80) }, { title: "v1.4.0" }],
+      "distinct, in note order"
+    );
     assert.equal(reports[0].note_progress, "wartet");
   }
   assert.equal((await f.agentCall("task_report_read", { id })).notes[1].milestone, "v1.4.0");
@@ -265,17 +269,66 @@ test("a milestone sits next to progress: set, kept, cleared, listed distinct in 
   assert.equal(kept.note.milestone, "v1.5.0", "an omitted milestone stays");
   const cleared = await f.agentCall("task_report_note_progress", { ...b, milestone: null });
   assert.equal(cleared.note.milestone, undefined);
-  assert.deepEqual(cleared.report.note_milestones, ["x".repeat(80)]);
+  assert.deepEqual(cleared.report.note_milestones, [{ title: "x".repeat(80) }]);
 
   const closed = await f.agentCall("task_report_note_done", a);
   assert.equal(closed.note.milestone, undefined);
   await f.agentCall("task_report_note_done", c);
   const last = await f.agentCall("task_report_note_progress", { ...b, milestone: "v1.4.0" });
-  assert.deepEqual(last.report.note_milestones, ["v1.4.0"]);
+  assert.deepEqual(last.report.note_milestones, [{ title: "v1.4.0" }]);
   const edited = await f.call("task_report_note_edit", { ...b, text: "neu" });
   assert.equal(edited.note.milestone, undefined, "a rewritten note loses it");
   assert.equal(edited.report.note_milestones, undefined);
   assert.equal(edited.report.note_progress_revision, undefined);
+});
+
+test("a milestone number sits next to its title: set, kept, cleared, cleared with the title, never alone", async () => {
+  const f = await fixture();
+  const { id } = f.report;
+  const notes = [];
+  for (const text of ["eins", "zwei", "drei", "vier"])
+    notes.push((await f.call("task_report_note_add", { id, anchor, text })).note);
+  const [a, b, c, d] = notes.map((n) => ({ id, note_id: n.id }));
+  await f.hand();
+  const invalid = (e: unknown) => e instanceof z.ZodError;
+  for (const milestone_number of [0, -1, 1.5, 1_000_000, "30"])
+    await assert.rejects(f.agentCall("task_report_note_progress", { ...a, milestone: "M", milestone_number }), invalid);
+  const alone = { code: "validation" };
+  await assert.rejects(f.agentCall("task_report_note_progress", { ...a, milestone_number: 30 }), alone);
+  await assert.rejects(
+    f.agentCall("task_report_note_progress", { ...a, milestone: null, milestone_number: 30 }),
+    alone
+  );
+  assert.equal((await f.agentCall("task_report_read", { id })).notes[0].milestone_number, undefined, "nothing written");
+
+  const set = await f.agentCall("task_report_note_progress", { ...a, milestone: "Windows", milestone_number: 30 });
+  assert.equal(set.note.milestone_number, 30);
+  const renumbered = await f.agentCall("task_report_note_progress", { ...a, milestone_number: 999_999 });
+  assert.equal(renumbered.note.milestone, "Windows", "a number alone is enough once a title exists");
+  assert.notEqual(renumbered.report.note_progress_revision, set.report.note_progress_revision, "a number alone counts");
+  const kept = await f.agentCall("task_report_note_progress", { ...a, milestone: "Windows" });
+  assert.equal(kept.note.milestone_number, 999_999, "an omitted number stays");
+  const unnumbered = await f.agentCall("task_report_note_progress", { ...a, milestone_number: null });
+  assert.equal(unnumbered.note.milestone_number, undefined);
+  assert.equal(unnumbered.note.milestone, "Windows", "clearing the number keeps the title");
+
+  await f.agentCall("task_report_note_progress", { ...a, milestone_number: 30 });
+  await f.agentCall("task_report_note_progress", { ...b, milestone: "Windows", milestone_number: 30 });
+  await f.agentCall("task_report_note_progress", { ...c, milestone: "Windows" });
+  const listed = await f.agentCall("task_report_note_progress", { ...d, milestone: "v1.4.0", milestone_number: 31 });
+  assert.deepEqual(
+    listed.report.note_milestones,
+    [{ title: "Windows", number: 30 }, { title: "Windows" }, { title: "v1.4.0", number: 31 }],
+    "distinct by title and number, in note order"
+  );
+
+  const untitled = await f.agentCall("task_report_note_progress", { ...a, milestone: null });
+  assert.equal(untitled.note.milestone_number, undefined, "clearing the title clears the number");
+  const closed = await f.agentCall("task_report_note_done", d);
+  assert.equal(closed.note.milestone_number, undefined);
+  const edited = await f.call("task_report_note_edit", { ...b, text: "neu" });
+  assert.equal(edited.note.milestone_number, undefined, "a rewritten note loses it");
+  assert.deepEqual(edited.report.note_milestones, [{ title: "Windows" }]);
 });
 
 test("without a milestone the progress revision hashes as before milestones existed", async () => {

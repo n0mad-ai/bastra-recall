@@ -48,30 +48,66 @@
 .tk-rv__detail.is-progress {
   color: var(--ink-soft);
 }
-/* the milestone the open work is parked in: the meta line's last entry, pushed to the row's right edge
- * under the age (the line then spans the age's column too, so the title keeps its width); a long
- * name is cut with "…" */
+/* the milestones the open work is parked in: the meta line's last entry, pushed to the row's right edge
+ * under the age (the line then spans the age's column too, so the title keeps its width) */
 .tk-rv .mb-row__meta:has(> .tk-rv__ms) {
   grid-column: 2 / -1;
 }
-/* project and origin give way first; the milestone takes its own width up to almost half the line,
- * a long name cut with "…", the "+N" always shown */
+/* project and origin give way only when the line runs out of room, the origin first, so the project
+ * stays readable; the pills stay whole */
 .tk-rv .mb-row__meta:has(> .tk-rv__ms) > span:not([class]) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.tk-rv .mb-row__meta > span:not([class]):has(+ .tk-rv__ms) {
+  flex-shrink: 9999;
+}
 .tk-rv__ms {
   display: flex;
   flex: none;
-  gap: 1ch;
-  max-width: 45%;
+  gap: 4px;
   margin-left: auto;
 }
-.tk-rv__msn {
-  min-width: 0;
+/* quiet information, not a state: the line tint without a border, "M30" or a title cut with "…" */
+.tk-rv__pill {
+  max-width: 16ch;
+  padding: 1px 5px 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  background: var(--line-12);
+  color: var(--ink-soft);
+}
+.tk-rv__pill.is-more {
+  padding-inline: 1px;
+  background: none;
+  color: var(--muted);
+}
+/* the full names, on pointing at the pills or focusing the row: fixed (js/sections/tasks-reports.js
+ * placeCard sets the place), so no scroll box cuts it; it opens leftwards from the pills' right edge */
+.tk-rv__mscard {
+  position: fixed;
+  top: var(--ms-y, 0px);
+  right: var(--ms-x, 0px);
+  z-index: 20;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 8px 11px;
+  border: 1px solid var(--line-25);
+  background: var(--popover);
+  box-shadow: 0 12px 32px var(--shade-55);
+  color: var(--ink);
+  font: 13px/1.35 var(--sans);
+  letter-spacing: normal;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+.tk-rv__ms:hover > .tk-rv__mscard,
+.tk-rv .mb-row:focus-visible .tk-rv__mscard {
+  display: flex;
 }
 
 /* Keep related-report links visible next to the reader's actions at narrower widths. */
