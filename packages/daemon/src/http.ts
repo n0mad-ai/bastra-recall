@@ -228,6 +228,10 @@ export async function probeDaemonPort(port: number): Promise<"free" | "in-use"> 
 }
 
 export async function startHttpServer(opts: HttpOptions): Promise<HttpHandle> {
+  // #1798: a test file started without scripts/test-env.mjs runs in the developer's
+  // real home; refuse loudly instead of serving (and writing) there silently.
+  if (process.env.NODE_TEST_CONTEXT && !process.env.BASTRA_TEST_RUN_ROOT)
+    throw new Error("test run without isolation: start node --test with --import ./scripts/test-env.mjs");
   const { port, vault, telemetry, toolDeps, documentWriteEnabled, onActivity } = opts;
   const { search } = toolDeps;
   // Boot wiring — token, CORS allowlist, host list, live updates, vault and
@@ -414,7 +418,10 @@ export async function startHttpServer(opts: HttpOptions): Promise<HttpHandle> {
   });
 
   const handle = await listenHttp(server, port);
-  if (handle.port !== null) {
+  // #1798: a server asked for an ephemeral port (port 0) is never the user's daemon —
+  // production always binds a configured port. Publishing its random port would move
+  // the user's assistant address onto it, and nothing restores the old one on close.
+  if (handle.port !== null && port !== 0) {
     await migrateAssistantAddressRuntime({ ...addressOptions, daemonUrl: `http://127.0.0.1:${handle.port}` }).catch(
       () => {
         /* status diagnoses a damaged owned runtime; boot retries unfinished migration */

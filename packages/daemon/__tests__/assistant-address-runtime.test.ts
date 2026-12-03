@@ -11,6 +11,7 @@ import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import ts from "typescript";
 import { ensureAssistantAddressRuntime } from "../src/assistant-address.js";
+import { freeLoopbackPort } from "./assistant-address-status-fixture.js";
 
 async function fixture(t: test.TestContext) {
   const root = await mkdtemp(join(tmpdir(), "assistant-runtime-"));
@@ -346,7 +347,7 @@ test("daemon startup refreshes changed complete protocol-2 runtimes without syst
     },
   };
   const handle = await startHttpServer({
-    port: 0,
+    port: await freeLoopbackPort(),
     vault,
     search,
     telemetry: new Telemetry(),
@@ -371,6 +372,55 @@ test("daemon startup refreshes changed complete protocol-2 runtimes without syst
     unchanged = await readFile(path, "utf8");
   await migrateAssistantAddressRuntime({ ...address, daemonUrl: after.daemonUrl });
   assert.equal(await readFile(path, "utf8"), unchanged);
+});
+
+test("#1798: a server on an ephemeral port never takes over the published endpoint", async (t) => {
+  const o = await fixture(t);
+  await ensureAssistantAddressRuntime(o);
+  const path = join(o.runtimeDir, "current.json"),
+    before = await readFile(path, "utf8");
+  assert.equal(await readFile(join(o.runtimeDir, "managed"), "utf8"), `bastra-assistant-address:${o.uid}\n`);
+  const { Vault, SearchIndex } = await import("@bastra-recall/core"),
+    { Telemetry } = await import("../src/telemetry.js"),
+    { startHttpServer } = await import("../src/http.js");
+  const vaultPath = join(o.home, "vault");
+  await mkdir(vaultPath);
+  const vault = new Vault(vaultPath);
+  await vault.init();
+  const search = new SearchIndex(vault);
+  search.start();
+  t.after(async () => {
+    search.stop();
+    await vault.stop?.();
+  });
+  const start = async (port: number) => {
+    const handle = await startHttpServer({
+      port,
+      vault,
+      search,
+      telemetry: new Telemetry(),
+      version: "new",
+      toolDeps: { vault, search, telemetry: new Telemetry(), vaultPath },
+      documentWriteEnabled: false,
+      embedding: { on: false, providerId: null, source: "none" },
+      assistantAddress: { ...o, platform: "darwin" as const, port: 0, runtimeProcesses: async () => [] },
+    });
+    t.after(() => handle.close());
+    return handle;
+  };
+  const ephemeral = await start(0);
+  assert.notEqual(ephemeral.port, null);
+  assert.equal(await readFile(path, "utf8"), before, "a random port is never the user's daemon");
+  const fixed = await start(await freeLoopbackPort());
+  assert.equal(JSON.parse(await readFile(path, "utf8")).daemonUrl, `http://127.0.0.1:${fixed.port}`);
+  // A bare `node --test` (no test-env.mjs, so no run root) refuses to start at all.
+  const root = process.env.BASTRA_TEST_RUN_ROOT;
+  delete process.env.BASTRA_TEST_RUN_ROOT;
+  try {
+    await assert.rejects(start(0), /--import \.\/scripts\/test-env\.mjs/);
+  } finally {
+    process.env.BASTRA_TEST_RUN_ROOT = root;
+  }
 });
 
 test("final helper review: retiring a helper drains an active request before exit", async (t) => {
@@ -656,7 +706,7 @@ test("#1335: first boot from a legacy updater migrates the Wait=true launcher wi
   };
   // Old updater fixture: new files are installed, but there is no call to the new updater's refresh hook.
   const handle = await startHttpServer({
-    port: 0,
+    port: await freeLoopbackPort(),
     vault,
     search,
     telemetry: new Telemetry(),

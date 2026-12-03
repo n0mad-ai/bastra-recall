@@ -1,4 +1,4 @@
-import { unavailableAddressStatusPort } from "./assistant-address-status-fixture.js";
+import { freeLoopbackPort, unavailableAddressStatusPort } from "./assistant-address-status-fixture.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
@@ -36,7 +36,7 @@ test("#1332: actual settings route preserves local CSRF and performs no system c
   search.start();
   let admins = 0;
   const handle = await startHttpServer({
-    port: 0,
+    port: await freeLoopbackPort(),
     vault,
     search,
     telemetry: new Telemetry(),
