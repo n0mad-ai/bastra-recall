@@ -29,16 +29,18 @@ until a new design replaces it; this name is independent of the product version.
 
 - Reports: an agent can name the milestone an open handed-over note's remaining
   work is parked in with `task_report_note_progress`: its title (`milestone`,
-  up to 80 characters, free text) and optionally its number
-  (`milestone_number`, 1 to 999999), which needs a title on the note; clearing
-  the title clears the number. `progress` is optional now and one field is
-  required; an omitted field stays and `null` clears it. The list row shows a
-  small pill per milestone at the right end of its second line ("M30", or the
-  shortened title without a number; three at most, then "+N"); pointing at
-  them or focusing the row opens a card naming each in full ("Milestone 30 ·
-  title"), and the reader shows it under the note. `task_report_list` names
-  them as `note_milestones` (`{title, number?}`, distinct). Closing or
-  rewriting the note removes them.
+  up to 80 characters, free text) and optionally its label
+  (`milestone_label`, up to 12 characters: the version or short name people
+  call it by, such as "1.4.0", "2.0" or "P2"), which needs a title on the
+  note; clearing the title clears the label. `progress` is optional now and
+  one field is required; an omitted field stays and `null` clears it. The list
+  row shows a small pill per milestone at the right end of its second line
+  (the label, or the shortened title without one; three at most, then "+N");
+  pointing at them or focusing the row opens a card naming each in full
+  ("Milestone: 1.4.0 · title", the label left out when the title already
+  starts with it, as in "v1.4.0 — …"), and the reader shows it under the
+  note. `task_report_list` names them as `note_milestones`
+  (`{title, label?}`, distinct). Closing or rewriting the note removes them.
 
 - Reports: a handed-over report an agent has started on (a note done, or an
   open note with progress or a milestone) shows "In progress" instead of
@@ -582,8 +584,16 @@ until a new design replaces it; this name is independent of the product version.
 - The cmux live panel no longer keeps showing "Claude working" after a Claude
   Code turn ended without a Stop hook. Claude Code fires no hook when you
   press Esc, and fires StopFailure instead of Stop when an API error ends the
-  turn. The panel now takes the turn end from the session transcript and
-  treats StopFailure like Stop. The next turn is shown as working again.
+  turn. The panel now takes the turn end from the session transcript: the
+  turn's duration row, or the interrupt row Claude Code writes on Esc. It
+  treats StopFailure like Stop. The next turn is shown as working again. A
+  panel that is already open shows this after it is reopened.
+
+- A test file run directly, without the test setup, no longer moves your
+  assistant address onto its random port and takes the UI down with a 502
+  until the daemon restarts. A server on a random port never publishes its
+  address, and a test run without the setup now refuses to start its server
+  with a clear message (#1798).
 
 - Vault and audit diagnostics on stderr stay one line. Line breaks, terminal
   escape sequences and other control characters from file names, frontmatter

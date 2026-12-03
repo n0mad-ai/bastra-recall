@@ -398,8 +398,8 @@ function listDetail(kind, text) {
 /** At most this many milestone pills in a row, then "+N". */
 const MS_SHOWN = 3;
 
-/** Where the open work is parked: a quiet pill per milestone at the meta line's right end, "M30" or,
- *  without a number, the title cut short; at most three, then "+N". Pointing at them or focusing the
+/** Where the open work is parked: a quiet pill per milestone at the meta line's right end, its label
+ *  ("1.4.0") or, without one, the title cut short; at most three, then "+N". Pointing at them or focusing the
  *  row opens a card naming each in full (css/tasks-reports-list.css .tk-rv__ms). The card is fixed,
  *  so neither the meta line nor the list's scroll box cuts it; its place is set when it opens. The
  *  empty title keeps the row's own tooltip (the date) from covering the card. */
@@ -415,22 +415,25 @@ function milestoneMarks(list) {
     {
       title: "",
       role: "img",
-      "aria-label": list.map((m) => milestoneText(m, true)).join("; "),
+      "aria-label": list.map(milestoneText).join("; "),
       on: { pointerenter: (e) => placeCard(e.currentTarget) },
     },
-    list.slice(0, MS_SHOWN).map((m) => h("span.tk-rv__pill", { text: m.number ? `M${m.number}` : m.title })),
+    list.slice(0, MS_SHOWN).map((m) => h("span.tk-rv__pill", { text: m.label || m.title })),
     list.length > MS_SHOWN ? h("span.tk-rv__pill.is-more", { text: `+${list.length - MS_SHOWN}` }) : null,
     card
   );
 }
 
-/** Opens the card under the pills, right-aligned with them, or above them when the window ends below. */
+/** Opens the card under the pills, right-aligned with them, or above them when the window ends below; a
+ *  card wider than the list starts at the list's left edge and reaches over the reader instead of
+ *  the pane beside the list. */
 function placeCard(ms) {
   const card = ms.querySelector(".tk-rv__mscard");
   const at = ms.getBoundingClientRect();
   const below = at.bottom + 6 + card.offsetHeight <= window.innerHeight;
+  const left = Math.max(ms.closest(".mb__list").getBoundingClientRect().left, at.right - card.offsetWidth);
   setVars(card, {
-    "--ms-x": `${Math.round(window.innerWidth - at.right)}px`,
+    "--ms-x": `${Math.round(left)}px`,
     "--ms-y": `${Math.round(below ? at.bottom + 6 : at.top - 6 - card.offsetHeight)}px`,
   });
 }

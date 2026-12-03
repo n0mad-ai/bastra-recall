@@ -424,8 +424,6 @@ export default {
   "tk.rep.askedAbout": "Follow-up to: {t}",
   "tk.rep.progress": "{n} of {total} done",
   "tk.rep.milestone": "Milestone: {m}",
-  "tk.rep.milestoneNum": "Milestone {n} · {m}",
-  "tk.rep.milestoneNumLabel": "Milestone {n}: {m}",
   "tk.rep.outdated": "OUTDATED",
   "tk.rep.outdatedTip": "Marked outdated, for example superseded by a later report",
   "tk.rep.readState": "READ",

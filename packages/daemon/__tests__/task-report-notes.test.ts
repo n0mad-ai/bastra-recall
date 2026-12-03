@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { mintTaskCredential } from "../src/task-auth.js";
@@ -22,6 +22,7 @@ import { ensureLocalTaskAgent } from "../src/task-auto-setup.js";
 import { taskClientToken } from "../src/task-client-auth.js";
 import { setUiEnabled } from "../src/settings.js";
 import { NOTE_MAX_CHARS } from "../src/task-reports.js";
+import { readAppRecord, writeAppRecord } from "../src/app-record-store.js";
 import { formatReportNotesNotice, reportNotesNotice, REPORT_NOTES_TAG } from "../src/task-report-notice.js";
 
 async function fixture() {
@@ -282,7 +283,7 @@ test("a milestone sits next to progress: set, kept, cleared, listed distinct in 
   assert.equal(edited.report.note_progress_revision, undefined);
 });
 
-test("a milestone number sits next to its title: set, kept, cleared, cleared with the title, never alone", async () => {
+test("a milestone label sits next to its title: set, cleaned, kept, cleared, cleared with the title, never alone", async () => {
   const f = await fixture();
   const { id } = f.report;
   const notes = [];
@@ -291,44 +292,85 @@ test("a milestone number sits next to its title: set, kept, cleared, cleared wit
   const [a, b, c, d] = notes.map((n) => ({ id, note_id: n.id }));
   await f.hand();
   const invalid = (e: unknown) => e instanceof z.ZodError;
-  for (const milestone_number of [0, -1, 1.5, 1_000_000, "30"])
-    await assert.rejects(f.agentCall("task_report_note_progress", { ...a, milestone: "M", milestone_number }), invalid);
+  for (const milestone_label of ["", "  ", "x".repeat(13), 30])
+    await assert.rejects(f.agentCall("task_report_note_progress", { ...a, milestone: "M", milestone_label }), invalid);
   const alone = { code: "validation" };
-  await assert.rejects(f.agentCall("task_report_note_progress", { ...a, milestone_number: 30 }), alone);
+  await assert.rejects(f.agentCall("task_report_note_progress", { ...a, milestone_label: "1.4.0" }), alone);
   await assert.rejects(
-    f.agentCall("task_report_note_progress", { ...a, milestone: null, milestone_number: 30 }),
+    f.agentCall("task_report_note_progress", { ...a, milestone: null, milestone_label: "1.4.0" }),
     alone
   );
-  assert.equal((await f.agentCall("task_report_read", { id })).notes[0].milestone_number, undefined, "nothing written");
+  assert.equal((await f.agentCall("task_report_read", { id })).notes[0].milestone_label, undefined, "nothing written");
 
-  const set = await f.agentCall("task_report_note_progress", { ...a, milestone: "Windows", milestone_number: 30 });
-  assert.equal(set.note.milestone_number, 30);
-  const renumbered = await f.agentCall("task_report_note_progress", { ...a, milestone_number: 999_999 });
-  assert.equal(renumbered.note.milestone, "Windows", "a number alone is enough once a title exists");
-  assert.notEqual(renumbered.report.note_progress_revision, set.report.note_progress_revision, "a number alone counts");
-  const kept = await f.agentCall("task_report_note_progress", { ...a, milestone: "Windows" });
-  assert.equal(kept.note.milestone_number, 999_999, "an omitted number stays");
-  const unnumbered = await f.agentCall("task_report_note_progress", { ...a, milestone_number: null });
-  assert.equal(unnumbered.note.milestone_number, undefined);
-  assert.equal(unnumbered.note.milestone, "Windows", "clearing the number keeps the title");
+  const set = await f.agentCall("task_report_note_progress", {
+    ...a,
+    milestone: "Messfenster",
+    milestone_label: " Fenster\n 2 ",
+  });
+  assert.equal(set.note.milestone_label, "Fenster 2", "cleaned like the title");
+  const relabelled = await f.agentCall("task_report_note_progress", { ...a, milestone_label: "x".repeat(12) });
+  assert.equal(relabelled.note.milestone, "Messfenster", "a label alone is enough once a title exists");
+  assert.equal(relabelled.note.milestone_label, "x".repeat(12));
+  assert.notEqual(relabelled.report.note_progress_revision, set.report.note_progress_revision, "a label alone counts");
+  const kept = await f.agentCall("task_report_note_progress", { ...a, milestone: "Messfenster" });
+  assert.equal(kept.note.milestone_label, "x".repeat(12), "an omitted label stays");
+  const unlabelled = await f.agentCall("task_report_note_progress", { ...a, milestone_label: null });
+  assert.equal(unlabelled.note.milestone_label, undefined);
+  assert.equal(unlabelled.note.milestone, "Messfenster", "clearing the label keeps the title");
 
-  await f.agentCall("task_report_note_progress", { ...a, milestone_number: 30 });
-  await f.agentCall("task_report_note_progress", { ...b, milestone: "Windows", milestone_number: 30 });
-  await f.agentCall("task_report_note_progress", { ...c, milestone: "Windows" });
-  const listed = await f.agentCall("task_report_note_progress", { ...d, milestone: "v1.4.0", milestone_number: 31 });
+  await f.agentCall("task_report_note_progress", { ...a, milestone_label: "P2" });
+  await f.agentCall("task_report_note_progress", { ...b, milestone: "Messfenster", milestone_label: "P2" });
+  await f.agentCall("task_report_note_progress", { ...c, milestone: "Messfenster" });
+  const listed = await f.agentCall("task_report_note_progress", {
+    ...d,
+    milestone: "v1.4.0",
+    milestone_label: "1.4.0",
+  });
   assert.deepEqual(
     listed.report.note_milestones,
-    [{ title: "Windows", number: 30 }, { title: "Windows" }, { title: "v1.4.0", number: 31 }],
-    "distinct by title and number, in note order"
+    [{ title: "Messfenster", label: "P2" }, { title: "Messfenster" }, { title: "v1.4.0", label: "1.4.0" }],
+    "distinct by title and label, in note order"
   );
 
   const untitled = await f.agentCall("task_report_note_progress", { ...a, milestone: null });
-  assert.equal(untitled.note.milestone_number, undefined, "clearing the title clears the number");
+  assert.equal(untitled.note.milestone_label, undefined, "clearing the title clears the label");
   const closed = await f.agentCall("task_report_note_done", d);
-  assert.equal(closed.note.milestone_number, undefined);
+  assert.equal(closed.note.milestone_label, undefined);
   const edited = await f.call("task_report_note_edit", { ...b, text: "neu" });
-  assert.equal(edited.note.milestone_number, undefined, "a rewritten note loses it");
-  assert.deepEqual(edited.report.note_milestones, [{ title: "Windows" }]);
+  assert.equal(edited.note.milestone_label, undefined, "a rewritten note loses it");
+  assert.deepEqual(edited.report.note_milestones, [{ title: "Messfenster" }]);
+});
+
+test("a milestone_number stored by an earlier build stays in the record, but is never shown nor hashed", async () => {
+  const f = await fixture();
+  const { id } = f.report;
+  const { note } = await f.call("task_report_note_add", { id, anchor, text: "eins" });
+  await f.hand();
+  await f.agentCall("task_report_note_progress", {
+    id,
+    note_id: note.id,
+    progress: "wartet",
+    milestone: "Messfenster",
+  });
+  const path = join(dirname(f.ctx.path), "task-reports.json");
+  const store = JSON.parse(readAppRecord("task-reports", path));
+  store.reports[0].notes[0].milestone_number = 30;
+  writeAppRecord("task-reports", path, JSON.stringify(store));
+
+  for (const list of [f.call, f.agentCall]) {
+    const [report] = (await list("task_report_list", {})).reports;
+    assert.deepEqual(report.note_milestones, [{ title: "Messfenster" }], "the title-only pill");
+    const hash = createHash("sha256")
+      .update(JSON.stringify([[note.id, "wartet", "Messfenster", null]]))
+      .digest("hex");
+    assert.equal(report.note_progress_revision, hash);
+    assert.equal((await list("task_report_read", { id })).notes[0].milestone_number, undefined);
+  }
+  const labelled = await f.agentCall("task_report_note_progress", { id, note_id: note.id, milestone_label: "P2" });
+  assert.equal(labelled.note.milestone_number, undefined);
+  assert.deepEqual(labelled.report.note_milestones, [{ title: "Messfenster", label: "P2" }]);
+  const stored = JSON.parse(readAppRecord("task-reports", path)).reports[0].notes[0];
+  assert.equal(stored.milestone_number, 30, "left in place, like any field the store does not know");
 });
 
 test("without a milestone the progress revision hashes as before milestones existed", async () => {

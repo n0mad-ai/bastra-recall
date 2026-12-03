@@ -447,8 +447,6 @@ export default {
   "tk.rep.askedAbout": "Folgebericht zu: {t}",
   "tk.rep.progress": "{n} von {total} erledigt",
   "tk.rep.milestone": "Milestone: {m}",
-  "tk.rep.milestoneNum": "Milestone {n} · {m}",
-  "tk.rep.milestoneNumLabel": "Milestone {n}: {m}",
   "tk.rep.outdated": "VERALTET",
   "tk.rep.outdatedTip": "Als veraltet markiert, zum Beispiel durch einen späteren Bericht überholt",
   "tk.rep.readState": "GELESEN",
