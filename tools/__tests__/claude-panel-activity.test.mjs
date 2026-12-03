@@ -115,3 +115,64 @@ test("Claude stops all themes at Stop despite pending transcript tools and a fre
   assert.equal(next.recent, false);
   assert.equal(next.searches, 0);
 });
+
+test("an API error ends the Claude turn like Stop: StopFailure fires instead of Stop", () => {
+  assert.equal(
+    cmuxWorking({
+      hookEventName: "StopFailure",
+      agentLifecycle: "running",
+      runtimeStatus: "running",
+      activePromptDepth: 1,
+    }),
+    false
+  );
+});
+
+test("Esc ends the Claude turn without any hook: the transcript's turn end stops 'Claude arbeitet' until the next turn", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "claude-panel-esc-"));
+  t.mock.method(os, "homedir", () => dir);
+  await mkdir(path.join(dir, ".cmuxterm"));
+  // Claude Code fires no Stop hook on a user interrupt, so cmux keeps the last in-turn hook.
+  await writeFile(
+    path.join(dir, ".cmuxterm", "claude-hook-sessions.json"),
+    JSON.stringify({
+      sessions: { ours: { sessionId: "ours", hookEventName: "PreToolUse", agentLifecycle: "running" } },
+    })
+  );
+  const file = path.join(dir, "claude.jsonl"),
+    now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const row = (type, content, at, extra = {}) => ({
+    type,
+    sessionId: "ours",
+    timestamp: new Date(at).toISOString(),
+    message: { content },
+    ...extra,
+  });
+  const write = (rows) => appendFile(file, rows.map(JSON.stringify).join("\n") + "\n");
+  await write([
+    row("user", "Hi", now - 3000, { promptId: "p1" }),
+    row("assistant", [{ type: "tool_use", id: "b", name: "Bash" }], now - 2000),
+  ]);
+  await publishNative({ session_id: "ours", transcript_path: file, prompt_id: "p1", cwd: dir }, dir);
+  const source = new ClaudeLiveSource("ours", dir, dir);
+  const busy = await source.poll(now);
+  assert.equal(busy.agentActive, true);
+  await write([
+    row("user", [{ type: "tool_result", tool_use_id: "b", content: "rejected", is_error: true }], now - 1000),
+    {
+      type: "system",
+      subtype: "turn_duration",
+      durationMs: 2000,
+      sessionId: "ours",
+      timestamp: new Date(now - 990).toISOString(),
+    },
+  ]);
+  const idle = await source.poll(now);
+  assert.equal(idle.agentActive, false);
+  assert.equal(idle.stage, "Recall bereit");
+  // A turn that starts without a prompt (teammate message, task notification) is followed again.
+  await write([row("assistant", [{ type: "tool_use", id: "c", name: "Bash" }], now - 500)]);
+  const again = await source.poll(now);
+  assert.equal(again.agentActive, true);
+});
