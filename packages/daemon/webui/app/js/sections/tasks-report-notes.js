@@ -60,6 +60,7 @@ const sameAnchor = (edit, kind, index) => edit && edit.anchor.kind === kind && e
 function savedNote(n, ui) {
   const state = n.done ? "done" : n.draft ? "draft" : "open";
   const agentText = n.done ? n.reply : n.draft ? "" : n.progress;
+  const milestone = n.done || n.draft ? "" : n.milestone;
   return h(
     "div.tk-an__note",
     { cls: `is-${state}` },
@@ -76,12 +77,13 @@ function savedNote(n, ui) {
       )
     ),
     h("div.tk-an__text", { text: n.text }),
-    agentText
+    agentText || milestone
       ? h(
           "div.tk-an__reply",
           null,
           h("div.tk-an__rk", { text: t(n.done ? "tk.rep.note.reply" : "tk.rep.note.progress") }),
-          h("div.tk-an__rtext", { text: agentText })
+          agentText ? h("div.tk-an__rtext", { text: agentText }) : null,
+          milestone ? h("div.tk-an__ms", { text: t("tk.rep.milestone", { m: milestone }) }) : null
         )
       : null
   );

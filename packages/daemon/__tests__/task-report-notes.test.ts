@@ -10,6 +10,7 @@ import { mkdtemp, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { createHash } from "node:crypto";
 import { mintTaskCredential } from "../src/task-auth.js";
 import { callTaskCrud, TASK_CRUD_OPERATIONS } from "../src/task-service.js";
 import { createServer } from "node:http";
@@ -220,6 +221,73 @@ test("progress is agent text on an open handed-over note and counts exclude draf
   assert.equal(edited.note.progress, undefined);
   assert.equal(edited.note.handed_at, undefined);
   assert.equal(edited.report.notes_handed, 2, "the rewritten note is a draft again");
+});
+
+test("a milestone sits next to progress: set, kept, cleared, listed distinct in note order and removed with it", async () => {
+  const f = await fixture();
+  const { id } = f.report;
+  const notes = [];
+  for (const text of ["eins", "zwei", "drei"])
+    notes.push((await f.call("task_report_note_add", { id, anchor, text })).note);
+  const [a, b, c] = notes.map((n) => ({ id, note_id: n.id }));
+  await assert.rejects(f.agentCall("task_report_note_progress", { ...a, milestone: "v1.4.0" }), { code: "not_found" });
+  await f.hand();
+  const before = await f.agentCall("task_report_note_progress", { ...a, progress: "wartet" });
+  assert.equal(before.report.note_milestones, undefined, "no milestone, no key");
+
+  await assert.rejects(f.agentCall("task_report_note_progress", a), (e) => e instanceof z.ZodError);
+  await assert.rejects(
+    f.agentCall("task_report_note_progress", { ...a, milestone: "x".repeat(81) }),
+    (e) => e instanceof z.ZodError
+  );
+  const set = await f.agentCall("task_report_note_progress", {
+    ...a,
+    milestone: " Measurement\nwindows —\tnon-blocking ",
+  });
+  assert.equal(set.note.milestone, "Measurement windows — non-blocking");
+  assert.equal(set.note.progress, "wartet", "an omitted progress stays");
+  assert.notEqual(set.report.note_progress_revision, before.report.note_progress_revision);
+  await f.agentCall("task_report_note_progress", { ...a, milestone: "x".repeat(80) });
+
+  const onlyMilestone = await f.agentCall("task_report_note_progress", { ...b, milestone: "v1.4.0", progress: null });
+  assert.equal(onlyMilestone.note.progress, undefined);
+  await f.agentCall("task_report_note_progress", { ...c, milestone: "x".repeat(80) });
+  for (const list of [f.call, f.agentCall]) {
+    const { reports } = await list("task_report_list", {});
+    assert.deepEqual(reports[0].note_milestones, ["x".repeat(80), "v1.4.0"], "distinct, in note order");
+    assert.equal(reports[0].note_progress, "wartet");
+  }
+  assert.equal((await f.agentCall("task_report_read", { id })).notes[1].milestone, "v1.4.0");
+
+  const changed = await f.agentCall("task_report_note_progress", { ...b, milestone: "v1.5.0" });
+  assert.notEqual(changed.report.note_progress_revision, onlyMilestone.report.note_progress_revision);
+  const kept = await f.agentCall("task_report_note_progress", { ...b, progress: "läuft" });
+  assert.equal(kept.note.milestone, "v1.5.0", "an omitted milestone stays");
+  const cleared = await f.agentCall("task_report_note_progress", { ...b, milestone: null });
+  assert.equal(cleared.note.milestone, undefined);
+  assert.deepEqual(cleared.report.note_milestones, ["x".repeat(80)]);
+
+  const closed = await f.agentCall("task_report_note_done", a);
+  assert.equal(closed.note.milestone, undefined);
+  await f.agentCall("task_report_note_done", c);
+  const last = await f.agentCall("task_report_note_progress", { ...b, milestone: "v1.4.0" });
+  assert.deepEqual(last.report.note_milestones, ["v1.4.0"]);
+  const edited = await f.call("task_report_note_edit", { ...b, text: "neu" });
+  assert.equal(edited.note.milestone, undefined, "a rewritten note loses it");
+  assert.equal(edited.report.note_milestones, undefined);
+  assert.equal(edited.report.note_progress_revision, undefined);
+});
+
+test("without a milestone the progress revision hashes as before milestones existed", async () => {
+  const f = await fixture();
+  const { id } = f.report;
+  const { note } = await f.call("task_report_note_add", { id, anchor, text: "eins" });
+  await f.hand();
+  const { report } = await f.agentCall("task_report_note_progress", { id, note_id: note.id, progress: "wartet" });
+  const legacy = createHash("sha256")
+    .update(JSON.stringify([[note.id, "wartet"]]))
+    .digest("hex");
+  assert.equal(report.note_progress_revision, legacy);
 });
 
 test("note text and excerpt are cleaned like a report; invalid input is rejected, never shortened", async () => {

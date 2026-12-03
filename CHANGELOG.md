@@ -27,6 +27,14 @@ until a new design replaces it; this name is independent of the product version.
   leave a short progress update on an open note via `task_report_note_progress`.
   The list shows one update, and the reader shows it underneath its note.
 
+- Reports: an agent can name the milestone an open handed-over note's remaining
+  work is parked in (`milestone`, up to 80 characters, free text) with
+  `task_report_note_progress`; `progress` is optional now, one of the two is
+  required, an omitted field stays and `null` clears it. The list row shows the
+  first milestone at the right end of its second line, "+N" for more, and the
+  reader shows it under the note. `task_report_list` names them as
+  `note_milestones`. Closing or rewriting the note removes it.
+
 - Reports view: a status filter in the head, between the project pick list
   and the search field. New, Question, In progress and Handed over are
   switches with their colour and count, on by default; Read, Done and

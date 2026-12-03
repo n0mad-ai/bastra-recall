@@ -379,7 +379,8 @@ function listRow(r, lineAbove, lineBelow) {
       stateMark(r, false),
       noteMarks({ drafts: r.notesDraft, handed: r.notesHanded ? 0 : r.notesOpen - r.notesDraft }, "span.tk-an__count"),
       r.project ? h("span", { text: r.project }) : null,
-      h("span", { text: r.client || t("tk.rep.unknown") })
+      h("span", { text: r.client || t("tk.rep.unknown") }),
+      milestoneMark(r.noteMilestones)
     ),
     r.notesHanded > 0 && r.notesDone < r.notesHanded ? progressLine(r) : null,
     r.followUpOf ? listDetail("relation", t("tk.rep.askedAbout", { t: r.followUpOf.title })) : null
@@ -388,6 +389,19 @@ function listRow(r, lineAbove, lineBelow) {
 
 function listDetail(kind, text) {
   return h(`span.tk-rv__detail.is-${kind}`, { text, title: text });
+}
+
+/** Where the open work is parked: the first milestone at the meta line's right end, "+N" for more
+ *  (css/tasks-reports-list.css .tk-rv__ms). */
+function milestoneMark(list) {
+  if (!list.length) return null;
+  const label = t("tk.rep.milestone", { m: list.join(", ") });
+  return h(
+    "span.tk-rv__ms",
+    { title: label, "aria-label": label },
+    h("span.tk-rv__msn", { text: list[0] }),
+    list.length > 1 ? h("span", { text: `+${list.length - 1}` }) : null
+  );
 }
 
 function progressLine(r) {

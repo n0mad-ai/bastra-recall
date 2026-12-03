@@ -866,6 +866,12 @@ li.tk-an__card > .tk-an__subj::before {
   overflow-wrap: anywhere;
   color: var(--ink);
 }
+.tk-an__ms {
+  margin-top: 4px;
+  font: 10.5px var(--mono);
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
 .tk-an__more {
   align-self: flex-start;
   padding-left: 0;

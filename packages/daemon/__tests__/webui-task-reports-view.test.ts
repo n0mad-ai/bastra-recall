@@ -676,6 +676,33 @@ test("a row measures completed handed-over notes and shows the current progress 
   assert.equal(one(row, "tk-an__count").textContent, 'tk.rep.note.drafts {"n":1}');
 });
 
+test("a row names the milestone its open work is parked in, '+N' for more, nothing without one", async () => {
+  const { v, host, context } = await view();
+  const handed = { status: "handed", notes_open: 1, notes_handed: 2, notes_done: 1 };
+  (context.data as { reports: unknown }).reports = v.reportRows({
+    reports: [
+      { ...REPORTS[0], ...handed, note_milestones: ["v1.4.0"] },
+      { ...REPORTS[1], ...handed, note_milestones: ["Measurement windows — non-blocking", "v1.4.0", ""] },
+      { ...REPORTS[2], ...handed },
+    ],
+  });
+  await v.openReports();
+  const [one_, two, none] = listRows(host);
+  const mark = one(one_, "tk-rv__ms");
+  assert.equal(mark.textContent, "v1.4.0");
+  assert.equal(mark.attrs.title, 'tk.rep.milestone {"m":"v1.4.0"}');
+  assert.equal(mark.attrs["aria-label"], mark.attrs.title);
+  assert.equal(one(one_, "mb-row__meta").children.at(-1), mark, "the meta line's last entry");
+  const more = one(two, "tk-rv__ms");
+  assert.deepEqual(
+    more.children.map((n) => n.textContent),
+    ["Measurement windows — non-blocking", "+1"],
+    "the name may be cut, the count stays; an empty entry is not counted"
+  );
+  assert.equal(more.attrs.title, 'tk.rep.milestone {"m":"Measurement windows — non-blocking, v1.4.0"}');
+  assert.equal(byClass(none, "tk-rv__ms").length, 0);
+});
+
 test("#1678: an outdated report reads 'Outdated' muted in list and head; the head sets and clears it", async () => {
   const { v, host, context, calls } = await view();
   showAll(v);

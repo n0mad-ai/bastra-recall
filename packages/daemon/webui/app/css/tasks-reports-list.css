@@ -48,6 +48,31 @@
 .tk-rv__detail.is-progress {
   color: var(--ink-soft);
 }
+/* the milestone the open work is parked in: the meta line's last entry, pushed to the row's right edge
+ * under the age (the line then spans the age's column too, so the title keeps its width); a long
+ * name is cut with "…" */
+.tk-rv .mb-row__meta:has(> .tk-rv__ms) {
+  grid-column: 2 / -1;
+}
+/* project and origin give way first; the milestone takes its own width up to almost half the line,
+ * a long name cut with "…", the "+N" always shown */
+.tk-rv .mb-row__meta:has(> .tk-rv__ms) > span:not([class]) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tk-rv__ms {
+  display: flex;
+  flex: none;
+  gap: 1ch;
+  max-width: 45%;
+  margin-left: auto;
+}
+.tk-rv__msn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* Keep related-report links visible next to the reader's actions at narrower widths. */
 .tk-rep__head.has-links {
