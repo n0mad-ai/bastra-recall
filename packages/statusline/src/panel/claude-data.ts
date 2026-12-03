@@ -114,10 +114,21 @@ export class ClaudeCalls {
   pendingTools = new Map<string, string>();
   private doneTools = new Set<string>();
   pending = new Map<string, { name: string; at: number }>();
+  /** Claude Code closed the turn in the transcript. It writes this on Esc too, where no Stop hook fires. */
+  private turnOver = false;
   private seen = new Set<string>();
   constructor(readonly session: string) {}
+  /** Whether the turn has ended, by the cmux hook record or by the transcript. */
+  ended(byHook: boolean): boolean {
+    return byHook || this.turnOver;
+  }
+  private trackTurn(row: { type?: unknown; subtype?: unknown }): void {
+    if (row.type === "system" && row.subtype === "turn_duration") this.turnOver = true;
+    if (row.type === "user" || row.type === "assistant") this.turnOver = false;
+  }
   accept(row: any): void {
     if (row?.sessionId !== this.session || row.isSidechain || row.isMeta) return;
+    this.trackTurn(row);
     const content = row.message?.content;
     const blocks = Array.isArray(content) ? content : [];
     const time = Date.parse(row.timestamp);
@@ -202,7 +213,8 @@ export class ClaudeCalls {
  * process is alive: it stays set after the turn's Stop hook, so the last hook event decides.
  */
 function cmuxTurnEnded(record: any): boolean {
-  return ["Stop", "SessionStart", "SessionEnd", "Notification"].includes(record?.hookEventName);
+  // An API error ends the turn with StopFailure instead of Stop.
+  return ["Stop", "StopFailure", "SessionStart", "SessionEnd", "Notification"].includes(record?.hookEventName);
 }
 export function cmuxWorking(record: any): boolean {
   // Terminal hooks override lingering depth/runtime markers from the process.
@@ -353,6 +365,8 @@ export class ClaudeLiveSource {
         }
       }
       if (transcriptOk) {
+        // Esc fires no hook, so cmux keeps reporting the interrupted turn as running.
+        turnEnded = this.calls.ended(turnEnded);
         data.searches = this.calls.searches;
         data.hits = this.calls.hits;
         data.loads = this.calls.loads;

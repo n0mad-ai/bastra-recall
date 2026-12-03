@@ -180,18 +180,21 @@ test("#1330 final review: wrapper help is read-only and eval accepts its option 
 test("the first parse of a process is not charged to the first command's 50 ms budget", async () => {
   // The engine compiles the grammar lazily, on the first parse: 5 ms idle, up to
   // 65 ms measured on a loaded machine, ~0.1 ms afterwards. A fresh process makes
-  // that first parse cost 60 ms of clock; the first real command must still be seen.
+  // that first parse burn 60 ms of CPU; the first real command must still be seen.
   const { fileURLToPath, pathToFileURL } = await import("node:url"),
     { execFileSync } = await import("node:child_process");
   const module = pathToFileURL(fileURLToPath(new URL("../src/github-shell-actions.ts", import.meta.url))).href;
   const source = `
     const { Parser } = await import("web-tree-sitter");
-    const parse = Parser.prototype.parse, now = Date.now;
-    let skew = 0;
-    Date.now = () => now() + skew;
+    const parse = Parser.prototype.parse, cpu = () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1000; };
+    let first = true;
     Parser.prototype.parse = function (...args) {
       const tree = parse.apply(this, args);
-      if (skew === 0) skew = 60;
+      if (first) {
+        first = false;
+        const end = cpu() + 60;
+        while (cpu() < end);
+      }
       return tree;
     };
     const m = await import(${JSON.stringify(module)});
@@ -220,7 +223,9 @@ test("loading the module starts the parser setup, before any command arrives", a
     Parser.init = function (...args) { started = true; report(); return init.apply(this, args); };
     await import(${JSON.stringify(module)});
     // Nothing else calls into the module: only setup started by the import can arrive.
-    await Promise.race([called, new Promise((resolve) => setTimeout(resolve, 5000))]);
+    let timer;
+    await Promise.race([called, new Promise((resolve) => (timer = setTimeout(resolve, 5000)))]);
+    clearTimeout(timer);
     process.stdout.write(JSON.stringify(started));`;
   const started = JSON.parse(
     execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "--eval", source], {
@@ -230,4 +235,39 @@ test("loading the module starts the parser setup, before any command arrives", a
     })
   );
   assert.equal(started, true);
+});
+const cpuMs = () => {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+};
+test("#1797 a pause of the process inside the parse does not use up the 50 ms budget", async () => {
+  // Under load the scheduler can stop the daemon for longer than the budget while
+  // a 0.5 ms parse runs. Atomics.wait stops this thread for 80 ms of clock and
+  // almost no CPU, as such a pause does; the command must still be seen.
+  const { Parser } = await import("web-tree-sitter");
+  assert.equal((await githubWriteActions("gh issue create --title warm")).length, 1);
+  const parse = Parser.prototype.parse,
+    pause = new Int32Array(new SharedArrayBuffer(4));
+  Parser.prototype.parse = function (...args: Parameters<typeof parse>) {
+    const tree = parse.apply(this, args);
+    Atomics.wait(pause, 0, 0, 80);
+    return tree;
+  };
+  try {
+    assert.deepEqual(await githubWriteActions("gh issue create --title fixture"), ["gh issue create"]);
+  } finally {
+    Parser.prototype.parse = parse;
+  }
+});
+test("#1797 input that really costs CPU still ends at the 50 ms budget", async () => {
+  // Every call of f parses the 40 kB eval string again (~3 ms of CPU each): 500
+  // calls would take over a second. Visits stay far below the 20000 node limit,
+  // so only the time budget can stop it; three calls show the action is found.
+  const script = (calls: number) =>
+    `f(){ eval 'gh issue create --body ${"y".repeat(40000)}'; }\n${"f\n".repeat(calls)}`;
+  assert.deepEqual(await githubWriteActions(script(3)), ["gh issue create"]);
+  const start = cpuMs();
+  assert.deepEqual(await githubWriteActions(script(500)), []);
+  const spent = cpuMs() - start;
+  assert.ok(spent >= 50 && spent < 250, `stopped after ${spent.toFixed(1)} ms of CPU`);
 });

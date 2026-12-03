@@ -23,18 +23,15 @@ permissions:
   actions: read
 
 jobs:
+  # Version-independent static checks, once per run: they read the sources
+  # (lint, Prettier, Knip, tsc against the locked @types/node, generated
+  # OpenAPI/skill files) and do not depend on the Node runtime.
+  # The job key stays `build-and-test`: the Knip contract
+  # (scripts/lint-knip-contract.mjs) requires Knip after Build in this job,
+  # without a job-level condition.
   build-and-test:
-    name: build + test (node ${{ matrix.check_node }})
+    name: lint + types
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ["24.20.0", "26"]
-        include:
-          - node: "24.20.0"
-            check_node: "24"
-          - node: "26"
-            check_node: "26"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,7 +39,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: ${{ matrix.node }}
+          node-version: "24.20.0"
           cache: npm
 
       # `npm ci` installs strictly from package-lock.json and fails hard if
@@ -91,8 +88,69 @@ jobs:
           npm run skill:build
           git diff --exit-code --stat -- packages/skill plugins
 
+  # The suite split into three parallel shards per Node version. Node's
+  # --test-shard deals the sorted test files out round-robin, so the three
+  # shards together run exactly the files of `npm test`.
+  test:
+    name: test (node ${{ matrix.check_node }}, ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["24.20.0", "26"]
+        shard: [1, 2, 3]
+        include:
+          - node: "24.20.0"
+            check_node: "24"
+          - node: "26"
+            check_node: "26"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install (clean, from lockfile)
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
       - name: Test
-        run: npm test
+        run: node scripts/test-shard.mjs ${{ matrix.shard }}/3
+
+  # Runtime checks that stay per Node version but are too short to shard.
+  node-checks:
+    name: runtime checks (node ${{ matrix.check_node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["24.20.0", "26"]
+        include:
+          - node: "24.20.0"
+            check_node: "24"
+          - node: "26"
+            check_node: "26"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install (clean, from lockfile)
+        run: npm ci
+
+      - name: Build
+        run: npm run build
 
       # #1302/#1314: all convention expectations are required, once per matrix job.
       - name: Convention replay
@@ -106,7 +164,7 @@ jobs:
       - name: Update-check tests
         run: npm run test:update
 
-      # #546: the hook parity tests above run the stub's SOURCES through tsx.
+      # #546: the hook parity tests run the stub's SOURCES through tsx.
       # What ships and what every hook call executes is the `deno compile`
       # binary, and nothing looked at it — a binary two weeks behind its
       # sources passed the whole suite. This step builds it and checks it lane
@@ -125,3 +183,38 @@ jobs:
 
       - name: Package dry-run
         run: npm run pack:check
+
+  # The required status checks of main are named "build + test (node 24)" and
+  # "build + test (node 26)". These jobs keep those names and pass only when
+  # every part passed: a failed, cancelled or skipped part fails them, so
+  # `always()` here cannot turn a missing part into a green check.
+  # `needs` sees a matrix job as one result, so each check covers both versions.
+  build-and-test-result:
+    name: build + test (node ${{ matrix.check_node }})
+    if: always()
+    needs: [build-and-test, test, node-checks]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check_node: ["24", "26"]
+    steps:
+      - name: All parts passed
+        env:
+          LINT: ${{ needs.build-and-test.result }}
+          TEST: ${{ needs.test.result }}
+          RUNTIME: ${{ needs.node-checks.result }}
+        run: |
+          {
+            echo "| Part | Result |"
+            echo "| --- | --- |"
+            echo "| lint + types | $LINT |"
+            echo "| test shards | $TEST |"
+            echo "| runtime checks | $RUNTIME |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for result in "$LINT" "$TEST" "$RUNTIME"; do
+            if [ "$result" != success ]; then
+              echo "::error::A required CI part ended with: $result"
+              exit 1
+            fi
+          done
