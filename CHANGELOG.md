@@ -48,12 +48,21 @@ until a new design replaces it; this name is independent of the product version.
   The list shows one update, and the reader shows it underneath its note.
 
 - Reports: an agent can name the milestone an open handed-over note's remaining
-  work is parked in (`milestone`, up to 80 characters, free text) with
-  `task_report_note_progress`; `progress` is optional now, one of the two is
-  required, an omitted field stays and `null` clears it. The list row shows the
-  first milestone at the right end of its second line, "+N" for more, and the
-  reader shows it under the note. `task_report_list` names them as
-  `note_milestones`. Closing or rewriting the note removes it.
+  work is parked in with `task_report_note_progress`: its title (`milestone`,
+  up to 80 characters, free text) and optionally its number
+  (`milestone_number`, 1 to 999999), which needs a title on the note; clearing
+  the title clears the number. `progress` is optional now and one field is
+  required; an omitted field stays and `null` clears it. The list row shows a
+  small pill per milestone at the right end of its second line ("M30", or the
+  shortened title without a number; three at most, then "+N"); pointing at
+  them or focusing the row opens a card naming each in full ("Milestone 30 ·
+  title"), and the reader shows it under the note. `task_report_list` names
+  them as `note_milestones` (`{title, number?}`, distinct). Closing or
+  rewriting the note removes them.
+
+- Reports: a handed-over report an agent has started on (a note done, or an
+  open note with progress or a milestone) shows "In progress" instead of
+  "Handed over"; "Handed over" stays for reports no agent has touched yet.
 
 - Reports view: a status filter in the head, between the project pick list
   and the search field. New, Question, In progress and Handed over are

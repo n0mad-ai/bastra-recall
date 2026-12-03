@@ -46,7 +46,27 @@ test("status: every derivation rule", () => {
     ],
     ["a draft → in_progress", base({ notes: [draft, done] }), [], { status: "in_progress" }],
     ["a draft beside a handed note → in_progress", base({ notes: [draft, handed] }), [], { status: "in_progress" }],
-    ["all handed, one open → handed", base({ notes: [handed, done] }), [], { status: "handed" }],
+    ["all handed, none closed, no update → handed", base({ notes: [handed, handed] }), [], { status: "handed" }],
+    // Daniel 03.12.2026: an agent has started on the handed-over notes
+    ["all handed, one closed → in_progress", base({ notes: [handed, done] }), [], { status: "in_progress" }],
+    [
+      "all handed, an open note with progress → in_progress",
+      base({ notes: [handed, { ...handed, progress: "wartet" }] }),
+      [],
+      { status: "in_progress" },
+    ],
+    [
+      "all handed, an open note with a milestone → in_progress",
+      base({ notes: [{ ...handed, milestone: "v1.4.0" }] }),
+      [],
+      { status: "in_progress" },
+    ],
+    [
+      "a note closed before hand-over existed is no start → handed",
+      base({ notes: [handed, { state: "done" }] }),
+      [],
+      { status: "handed" },
+    ],
     ["all notes closed → done", base({ notes: [done] }), [], { status: "done" }],
     ["all closed, put back to unread → done", base({ notes: [done], read_at: undefined }), [], { status: "done" }],
     [
@@ -362,7 +382,8 @@ test("sign-off: closing the last handed-over note marks the report read; the lis
   f.setNow(2_000);
   await f.agentCall("task_report_note_done", { id: report.id, note_id: first.id });
   let listed = await f.list();
-  assert.equal(listed.byId(report.id).status, "handed", "one note is still open");
+  assert.equal(listed.byId(report.id).status, "in_progress", "one note is still open, an agent has started");
+  assert.equal((await f.list(f.agentCall)).byId(report.id).status, "in_progress", "the agent sees the same");
   assert.equal(listed.byId(report.id).read_at, undefined, "no sign-off before the last note");
   assert.equal(listed.unread, 1);
 

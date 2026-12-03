@@ -186,8 +186,11 @@ test("#489: ein aufgegebener Arm schreibt die Wartezeit und, später, sein echte
   assert.equal(spaet[0].late, true, "sie ist als späte Stichprobe markiert — niemand hat sie gewartet");
   assert.equal(spaet[0].settled, true, "der Arm lieferte am Ende doch");
   assert.equal(spaet[0].deadline_ms, DEADLINE_MS);
+  // `settle_ms` zählt ab dem `await`, der Arm aber ab dem Abfeuern: Die Spanne dazwischen (der
+  // Überlapp, unter Last in der CI schon 49 ms) gehört zur vollen Dauer dazu.
+  const ueberlapp = Math.max(0, stages.vector_search_ms - stages.vector_wait_ms);
   assert.ok(
-    (spaet[0].settle_ms as number) >= ANTWORT_NACH_MS - 40,
-    `das echte Settle meldet die volle Dauer, nicht die Frist — war ${spaet[0].settle_ms} ms`
+    (spaet[0].settle_ms as number) + ueberlapp >= ANTWORT_NACH_MS - 40,
+    `das echte Settle meldet die volle Dauer, nicht die Frist — war ${spaet[0].settle_ms} ms nach ${ueberlapp} ms Überlapp`
   );
 });

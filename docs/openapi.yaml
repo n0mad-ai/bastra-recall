@@ -6416,6 +6416,12 @@
                     "type": "string",
                     "maxLength": 80,
                     "pattern": "\\S"
+                  },
+                  "milestone_number": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999999
                   }
                 },
                 "required": [

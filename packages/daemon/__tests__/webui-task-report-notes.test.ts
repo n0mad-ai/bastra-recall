@@ -855,17 +855,17 @@ test("an open handed-over note shows the agent’s intermediate update as text",
   assert.match(note.find("tk-an__reply")[0].textContent, /tk\.rep\.note\.progress.*wartet auf Messung/);
 });
 
-test("an open handed-over note names its milestone under the update, even without progress; a done note does not", async () => {
+test("an open handed-over note names its milestone and number under the update, even without progress; a done note does not", async () => {
   const m = await load();
   const notes = m.noteRows({
     notes: [
-      stored({ handed_at: 15, progress: "wartet", milestone: "v1.4.0" }),
+      stored({ handed_at: 15, progress: "wartet", milestone: "v1.4.0", milestone_number: 30 }),
       stored({ id: "22222222-2222-4222-8222-222222222222", handed_at: 15, milestone: "v1.5.0" }),
     ],
   });
   const { nodes } = m.annotateReport(rendered(), { notes });
   const [first, second] = nodes[1].find("tk-an__note");
-  assert.equal(first.find("tk-an__ms")[0].textContent, 'tk.rep.milestone {"m":"v1.4.0"}');
+  assert.equal(first.find("tk-an__ms")[0].textContent, 'tk.rep.milestoneNum {"n":30,"m":"v1.4.0"}');
   assert.match(first.find("tk-an__reply")[0].textContent, /wartet/);
   assert.equal(second.find("tk-an__rtext").length, 0, "no empty update line");
   assert.equal(second.find("tk-an__ms")[0].textContent, 'tk.rep.milestone {"m":"v1.5.0"}');

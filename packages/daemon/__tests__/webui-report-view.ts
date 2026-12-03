@@ -108,6 +108,7 @@ export async function view(notes: unknown[] = [], stored = new Map<string, strin
     },
     fmtAt: (at: number) => `@${at}`,
     annotateReport: (nodes: Node_[]) => ({ nodes, focus: null, toc: knobs.toc }),
+    setVars() {},
     ICON: { reports: "M0 0" },
     document: {
       activeElement: null,
@@ -138,6 +139,12 @@ export async function view(notes: unknown[] = [], stored = new Map<string, strin
     blocked: false,
     toc: { heads: [], asks: [] },
   };
+  // the reader's real milestone wording, which the row's card shares
+  const notesSource = await read("sections/tasks-report-notes.js");
+  context.milestoneText = runInNewContext(
+    `${/^export function milestoneText[\s\S]*?^}$/m.exec(notesSource)![0].replace(/^export /, "")}; milestoneText`,
+    { t: context.t }
+  );
   const v = runInNewContext(
     source +
       "\n({ R, notesUi, reportRows, deletedRows, openReport, openReports, closeReports, reportsRenderer, escapeReports, reportsOpen, matchReports, reportsArea, tasksLit, showCalendar, outlineTab, trackOutline, reportTickerItems })",

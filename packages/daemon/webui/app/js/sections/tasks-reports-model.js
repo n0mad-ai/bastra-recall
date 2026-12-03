@@ -6,11 +6,12 @@ import { codeLines } from "../views/code-lines.js";
 
 const str = (v) => typeof v === "string" && v.trim() !== "";
 const stringOrEmpty = (v) => (str(v) ? v : "");
-/** The non-empty strings of a list, else none. */
-const strings = (v) => (Array.isArray(v) ? v.filter(str) : []);
 const num = (v) => Number.isFinite(v) && v >= 0;
 /** A positive whole count, else 0. */
 const count = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
+/** The milestones of a list that carry a title; number 0 = none. */
+const milestones = (v) =>
+  Array.isArray(v) ? v.filter((m) => str(m?.title)).map((m) => ({ title: m.title, number: count(m.number) })) : [];
 
 /** One list row from the daemon, or null when its shape is off (external input). */
 function row(x) {
@@ -33,7 +34,7 @@ function row(x) {
     notesDone: Math.min(count(x.notes_done), count(x.notes_handed)),
     noteProgress: str(x.note_progress) ? x.note_progress : "",
     noteProgressRevision: str(x.note_progress_revision) ? x.note_progress_revision : "",
-    noteMilestones: strings(x.note_milestones),
+    noteMilestones: milestones(x.note_milestones),
     ...stateFields(x),
   };
 }
@@ -194,6 +195,7 @@ function note(x) {
     reply: str(x.reply) ? x.reply : "",
     progress: stringOrEmpty(x.progress),
     milestone: stringOrEmpty(x.milestone),
+    milestoneNumber: count(x.milestone_number),
   };
 }
 
@@ -304,7 +306,7 @@ export function stateOf(r) {
 /** Every state the filter offers, in its order: first those that wait on the owner, then the rest. */
 export const FILTER_STATES = ["new", "question", "in_progress", "handed", "read", "done", "outdated"];
 /** On by default. New and Question wait for the owner; In progress holds notes they have not handed over
- *  yet; Handed over is open with an agent and still owes them an answer. Read, done and outdated reports
+ *  yet or notes an agent has started on; Handed over is open with an agent and still owes them an answer. Read, done and outdated reports
  *  ask nothing of them. */
 export const ATTENTION = ["new", "question", "in_progress", "handed"];
 /** The list's groups in their order: the open reports, then one group per filed-away state. */
