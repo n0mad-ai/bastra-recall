@@ -34,11 +34,19 @@ function parser() {
     return p;
   })());
 }
-// Start the setup when the daemon (the only importer) loads this module, not in
+// Start the setup when a process loads this module (the daemon at boot, and the
+// bridge via daemon-jobs > stop-lane > stop-heuristics > bash-pre-analysis), not in
 // the first Bash command's gate: loading and compiling the grammar took 12-110 ms
 // on a loaded machine, inside that command's 150 ms rulebook budget, and the gate
 // failed open. A failed setup stays cached and every caller reports it as before.
 parser().catch(() => {});
+// CPU time this thread has used, in ms. The 50 ms budget bounds pathological input;
+// counted on the clock, a scheduler pause of a 0.5 ms parse used it up and left the
+// command ungated (#1797). Other threads (workers, libuv, GC helpers) do not count.
+function cpuMs(): number {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+}
 function literal(node: Node): string | null {
   if (node.type === "command_name") return node.namedChildren.length === 1 ? literal(node.namedChildren[0]) : null;
   if (node.type === "raw_string") return node.text.slice(1, -1);
@@ -243,11 +251,11 @@ export async function githubWriteActions(source: string): Promise<string[]> {
   try {
     const p = await parser(),
       actions = new Set<string>(),
-      deadline = Date.now() + 50;
+      deadline = cpuMs() + 50; // set after the await: the walk below is synchronous
     let visited = 0;
     const parse = (text: string, depth: number) => {
-      if (depth > 8 || Date.now() >= deadline) throw Error("shell parse budget");
-      const tree = p.parse(text, null, { progressCallback: () => Date.now() >= deadline });
+      if (depth > 8 || cpuMs() >= deadline) throw Error("shell parse budget");
+      const tree = p.parse(text, null, { progressCallback: () => cpuMs() >= deadline });
       if (!tree) throw Error("shell parse cancelled");
       try {
         if (tree.rootNode.hasError) throw Error("unsupported shell syntax");
@@ -259,7 +267,7 @@ export async function githubWriteActions(source: string): Promise<string[]> {
             if (name && body) definitions.set(name.text, body);
           }
         const visit = (node: Node, level: number) => {
-          if (++visited > 20000 || level > 128 || Date.now() >= deadline) throw Error("shell traversal budget");
+          if (++visited > 20000 || level > 128 || cpuMs() >= deadline) throw Error("shell traversal budget");
           if (node.type === "function_definition") return;
           if (node.type === "command") {
             const name = node.childForFieldName("name"),
