@@ -230,7 +230,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -383,7 +383,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -516,7 +516,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -711,7 +711,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -1201,7 +1201,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -1281,7 +1281,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -1433,7 +1433,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -1591,7 +1591,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -1735,7 +1735,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -1852,7 +1852,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -1996,7 +1996,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -2141,7 +2141,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -2286,7 +2286,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/usr/local/lib/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -2439,7 +2439,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/Users/jane/.npm/_npx/abc/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -2587,7 +2587,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/Users/jane/.npm/_npx/abc/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -2744,7 +2744,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "/Users/jane/.npm/_npx/abc/node_modules/@bastra-recall/daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -3010,7 +3010,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "C:\\\\Users\\\\Jane Doe\\\\AppData\\\\Roaming\\\\npm\\\\node_modules\\\\@bastra-recall\\\\daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -3166,7 +3166,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "C:\\\\Users\\\\Jane Doe\\\\AppData\\\\Roaming\\\\npm\\\\node_modules\\\\@bastra-recall\\\\daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -3332,7 +3332,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "C:\\\\Users\\\\Jane Doe\\\\AppData\\\\Roaming\\\\npm\\\\node_modules\\\\@bastra-recall\\\\daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
@@ -3507,7 +3507,7 @@ exports[`#1514 bastra update: output, seam order and exit codes per scenario 1`]
         "manifest",
         [
           "C:\\\\Users\\\\Jane Doe\\\\AppData\\\\Roaming\\\\npm\\\\node_modules\\\\@bastra-recall\\\\daemon",
-          "1.2.1"
+          "<version>"
         ]
       ],
       [
