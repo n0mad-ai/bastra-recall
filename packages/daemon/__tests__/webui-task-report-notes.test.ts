@@ -855,20 +855,34 @@ test("an open handed-over note shows the agent’s intermediate update as text",
   assert.match(note.find("tk-an__reply")[0].textContent, /tk\.rep\.note\.progress.*wartet auf Messung/);
 });
 
-test("an open handed-over note names its milestone and number under the update, even without progress; a done note does not", async () => {
+test("an open handed-over note names its milestone and label under the update, even without progress; a done note does not", async () => {
   const m = await load();
   const notes = m.noteRows({
     notes: [
-      stored({ handed_at: 15, progress: "wartet", milestone: "v1.4.0", milestone_number: 30 }),
+      stored({ handed_at: 15, progress: "wartet", milestone: "Messfenster", milestone_label: "P2" }),
       stored({ id: "22222222-2222-4222-8222-222222222222", handed_at: 15, milestone: "v1.5.0" }),
+      stored({
+        id: "33333333-3333-4333-8333-333333333333",
+        handed_at: 15,
+        milestone: "v1.4.0 — Traceable memory",
+        milestone_label: "1.4.0",
+      }),
+      // stored by an earlier build: the number is not shown
+      stored({ id: "44444444-4444-4444-8444-444444444444", handed_at: 15, milestone: "Fenster", milestone_number: 30 }),
     ],
   });
   const { nodes } = m.annotateReport(rendered(), { notes });
-  const [first, second] = nodes[1].find("tk-an__note");
-  assert.equal(first.find("tk-an__ms")[0].textContent, 'tk.rep.milestoneNum {"n":30,"m":"v1.4.0"}');
+  const [first, second, third, fourth] = nodes[1].find("tk-an__note");
+  assert.equal(first.find("tk-an__ms")[0].textContent, 'tk.rep.milestone {"m":"P2 · Messfenster"}');
   assert.match(first.find("tk-an__reply")[0].textContent, /wartet/);
   assert.equal(second.find("tk-an__rtext").length, 0, "no empty update line");
   assert.equal(second.find("tk-an__ms")[0].textContent, 'tk.rep.milestone {"m":"v1.5.0"}');
+  assert.equal(
+    third.find("tk-an__ms")[0].textContent,
+    'tk.rep.milestone {"m":"v1.4.0 — Traceable memory"}',
+    "the title already starts with the label"
+  );
+  assert.equal(fourth.find("tk-an__ms")[0].textContent, 'tk.rep.milestone {"m":"Fenster"}');
   const done = m.noteRows({ notes: [stored({ handed_at: 15, state: "done", done_at: 20, milestone: "v1.4.0" })] });
   assert.equal(m.annotateReport(rendered(), { notes: done }).nodes[1].find("tk-an__ms").length, 0);
 });

@@ -56,12 +56,15 @@ export function reportBlocksIn(nodes) {
 
 const sameAnchor = (edit, kind, index) => edit && edit.anchor.kind === kind && edit.anchor.index === index;
 
-/** A milestone in full: "Milestone 30 · Title", without a number "Milestone: Title"; `label` puts a
- *  colon after the number for the accessible name. The list row's card and the reader use it. */
-export function milestoneText(m, label = false) {
-  return m.number
-    ? t(label ? "tk.rep.milestoneNumLabel" : "tk.rep.milestoneNum", { n: m.number, m: m.title })
-    : t("tk.rep.milestone", { m: m.title });
+/** A milestone in full, "Milestone: 1.4.0 · Title". The label is left out when the title already
+ *  begins with it, alone or after a "v" ("v1.4.0 — …"), and no letter, digit or "." follows there. The
+ *  list row's card, its accessible name and the reader use it. */
+export function milestoneText(m) {
+  const title = m.title.toLowerCase();
+  const label = m.label.toLowerCase();
+  const at = title.startsWith(label) ? label.length : title.startsWith(`v${label}`) ? label.length + 1 : -1;
+  const named = !label || (at >= 0 && !/[\p{L}\p{N}.]/u.test(title.charAt(at)));
+  return t("tk.rep.milestone", { m: named ? m.title : `${m.label} · ${m.title}` });
 }
 
 /** One saved note: state badge, time, quiet text actions; the agent's reply under it once done. */
@@ -69,7 +72,7 @@ function savedNote(n, ui) {
   const state = n.done ? "done" : n.draft ? "draft" : "open";
   const agentText = n.done ? n.reply : n.draft ? "" : n.progress;
   const milestone = n.done || n.draft ? "" : n.milestone;
-  const ms = { title: milestone, number: n.milestoneNumber };
+  const ms = { title: milestone, label: n.milestoneLabel };
   return h(
     "div.tk-an__note",
     { cls: `is-${state}` },

@@ -6417,11 +6417,11 @@
                     "maxLength": 80,
                     "pattern": "\\S"
                   },
-                  "milestone_number": {
+                  "milestone_label": {
                     "nullable": true,
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 999999
+                    "type": "string",
+                    "maxLength": 12,
+                    "pattern": "\\S"
                   }
                 },
                 "required": [

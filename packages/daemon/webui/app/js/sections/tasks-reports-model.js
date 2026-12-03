@@ -9,9 +9,11 @@ const stringOrEmpty = (v) => (str(v) ? v : "");
 const num = (v) => Number.isFinite(v) && v >= 0;
 /** A positive whole count, else 0. */
 const count = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
-/** The milestones of a list that carry a title; number 0 = none. */
+/** The milestones of a list that carry a title; label "" = none. */
 const milestones = (v) =>
-  Array.isArray(v) ? v.filter((m) => str(m?.title)).map((m) => ({ title: m.title, number: count(m.number) })) : [];
+  Array.isArray(v)
+    ? v.filter((m) => str(m?.title)).map((m) => ({ title: m.title, label: stringOrEmpty(m.label) }))
+    : [];
 
 /** One list row from the daemon, or null when its shape is off (external input). */
 function row(x) {
@@ -195,7 +197,7 @@ function note(x) {
     reply: str(x.reply) ? x.reply : "",
     progress: stringOrEmpty(x.progress),
     milestone: stringOrEmpty(x.milestone),
-    milestoneNumber: count(x.milestone_number),
+    milestoneLabel: stringOrEmpty(x.milestone_label),
   };
 }
 

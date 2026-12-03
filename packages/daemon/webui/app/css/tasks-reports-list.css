@@ -53,24 +53,30 @@
 .tk-rv .mb-row__meta:has(> .tk-rv__ms) {
   grid-column: 2 / -1;
 }
-/* project and origin give way only when the line runs out of room, the origin first, so the project
- * stays readable; the pills stay whole */
+/* the pills come first: project and origin only fill the room the pills leave (basis 0, grown up to
+ * their own width), the project before the origin, so it stays readable; only once both are gone do
+ * the pills give way, each cut with "…" (the card names them in full) */
 .tk-rv .mb-row__meta:has(> .tk-rv__ms) > span:not([class]) {
+  flex: 9999 1 0;
+  max-width: max-content;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .tk-rv .mb-row__meta > span:not([class]):has(+ .tk-rv__ms) {
-  flex-shrink: 9999;
+  flex-grow: 1;
 }
 .tk-rv__ms {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   gap: 4px;
   margin-left: auto;
 }
-/* quiet information, not a state: the line tint without a border, "M30" or a title cut with "…" */
+/* quiet information, not a state: the line tint without a border, the label ("1.4.0") or a title cut with "…" */
 .tk-rv__pill {
+  flex: 0 1 auto;
+  min-width: 3ch;
   max-width: 16ch;
   padding: 1px 5px 0;
   overflow: hidden;
@@ -79,16 +85,19 @@
   color: var(--ink-soft);
 }
 .tk-rv__pill.is-more {
+  flex: none;
+  min-width: 0;
   padding-inline: 1px;
   background: none;
   color: var(--muted);
 }
 /* the full names, on pointing at the pills or focusing the row: fixed (js/sections/tasks-reports.js
- * placeCard sets the place), so no scroll box cuts it; it opens leftwards from the pills' right edge */
+ * placeCard sets the place), so no scroll box cuts it; it opens leftwards from the pills' right edge,
+ * but not past the list's left edge */
 .tk-rv__mscard {
   position: fixed;
   top: var(--ms-y, 0px);
-  right: var(--ms-x, 0px);
+  left: var(--ms-x, 0px);
   z-index: 20;
   display: none;
   flex-direction: column;

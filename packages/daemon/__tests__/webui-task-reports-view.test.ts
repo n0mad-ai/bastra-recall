@@ -676,23 +676,24 @@ test("a row measures completed handed-over notes and shows the current progress 
   assert.equal(one(row, "tk-an__count").textContent, 'tk.rep.note.drafts {"n":1}');
 });
 
-test("a row shows a pill per milestone, 'M30' or the title, three then '+N', and a card naming each in full", async () => {
+test("a row shows a pill per milestone, its label or the title, three then '+N', and a card naming each in full", async () => {
   const { v, host, context } = await view();
   const handed = { status: "handed", notes_open: 1, notes_handed: 2, notes_done: 1 };
   const long = "Measurement windows — non-blocking";
+  const traceable = "v1.4.0 — Traceable memory and handoffs";
   (context.data as { reports: unknown }).reports = v.reportRows({
     reports: [
       // an agent has started (Daniel 03.12.2026): the daemon says in_progress, the pill says where the rest waits
-      { ...REPORTS[0], ...handed, status: "in_progress", note_milestones: [{ title: long, number: 30 }] },
+      { ...REPORTS[0], ...handed, status: "in_progress", note_milestones: [{ title: traceable, label: "1.4.0" }] },
       {
         ...REPORTS[1],
         ...handed,
         note_milestones: [
-          { title: "a", number: 1 },
+          { title: "a", label: "Messfenster" },
           { title: long },
-          { title: "c", number: 3 },
-          { title: "d", number: 4 },
-          { title: "", number: 5 },
+          { title: "P2 backlog", label: "P2" },
+          { title: "1.4.0 Beta", label: "1.4" },
+          { title: "", label: "x" },
         ],
       },
       { ...REPORTS[2], ...handed },
@@ -703,35 +704,39 @@ test("a row shows a pill per milestone, 'M30' or the title, three then '+N', and
   const ms = one(one_, "tk-rv__ms");
   assert.deepEqual(
     byClass(ms, "tk-rv__pill").map((n) => n.textContent),
-    ["M30"]
+    ["1.4.0"],
+    "the label verbatim"
   );
   assert.equal(one(one_, "mb-row__meta").children.at(-1), ms, "the meta line's last entry");
   assert.equal(one(one_, "mb-row__ai").textContent, "tk.rep.inWork");
-  assert.equal(ms.attrs["aria-label"], `tk.rep.milestoneNumLabel {"n":30,"m":"${long}"}`);
+  assert.equal(ms.attrs["aria-label"], `tk.rep.milestone {"m":"${traceable}"}`);
   assert.equal(ms.attrs.title, "", "the row's date tooltip does not cover the card");
   const card = one(ms, "tk-rv__mscard");
   assert.equal(card.attrs["aria-hidden"], "true");
   assert.deepEqual(
     card.children.map((n) => n.textContent),
-    [`tk.rep.milestoneNum {"n":30,"m":"${long}"}`]
+    [`tk.rep.milestone {"m":"${traceable}"}`],
+    "the title starts with 'v' and the label: not repeated"
   );
 
   const many = one(four, "tk-rv__ms");
   assert.deepEqual(
     byClass(many, "tk-rv__pill").map((n) => n.textContent),
-    ["M1", long, "M3", "+1"],
-    "without a number the title (cut in CSS); an entry without a title is not counted"
+    ["Messfenster", long, "P2", "+1"],
+    "without a label the title (cut in CSS); an entry without a title is not counted"
   );
+  const names = [
+    'tk.rep.milestone {"m":"Messfenster · a"}',
+    `tk.rep.milestone {"m":"${long}"}`,
+    'tk.rep.milestone {"m":"P2 backlog"}',
+    'tk.rep.milestone {"m":"1.4 · 1.4.0 Beta"}',
+  ];
   assert.deepEqual(
     one(many, "tk-rv__mscard").children.map((n) => n.textContent),
-    [
-      'tk.rep.milestoneNum {"n":1,"m":"a"}',
-      `tk.rep.milestone {"m":"${long}"}`,
-      'tk.rep.milestoneNum {"n":3,"m":"c"}',
-      'tk.rep.milestoneNum {"n":4,"m":"d"}',
-    ],
-    "the card names all of them"
+    names,
+    "the card names all of them; a label the title only begins with in part stays"
   );
+  assert.equal(many.attrs["aria-label"], names.join("; "));
   assert.equal(byClass(none, "tk-rv__ms").length, 0);
 });
 

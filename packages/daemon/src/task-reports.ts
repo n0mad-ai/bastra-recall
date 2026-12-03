@@ -60,7 +60,8 @@ export const NOTE_MAX_CHARS = 4000;
 const REPLY_MAX_CHARS = 1000;
 const PROGRESS_MAX_CHARS = 200;
 const MILESTONE_MAX_CHARS = 80;
-const milestoneNumber = z.number().int().min(1).max(999_999);
+/** The version or short name people call the milestone by ("1.4.0", "2.0", "P2"). */
+const MILESTONE_LABEL_MAX_CHARS = 12;
 /** The block kinds the reading view lets the owner annotate. */
 const NOTE_KINDS = ["heading", "paragraph", "item", "row"] as const;
 /** Where a note sits: the block's kind, its running number among the annotatable
@@ -76,18 +77,18 @@ const noteAddInput = z.strictObject({ id: z.string().uuid(), anchor: anchorInput
 const noteEditInput = z.strictObject({ ...noteRef, text: line(NOTE_MAX_CHARS) });
 const noteDeleteInput = z.strictObject(noteRef);
 const noteDoneInput = z.strictObject({ ...noteRef, reply: line(REPLY_MAX_CHARS).optional() });
-/** Progress, milestone (its title and number) or both: an omitted field stays as it is, null clears it;
- * one field is required (stated in the schema as for markInput: no other field is allowed). A number
- * needs a title on the note once the call is applied; clearing the title clears the number. */
+/** Progress, milestone (its title and label) or both: an omitted field stays as it is, null clears it;
+ * one field is required (stated in the schema as for markInput: no other field is allowed). A label
+ * needs a title on the note once the call is applied; clearing the title clears the label. */
 const noteProgressInput = z
   .strictObject({
     ...noteRef,
     progress: line(PROGRESS_MAX_CHARS).nullable().optional(),
     milestone: line(MILESTONE_MAX_CHARS).nullable().optional(),
-    milestone_number: milestoneNumber.nullable().optional(),
+    milestone_label: line(MILESTONE_LABEL_MAX_CHARS).nullable().optional(),
   })
   .meta({ minProperties: 3 })
-  .refine((m) => m.progress !== undefined || m.milestone !== undefined || m.milestone_number !== undefined, {
+  .refine((m) => m.progress !== undefined || m.milestone !== undefined || m.milestone_label !== undefined, {
     message: "progress or milestone is required",
   });
 export const TASK_REPORT_INPUTS = {
@@ -126,8 +127,9 @@ const noteShape = {
   progress: z.string().optional(),
   /** The milestone the agent assigned the remaining work to (free text, nothing is looked up). */
   milestone: z.string().optional(),
-  /** The milestone's number, only next to its title. */
-  milestone_number: milestoneNumber.optional(),
+  /** The milestone's version or short name, only next to its title. A `milestone_number` stored
+   * before the label replaced it stays in the record like any unknown field and is never shown. */
+  milestone_label: z.string().optional(),
   done_by: z.string().optional(),
 };
 const noteSchema = z.looseObject({ ...noteShape, anchor: z.looseObject(anchorShape) });
@@ -351,14 +353,14 @@ function meta(r: TaskReport, owner: boolean) {
   const done = handed.filter((n) => n.state === "done").length;
   const updates = handed.filter((n) => n.state === "open" && (n.progress || n.milestone));
   const progress = updates.find((n) => n.progress)?.progress;
-  // distinct by title and number, in note order
+  // distinct by title and label, in note order
   const milestones = new Map(
     updates.flatMap((n) =>
       n.milestone
         ? [
             [
-              JSON.stringify([n.milestone, n.milestone_number]),
-              { title: n.milestone, ...(n.milestone_number === undefined ? {} : { number: n.milestone_number }) },
+              JSON.stringify([n.milestone, n.milestone_label]),
+              { title: n.milestone, ...(n.milestone_label === undefined ? {} : { label: n.milestone_label }) },
             ] as const,
           ]
         : []
@@ -391,7 +393,7 @@ function meta(r: TaskReport, owner: boolean) {
             .update(
               JSON.stringify(
                 updates.map((n) =>
-                  n.milestone ? [n.id, n.progress, n.milestone, n.milestone_number] : [n.id, n.progress]
+                  n.milestone ? [n.id, n.progress, n.milestone, n.milestone_label] : [n.id, n.progress]
                 )
               )
             )
@@ -570,7 +572,7 @@ function editNote(ctx: ReportContext, principal: TaskPrincipal, raw: unknown) {
     delete note.reply;
     delete note.progress;
     delete note.milestone;
-    delete note.milestone_number;
+    delete note.milestone_label;
     delete note.done_by;
   });
 }
@@ -586,7 +588,7 @@ function finishNote(ctx: ReportContext, principal: TaskPrincipal, raw: unknown) 
     note.done_by = principal.actor_id;
     delete note.progress;
     delete note.milestone;
-    delete note.milestone_number;
+    delete note.milestone_label;
     if (input.reply === undefined) delete note.reply;
     else note.reply = cleanBody(input.reply);
     // The agent's sign-off on the last handed-over note: the report counts as read (Daniel 18.11.2026).
@@ -599,19 +601,19 @@ function setNoteProgress(ctx: ReportContext, principal: TaskPrincipal, raw: unkn
   const input = noteProgressInput.parse(raw);
   return changeNote(ctx, principal, input, (note) => {
     if (note.state !== "open" || isDraft(note)) throw noteNotFound();
-    const next = { progress: note.progress, milestone: note.milestone };
-    for (const key of ["progress", "milestone"] as const) {
+    const keys = ["progress", "milestone", "milestone_label"] as const;
+    const next = { progress: note.progress, milestone: note.milestone, milestone_label: note.milestone_label };
+    for (const key of keys) {
       if (input[key] === undefined) continue;
       next[key] = (input[key] === null ? "" : cleanBody(input[key]).replace(/\s+/g, " ").trim()) || undefined;
     }
-    if (typeof input.milestone_number === "number" && !next.milestone)
-      throw Object.assign(new Error("milestone_number needs a milestone"), { code: "validation" });
-    for (const key of ["progress", "milestone"] as const) {
+    if (typeof input.milestone_label === "string" && !next.milestone)
+      throw Object.assign(new Error("milestone_label needs a milestone"), { code: "validation" });
+    if (!next.milestone) next.milestone_label = undefined;
+    for (const key of keys) {
       if (next[key]) note[key] = next[key];
       else delete note[key];
     }
-    if (input.milestone_number === null || !note.milestone) delete note.milestone_number;
-    else if (input.milestone_number !== undefined) note.milestone_number = input.milestone_number;
   });
 }
 
