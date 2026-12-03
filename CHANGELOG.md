@@ -6,8 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-The next planned product release is **1.3.0**. The interface remains **UI Version 2**
-until a new design replaces it; this name is independent of the product version.
+## [1.3.0] — 2026-12-03
+
+The interface remains **UI Version 2** until a new design replaces it; this name is
+independent of the product version.
 
 ### Added
 
@@ -5097,7 +5099,8 @@ edges. Dogfooded daily against a real vault.
 - CI (GitHub Actions): `npm ci` → build → type-check → test on a Node 20/22
   matrix, on every push and PR.
 
-[Unreleased]: https://github.com/n0mad-ai/bastra-recall/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/n0mad-ai/bastra-recall/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/n0mad-ai/bastra-recall/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/n0mad-ai/bastra-recall/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/n0mad-ai/bastra-recall/compare/v1.1.8...v1.2.0
 [1.1.8]: https://github.com/n0mad-ai/bastra-recall/compare/v1.1.1...v1.1.8
