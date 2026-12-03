@@ -98,6 +98,25 @@ export async function publishNative(input: unknown, directory = PANEL_DIR): Prom
   await rename(tmp, file);
 }
 
+/**
+ * Claude Code's own row for an Esc interrupt: a user row whose content is exactly one text block with one of these
+ * fixed client protocol markers, not user text. Esc writes no `turn_duration` row and fires no Stop hook, so this
+ * row is the only turn end in the transcript. A prompt typed as exactly this text ends the turn early only until
+ * the next assistant row, which resumes it.
+ */
+const INTERRUPT_MARKERS = new Set(["[Request interrupted by user]", "[Request interrupted by user for tool use]"]);
+type TurnRow = { type?: unknown; subtype?: unknown; message?: { content?: unknown } };
+const isInterrupt = (row: TurnRow): boolean => {
+  const content = row.message?.content;
+  return (
+    row.type === "user" &&
+    Array.isArray(content) &&
+    content.length === 1 &&
+    content[0]?.type === "text" &&
+    INTERRUPT_MARKERS.has(content[0].text)
+  );
+};
+
 export class ClaudeCalls {
   searches = 0;
   hits = 0;
@@ -114,7 +133,7 @@ export class ClaudeCalls {
   pendingTools = new Map<string, string>();
   private doneTools = new Set<string>();
   pending = new Map<string, { name: string; at: number }>();
-  /** Claude Code closed the turn in the transcript. It writes this on Esc too, where no Stop hook fires. */
+  /** Claude Code closed the turn in the transcript: `turn_duration`, or its interrupt marker on Esc (no Stop hook). */
   private turnOver = false;
   private seen = new Set<string>();
   constructor(readonly session: string) {}
@@ -122,9 +141,9 @@ export class ClaudeCalls {
   ended(byHook: boolean): boolean {
     return byHook || this.turnOver;
   }
-  private trackTurn(row: { type?: unknown; subtype?: unknown }): void {
+  private trackTurn(row: TurnRow): void {
     if (row.type === "system" && row.subtype === "turn_duration") this.turnOver = true;
-    if (row.type === "user" || row.type === "assistant") this.turnOver = false;
+    else if (row.type === "user" || row.type === "assistant") this.turnOver = isInterrupt(row);
   }
   accept(row: any): void {
     if (row?.sessionId !== this.session || row.isSidechain || row.isMeta) return;
