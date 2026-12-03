@@ -207,6 +207,8 @@ Each note stores its anchor — the block kind (`heading`, `paragraph`, `item`, 
 
 An agent posts an interim update with `task_report_note_progress({id, note_id, progress})`. Use one short sentence, up to 200 characters, to say what is pending, or pass `null` to clear the update. The note stays open and handed over. Its `progress` field is the agent's own update and is cleaned like a reply, shown below the note, and removed when the note is closed or rewritten. The report list shows how many handed-over notes are complete. `notes_done` counts the completed subset of `notes_handed`, and `note_progress` shows an update from an open handed-over note when one is set. The reader uses `note_progress_revision` to detect changes to any of the report's updates.
 
+When the remaining work waits in a later milestone, the agent names it with `task_report_note_progress({id, note_id, milestone})`: free text up to 80 characters, for example `v1.4.0`; Recall looks nothing up. `progress` and `milestone` are both optional, but one of them is required; an omitted field stays as it is and `null` clears it. The milestone is cleaned like the update and removed with it. `task_report_list` lists the distinct milestones of open handed-over notes as `note_milestones`; the list row shows the first one at the right end of its second line (with "+N" for more), and the reader shows it under the note.
+
 ### Questions with answer options
 
 An agent can ask the user a question in a report and offer answers. The question is a list item or a paragraph that ends with the options in a fixed syntax: `[?`, the options separated by `|`, then `]`.

@@ -49,6 +49,7 @@ test("rows: unread first, newest first, broken entries dropped", async () => {
     notesDone: 0,
     noteProgress: "",
     noteProgressRevision: "",
+    noteMilestones: [],
     status: null,
     followUp: null,
     followUpOf: null,

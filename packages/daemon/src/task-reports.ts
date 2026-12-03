@@ -59,6 +59,7 @@ const markInput = z
 export const NOTE_MAX_CHARS = 4000;
 const REPLY_MAX_CHARS = 1000;
 const PROGRESS_MAX_CHARS = 200;
+const MILESTONE_MAX_CHARS = 80;
 /** The block kinds the reading view lets the owner annotate. */
 const NOTE_KINDS = ["heading", "paragraph", "item", "row"] as const;
 /** Where a note sits: the block's kind, its running number among the annotatable
@@ -74,7 +75,18 @@ const noteAddInput = z.strictObject({ id: z.string().uuid(), anchor: anchorInput
 const noteEditInput = z.strictObject({ ...noteRef, text: line(NOTE_MAX_CHARS) });
 const noteDeleteInput = z.strictObject(noteRef);
 const noteDoneInput = z.strictObject({ ...noteRef, reply: line(REPLY_MAX_CHARS).optional() });
-const noteProgressInput = z.strictObject({ ...noteRef, progress: line(PROGRESS_MAX_CHARS).nullable() });
+/** Progress, milestone or both: an omitted field stays as it is, null clears it; one of the two is
+ * required (stated in the schema as for markInput: no other field is allowed). */
+const noteProgressInput = z
+  .strictObject({
+    ...noteRef,
+    progress: line(PROGRESS_MAX_CHARS).nullable().optional(),
+    milestone: line(MILESTONE_MAX_CHARS).nullable().optional(),
+  })
+  .meta({ minProperties: 3 })
+  .refine((m) => m.progress !== undefined || m.milestone !== undefined, {
+    message: "progress or milestone is required",
+  });
 export const TASK_REPORT_INPUTS = {
   task_report_save: taskReportSaveInput,
   task_report_list: listInput,
@@ -109,6 +121,8 @@ const noteShape = {
   reply: z.string().optional(),
   /** An agent's interim update for the owner while the handed-over note remains open. */
   progress: z.string().optional(),
+  /** The milestone the agent assigned the remaining work to (free text, nothing is looked up). */
+  milestone: z.string().optional(),
   done_by: z.string().optional(),
 };
 const noteSchema = z.looseObject({ ...noteShape, anchor: z.looseObject(anchorShape) });
@@ -330,7 +344,9 @@ function meta(r: TaskReport, owner: boolean) {
   const drafts = notes.filter(isDraft).length;
   const handed = notes.filter((n) => n.handed_at !== undefined);
   const done = handed.filter((n) => n.state === "done").length;
-  const updates = handed.filter((n) => n.state === "open" && n.progress);
+  const updates = handed.filter((n) => n.state === "open" && (n.progress || n.milestone));
+  const progress = updates.find((n) => n.progress)?.progress;
+  const milestones = [...new Set(updates.flatMap((n) => (n.milestone ? [n.milestone] : [])))];
   return {
     id: r.id,
     title: r.title,
@@ -347,13 +363,17 @@ function meta(r: TaskReport, owner: boolean) {
     ...(open === 0 ? {} : { notes_open: open }),
     ...(drafts === 0 ? {} : { notes_draft: drafts }),
     ...(handed.length === 0 ? {} : { notes_handed: handed.length, notes_done: done }),
+    ...(progress === undefined ? {} : { note_progress: progress }),
+    ...(milestones.length === 0 ? {} : { note_milestones: milestones }),
     ...(updates.length === 0
       ? {}
       : {
-          note_progress: updates[0]!.progress,
-          // The reader can refresh when even an update omitted from the row changes.
+          // The reader can refresh when even an update omitted from the row changes; a note without a
+          // milestone hashes as before milestones existed.
           note_progress_revision: createHash("sha256")
-            .update(JSON.stringify(updates.map((n) => [n.id, n.progress])))
+            .update(
+              JSON.stringify(updates.map((n) => (n.milestone ? [n.id, n.progress, n.milestone] : [n.id, n.progress])))
+            )
             .digest("hex"),
         }),
   };
@@ -528,6 +548,7 @@ function editNote(ctx: ReportContext, principal: TaskPrincipal, raw: unknown) {
     delete note.done_at;
     delete note.reply;
     delete note.progress;
+    delete note.milestone;
     delete note.done_by;
   });
 }
@@ -542,6 +563,7 @@ function finishNote(ctx: ReportContext, principal: TaskPrincipal, raw: unknown) 
     note.done_at = (ctx.now ?? Date.now)();
     note.done_by = principal.actor_id;
     delete note.progress;
+    delete note.milestone;
     if (input.reply === undefined) delete note.reply;
     else note.reply = cleanBody(input.reply);
     // The agent's sign-off on the last handed-over note: the report counts as read (Daniel 18.11.2026).
@@ -554,9 +576,12 @@ function setNoteProgress(ctx: ReportContext, principal: TaskPrincipal, raw: unkn
   const input = noteProgressInput.parse(raw);
   return changeNote(ctx, principal, input, (note) => {
     if (note.state !== "open" || isDraft(note)) throw noteNotFound();
-    const progress = input.progress === null ? "" : cleanBody(input.progress).replace(/\s+/g, " ").trim();
-    if (progress) note.progress = progress;
-    else delete note.progress;
+    for (const key of ["progress", "milestone"] as const) {
+      if (input[key] === undefined) continue;
+      const text = input[key] === null ? "" : cleanBody(input[key]).replace(/\s+/g, " ").trim();
+      if (text) note[key] = text;
+      else delete note[key];
+    }
   });
 }
 

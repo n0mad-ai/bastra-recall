@@ -6387,7 +6387,7 @@
       "post": {
         "operationId": "local_post_task_report_note_progress",
         "summary": "local post task report note progress",
-        "description": "Local-only tasks; mapped task credential and loopback Host required. Persisted commitment. Mapped credential required. Agents manage all levels. Rearm stays unarmed. User instruction/Yes authorizes execution (user-directed provenance: program, session, wording). No extra approval. Set a...",
+        "description": "Local-only tasks; mapped task credential and loopback Host required. Persisted commitment. Mapped credential required. Agents manage all levels. Rearm stays unarmed. User instruction/Yes authorizes execution (user-directed provenance: program, session, wording). No extra approval. Updat...",
         "requestBody": {
           "required": true,
           "content": {
@@ -6410,14 +6410,20 @@
                     "type": "string",
                     "maxLength": 200,
                     "pattern": "\\S"
+                  },
+                  "milestone": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 80,
+                    "pattern": "\\S"
                   }
                 },
                 "required": [
                   "id",
-                  "note_id",
-                  "progress"
+                  "note_id"
                 ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "minProperties": 3
               }
             }
           }

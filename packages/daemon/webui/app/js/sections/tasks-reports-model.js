@@ -6,6 +6,8 @@ import { codeLines } from "../views/code-lines.js";
 
 const str = (v) => typeof v === "string" && v.trim() !== "";
 const stringOrEmpty = (v) => (str(v) ? v : "");
+/** The non-empty strings of a list, else none. */
+const strings = (v) => (Array.isArray(v) ? v.filter(str) : []);
 const num = (v) => Number.isFinite(v) && v >= 0;
 /** A positive whole count, else 0. */
 const count = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
@@ -31,6 +33,7 @@ function row(x) {
     notesDone: Math.min(count(x.notes_done), count(x.notes_handed)),
     noteProgress: str(x.note_progress) ? x.note_progress : "",
     noteProgressRevision: str(x.note_progress_revision) ? x.note_progress_revision : "",
+    noteMilestones: strings(x.note_milestones),
     ...stateFields(x),
   };
 }
@@ -190,6 +193,7 @@ function note(x) {
     doneAt: num(x.done_at) ? x.done_at : null,
     reply: str(x.reply) ? x.reply : "",
     progress: stringOrEmpty(x.progress),
+    milestone: stringOrEmpty(x.milestone),
   };
 }
 
