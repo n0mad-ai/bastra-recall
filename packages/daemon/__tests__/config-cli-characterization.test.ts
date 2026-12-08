@@ -6,7 +6,11 @@
  * Each case runs against its own temp HOME; the home path is replaced by <HOME>,
  * the per-run test port by <PORT>.
  * The expected results live in fixtures/config-cli-golden.json. To record them
- * again after a deliberate output change: BASTRA_GOLDEN_WRITE=1 and run this file.
+ * again after a deliberate output change, run this file with BASTRA_GOLDEN_WRITE=1
+ * and BASTRA_TEST_KEEP_ENV=1: scripts/test-env.mjs drops every BASTRA_* input
+ * otherwise, the write switch included. KEEP_ENV keeps the whole shell
+ * environment, so unset other BASTRA_* variables (BASTRA_TASKS, …) for that run
+ * and check that the diff holds only the intended change.
  *
  * Not covered here: `set assistant.name` (it starts the address setup; see the
  * address tests).
