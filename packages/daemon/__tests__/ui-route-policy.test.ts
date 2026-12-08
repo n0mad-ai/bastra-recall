@@ -11,7 +11,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { IncomingMessage } from "node:http";
+import { IncomingMessage } from "node:http";
+import { Socket } from "node:net";
 import { UI_LOGIN_ASSETS, UI_ROUTE_POLICY, uiRouteEntry, uiRoutePolicy } from "../src/ui-route-policy.js";
 import { classifyUiRequest } from "../src/ui-auth-gate.js";
 import { resolveWebUiDir } from "../src/webui.js";
@@ -55,6 +56,7 @@ test("through the tunnel these stay 403, with and without a session", () => {
   const localOnly = UI_ROUTE_POLICY.filter((e) => e.localOnly).map((e) => e.path);
   assert.deepEqual(localOnly.sort(), [
     "/ui/assistant-address",
+    "/ui/assistant-address/refresh",
     "/ui/auth/setup",
     "/ui/fs",
     "/ui/import-vault",
@@ -70,11 +72,26 @@ test("through the tunnel these stay 403, with and without a session", () => {
     assert.equal(uiRoutePolicy(path.split("?")[0]!).localOnly, true, path);
   // No open entry may shadow a local-only one.
   assert.equal(uiRoutePolicy("/ui/auth/setup").localOnly, true);
+  // The CLI's refresh (#1571) is open and local-only; everything else under
+  // /ui/assistant-address still needs a session.
+  assert.deepEqual(uiRoutePolicy("/ui/assistant-address/refresh"), {
+    path: "/ui/assistant-address/refresh",
+    access: "open",
+    localOnly: true,
+  });
+  for (const path of ["/ui/assistant-address", "/ui/assistant-address/", "/ui/assistant-address/refresh/x"])
+    assert.equal(uiRoutePolicy(path).access, "session", path);
 });
 
-test("only the sign-in routes and the sign-in page's files are open", () => {
+test("only the sign-in routes, the sign-in page's files and the CLI's address refresh are open", () => {
   const open = UI_ROUTE_POLICY.filter((e) => e.access === "open" && !UI_LOGIN_ASSETS.includes(e)).map((e) => e.path);
-  assert.deepEqual(open.sort(), ["/ui/auth/login", "/ui/auth/setup", "/ui/auth/state", "/ui/login"]);
+  assert.deepEqual(open.sort(), [
+    "/ui/assistant-address/refresh",
+    "/ui/auth/login",
+    "/ui/auth/setup",
+    "/ui/auth/state",
+    "/ui/login",
+  ]);
   assert.deepEqual(
     UI_ROUTE_POLICY.filter((e) => e.background)
       .map((e) => e.path)
@@ -109,7 +126,11 @@ test("the open static files are exactly what the sign-in page loads", async () =
 });
 
 function fakeRequest(url: string, headers: Record<string, string>, remoteAddress = "127.0.0.1"): IncomingMessage {
-  return { url, headers, socket: { remoteAddress } } as unknown as IncomingMessage;
+  const req = new IncomingMessage(new Socket());
+  req.url = url;
+  req.headers = headers;
+  Object.defineProperty(req.socket, "remoteAddress", { value: remoteAddress });
+  return req;
 }
 
 test("classifyUiRequest: only the exact tunnel shape is public-ui", () => {

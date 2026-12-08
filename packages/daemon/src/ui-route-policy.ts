@@ -3,7 +3,8 @@
  * (ui-auth-gate.ts). The table is the single place to look:
  *
  * - access "open": reachable without a session (the sign-in page, its static
- *   files, the sign-in state, the sign-in and the first-account setup).
+ *   files, the sign-in state, the sign-in, the first-account setup and the
+ *   CLI's local assistant-address refresh).
  * - access "session": needs a valid session once an account exists. Without a
  *   session a page navigation is sent to /ui/login, a data route answers 401.
  * - localOnly: refused with 403 through the tunnel ("public-ui"), with or
@@ -58,6 +59,10 @@ export const UI_ROUTE_POLICY: readonly UiRoutePolicy[] = [
   ...UI_LOGIN_ASSETS,
   // Local only: settings, assistant address, folder picker and folder import.
   { path: "/ui/settings", prefix: true, access: "session", localOnly: true },
+  // #1571: the CLI calls refresh without a session after an address change
+  // (notifyAssistantAddressDaemon); the answer is the address status only.
+  // Must stay before the prefix entry; localOnly keeps it 403 through the tunnel.
+  { path: "/ui/assistant-address/refresh", access: "open", localOnly: true },
   { path: "/ui/assistant-address", prefix: true, access: "session", localOnly: true },
   { path: "/ui/fs", prefix: true, access: "session", localOnly: true },
   { path: "/ui/import-vault", prefix: true, access: "session", localOnly: true },

@@ -304,7 +304,7 @@ test("Abnahme 9: malformed, multi-byte and oversized cookies and credentials are
       assert.ok(res.status === 401 || res.status === 431, `${cookie.slice(0, 30)}: ${res.status}`);
     }
     const post = (path: string, body: string | Buffer, extra: Record<string, string> = {}) =>
-      call(port, "POST", path, local(port, { ...JSON_TYPE, ...extra }), body as string);
+      call(port, "POST", path, local(port, { ...JSON_TYPE, ...extra }), body);
     for (const body of [
       "null",
       "false",
@@ -338,7 +338,7 @@ test("Abnahme 9: malformed, multi-byte and oversized cookies and credentials are
       Buffer.from('xxxxxxxxxxxxxxxx"}'),
     ]);
     stores().throttle.unlock();
-    assert.equal((await post("/ui/auth/login", bytes as unknown as string)).status, 401);
+    assert.equal((await post("/ui/auth/login", bytes)).status, 401);
     // The same for the password change and setup bodies.
     stores().throttle.unlock();
     const mac = await signIn(port, "local");
@@ -431,4 +431,34 @@ test("Abnahme 10: export and logs carry no password, password check value or ses
     process.stderr.write = saved.err;
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("#1571: the CLI's address refresh works on the Mac without a session; the rest of the address stays closed", async () => {
+  await createAccount();
+  await withServer(async (port) => {
+    const refresh = (headers: Record<string, string>) =>
+      call(port, "POST", "/ui/assistant-address/refresh", headers, "{}");
+    // Exactly what notifyAssistantAddressDaemon sends: no cookie, no Origin.
+    const cli = await refresh(local(port, JSON_TYPE));
+    assert.equal(cli.status, 200, cli.body);
+    assert.doesNotMatch(cli.body, /Title of a1|Body of a1/);
+    // Reading or changing the address still needs a session.
+    assert.equal((await call(port, "GET", "/ui/assistant-address", local(port))).status, 401);
+    const rename = await call(port, "POST", "/ui/assistant-address", local(port, JSON_TYPE), '{"name":"x"}');
+    assert.equal(rename.status, 401);
+    // A foreign web page cannot trigger it, and the tunnel never reaches it.
+    const foreign = await refresh(local(port, { ...JSON_TYPE, origin: "https://evil.example" }));
+    assert.equal(foreign.status, 403);
+    assert.deepEqual(foreign.json(), { error: "origin not allowed" });
+    const publicCall = await refresh(tunnel({ ...JSON_TYPE, origin: PUBLIC_ORIGIN }));
+    assert.equal(publicCall.status, 403);
+    assert.deepEqual(publicCall.json(), { error: "local-only" });
+    // A browser with a session is held to CSRF as for every other write.
+    const mac = await signIn(port, "local");
+    assert.deepEqual((await refresh(local(port, { ...JSON_TYPE, cookie: mac.cookie }))).json(), { error: "csrf" });
+    assert.equal(
+      (await refresh(local(port, { ...JSON_TYPE, cookie: mac.cookie, "x-bastra-csrf": mac.csrf }))).status,
+      200
+    );
+  });
 });

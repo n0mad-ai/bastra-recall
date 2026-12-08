@@ -32,7 +32,7 @@ export function call(
   method: string,
   path: string,
   headers: Record<string, string>,
-  body?: string
+  body?: string | Buffer
 ): Promise<Res> {
   return new Promise((resolve, reject) => {
     const req = request({ hostname: "127.0.0.1", port, path, method, headers }, (res) => {

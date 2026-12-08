@@ -291,6 +291,15 @@ const CASES: Case[] = [
     ],
   },
   {
+    name: "ui.public_origin",
+    runs: [
+      ["get", "ui.public_origin"],
+      ["set", "ui.public_origin", "https://recall.example.test"],
+      ["set", "ui.public_origin", "http://recall.example.test/path"],
+      ["get", "ui.public_origin"],
+    ],
+  },
+  {
     name: "assistant.displayName",
     runs: [
       ["get", "assistant.displayName"],

@@ -72,7 +72,9 @@ export interface UiSessionInfo {
   userAgent: string;
 }
 
-interface SessionRow {
+// A type alias, not an interface: it then fits SQLite's row type, so rows read
+// from the STRICT ui_sessions table (app-database.ts) take a single assertion.
+type SessionRow = {
   id: string;
   kind: UiSessionKind;
   origin: UiSessionOrigin;
@@ -82,7 +84,7 @@ interface SessionRow {
   credential_version: number;
   label: string;
   user_agent: string;
-}
+};
 
 const hashToken = (token: string) => createHash("sha256").update(token, "utf8").digest("hex");
 const isToken = (value: unknown): value is string => typeof value === "string" && TOKEN_RE.test(value);
@@ -178,7 +180,7 @@ export class UiSessionStore {
       .prepare(
         "SELECT id,kind,origin,created_at,expires_at,last_seen_at,credential_version,label,user_agent FROM ui_sessions ORDER BY last_seen_at DESC, created_at DESC"
       )
-      .all() as unknown as SessionRow[];
+      .all() as SessionRow[];
     return rows
       .filter((row) => this.isActive(row, now, version))
       .map((row) => ({
@@ -216,7 +218,7 @@ export class UiSessionStore {
     const stale = (
       this.db.sqlite
         .prepare("SELECT id,kind,expires_at,last_seen_at,credential_version FROM ui_sessions")
-        .all() as unknown as SessionRow[]
+        .all() as SessionRow[]
     ).filter((row) => !this.isActive(row, now, version));
     if (stale.length === 0) return 0;
     const remove = this.db.sqlite.prepare("DELETE FROM ui_sessions WHERE id=?");

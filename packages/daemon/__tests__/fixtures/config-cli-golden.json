@@ -2418,6 +2418,56 @@
       }
     }
   },
+  "ui.public_origin": {
+    "results": [
+      {
+        "argv": [
+          "get",
+          "ui.public_origin"
+        ],
+        "code": 0,
+        "stdout": "null\n",
+        "stderr": ""
+      },
+      {
+        "argv": [
+          "set",
+          "ui.public_origin",
+          "https://recall.example.test"
+        ],
+        "code": 0,
+        "stdout": "✓ ui.public_origin updated\n",
+        "stderr": ""
+      },
+      {
+        "argv": [
+          "set",
+          "ui.public_origin",
+          "http://recall.example.test/path"
+        ],
+        "code": 2,
+        "stdout": "",
+        "stderr": "error: invalid value for ui.public_origin\n"
+      },
+      {
+        "argv": [
+          "get",
+          "ui.public_origin"
+        ],
+        "code": 0,
+        "stdout": "https://recall.example.test\n",
+        "stderr": ""
+      }
+    ],
+    "stored": {
+      "update": {
+        "mode": "notify"
+      },
+      "ui": {
+        "public_origin": "https://recall.example.test"
+      }
+    }
+  },
   "assistant.displayName": {
     "results": [
       {
