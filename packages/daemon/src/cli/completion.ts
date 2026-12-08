@@ -26,6 +26,7 @@ export const COMMANDS = [
   "models",
   "token",
   "oauth",
+  "account",
   "bridges",
   "map",
   "ui",
