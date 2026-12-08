@@ -172,7 +172,9 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
             "Drop hits below this score. Direct stdio and remote MCP calls default to 30. The local MCP forwarder applies a floor only when supplied. The floor is mainly useful in BM25-only mode because hybrid scores are rank sums.",
         },
       },
-      required: ["query"],
+      // #1802: no `required` — exactly one of query/queries is enforced in
+      // parseRecallArgs. Requiring `query` here made schema-following agents
+      // send both and get refused.
     },
   },
   {
