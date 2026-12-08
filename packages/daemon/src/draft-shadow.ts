@@ -79,7 +79,14 @@ function quoteHash(quote: string): string {
   return createHash("sha256").update(quote).digest("hex");
 }
 function validVector(vector: Float32Array, dim: number): boolean {
-  return vector.length === dim && [...vector].every(Number.isFinite) && vector.some((value) => value !== 0);
+  if (vector.length !== dim) return false;
+  let nonzero = false;
+  for (let i = 0; i < dim; i++) {
+    const x = vector[i];
+    if (!Number.isFinite(x)) return false;
+    if (x !== 0) nonzero = true;
+  }
+  return nonzero;
 }
 export function localDraftProvider(opts: DraftShadowOptions): EmbeddingProvider | null {
   if (!opts.provider || !opts.ollama || opts.provider.id !== `ollama-${opts.ollama.model}`) return null;

@@ -8,6 +8,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { parseRecallArgs } from "../src/recall-args.js";
 import { taskTools } from "../src/task-transport.js";
 import {
   ALL_TOOL_DEFS,
@@ -193,6 +194,20 @@ test("#1456: recall says weak_result is hybrid-only and that this tool applies n
   assert.match(description, /without an embedding model \(`score_kind: "bm25"`\) it never appears/);
   assert.match(description, /This tool applies no evidence gate/);
   assert.match(description, /The evidence gate only filters what the hooks inject/);
+});
+
+test("#1802: recall's schema and its validator agree on query OR queries", () => {
+  const required = tool("recall").inputSchema.required ?? [];
+  assert.ok(!required.includes("query"), "requiring query forces a batch call to send both fields");
+  assert.ok(!required.includes("queries"));
+
+  assert.deepEqual(parseRecallArgs({ queries: ["a", "b"] }).queries, ["a", "b"]);
+  assert.equal(parseRecallArgs({ query: "a" }).query, "a");
+  assert.throws(
+    () => parseRecallArgs({ query: "a", queries: ["a", "b"] }),
+    /not both: for several search questions send only `queries` and omit `query`/
+  );
+  assert.throws(() => parseRecallArgs({}), /query or queries required/);
 });
 
 test("rulebook_check describes the substantive reason required for correspondence exceptions", () => {

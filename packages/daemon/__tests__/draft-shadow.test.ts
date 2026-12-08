@@ -130,6 +130,17 @@ test("B3 logs Dice and cosine once for cross-session drafts, persists private ve
     assert.equal(events.length, 1);
   }));
 
+test("#1800 a non-finite, all-zero or wrong-length draft vector is refused and stores nothing", async () => {
+  for (const bad of [[Number.NaN, 1], [Number.POSITIVE_INFINITY, 0], [0, 0], [-0, 0], [1], [1, 0, 0], []])
+    await isolated(async () => {
+      await upsertDraft(draft(firstQuote, "one"), now);
+      const provider = providerFor(() => new Float32Array(bad));
+      const result = await runDraftShadow({ provider, ollama: local, now, emit: () => {} });
+      assert.equal(result.errors, 1, `[${bad.join(", ")}]`);
+      assert.equal(result.embedded, 0, `[${bad.join(", ")}]`);
+    });
+});
+
 test("B3 scores a paraphrase and unrelated topic against existing same-model note vectors without vault writes", () =>
   isolated(async (dir) => {
     const unrelated = "Painting supplies belong beside the artist easel and the canvas.";

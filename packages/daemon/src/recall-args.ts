@@ -68,7 +68,10 @@ export const RecallArgs = z.object({
 export function parseRecallArgs(raw: unknown): z.infer<typeof RecallArgs> {
   const parsed = RecallArgs.safeParse(raw);
   if (!parsed.success) throw new Error(parsed.error.message);
-  if (parsed.data.queries && parsed.data.query) throw new Error("pass query OR queries, not both");
+  if (parsed.data.queries && parsed.data.query)
+    throw new Error(
+      "pass query OR queries, not both: for several search questions send only `queries` and omit `query`"
+    );
   if (!parsed.data.queries && !parsed.data.query) throw new Error("query or queries required");
   return parsed.data;
 }

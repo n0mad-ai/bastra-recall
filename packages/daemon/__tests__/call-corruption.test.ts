@@ -31,7 +31,8 @@ const CORRUPTED_MOVE = {
 
 test("every declared tool contributes its own required fields", () => {
   const recall = TOOL_ARG_EXPECTATIONS.get("recall");
-  assert.deepEqual(recall?.required, ["query"]);
+  // #1802: recall takes query OR queries, so its schema requires neither.
+  assert.deepEqual(recall?.required, []);
   assert.equal(recall?.readOnly, true);
 
   const save = TOOL_ARG_EXPECTATIONS.get("save_memory");

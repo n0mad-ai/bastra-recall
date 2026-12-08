@@ -99,7 +99,16 @@ export function draftEvidenceKey(rows: Draft[]): string {
   ).slice(0, 12);
 }
 function validVector(v: Float32Array | undefined, dim: number): v is Float32Array {
-  return !!v && v.length === dim && v.every(Number.isFinite) && v.some((x) => x !== 0);
+  if (!v || v.length !== dim) return false;
+  // A plain loop: a pass checks every note vector several times, and the
+  // every()/some() callback form cost about 1 s of CPU per pass on 8.4k notes.
+  let nonzero = false;
+  for (let i = 0; i < dim; i++) {
+    const x = v[i];
+    if (!Number.isFinite(x)) return false;
+    if (x !== 0) nonzero = true;
+  }
+  return nonzero;
 }
 function noteText(note: ReturnType<Vault["list"]>[number]): string {
   return [note.fm.title, note.fm.summary, ...(note.fm.recall_when ?? []), note.body.slice(0, 4000)].join("\n");

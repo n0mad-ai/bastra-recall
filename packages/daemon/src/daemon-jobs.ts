@@ -23,7 +23,7 @@ import { BATTERY_UNLOAD_MS, type PowerMonitor } from "./power-source.js";
 import { runCuratorPass } from "./curator-run.js";
 import { pruneEventLogs } from "./log-retention.js";
 import { observeCodeGraphRefresh, startCodeAwareness } from "./code-graph/service.js";
-import { runDraftPromote, draftVaultId, draftPromotionReady } from "./draft-promote.js";
+import { runDraftPromote, draftVaultId, draftPromotionReady, type DraftPromoteResult } from "./draft-promote.js";
 import { runDraftShadow } from "./draft-shadow.js";
 import { localDraftJudge, type DraftJudge } from "./draft-judge.js";
 import { resolveGenerationModel } from "./settings.js";
@@ -149,7 +149,14 @@ export async function runSessionHarvestTick(
       return { provider: identity.id, dim: identity.dim, vectors: index.currentSnapshot() };
     },
   };
-  const promotion = await runDraftPromote(promoteOptions);
+  // Without BASTRA_DRAFT_PROMOTE=1 this pass is a dry run: it only records review
+  // metadata, and every time the vault or the drafts changed it re-reads and
+  // re-tokenizes the whole vault (about 4.5 s of CPU on 8.4k notes, each time).
+  // BASTRA_DRAFT_PROMOTE_PROBE=0 skips that dry run; real promotion is unaffected.
+  const promotion: DraftPromoteResult =
+    process.env.BASTRA_DRAFT_PROMOTE === "1" || !envOff("BASTRA_DRAFT_PROMOTE_PROBE")
+      ? await runDraftPromote(promoteOptions)
+      : { promoted: 0, wouldPromote: 0, duplicates: 0, blocked: 0, errors: 0, unjudged: 0, probeOnly: true };
   if (await draftPromotionReady(promoteOptions))
     await expireDrafts({ now, memoryExists: async (id) => deps.vault.get(id) !== undefined });
   await training?.finish(deps.draftJudge ?? null); // #1128-capture

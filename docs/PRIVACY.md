@@ -84,7 +84,7 @@ Draft telemetry contains IDs, counts and metrics, not the captured quote.
 
 Capture, draft embeddings and meaning checks run locally, without uploading
 these local files. The meaning check can call a local model even in the default
-dry run. Without exactly `BASTRA_DRAFT_PROMOTE=1`, automatic draft promotion
+dry run; `BASTRA_DRAFT_PROMOTE_PROBE=0` skips that dry run. Without exactly `BASTRA_DRAFT_PROMOTE=1`, automatic draft promotion
 writes no vault note. Text can reach the connected assistant through the
 unconfirmed band at prompts, session starts and before tool calls; through
 `draft_hits` in the MCP `recall` result; and through the pending relay at the
@@ -280,7 +280,7 @@ Telemetrie enthält IDs, Zähler und Messwerte, nicht das erfasste Zitat.
 
 Erfassung, Entwurfs-Embeddings und Bedeutungsprüfungen laufen lokal, ohne diese
 lokalen Dateien hochzuladen. Die Bedeutungsprüfung kann auch im standardmäßigen
-Probelauf ein lokales Modell aufrufen. Ohne exakt `BASTRA_DRAFT_PROMOTE=1` schreibt
+Probelauf ein lokales Modell aufrufen; `BASTRA_DRAFT_PROMOTE_PROBE=0` überspringt diesen Probelauf. Ohne exakt `BASTRA_DRAFT_PROMOTE=1` schreibt
 die automatische Übernahme keine Vault-Notiz. Text kann den verbundenen Assistenten
 über das unbestätigte Band bei Prompts, Sitzungsstarts und vor Werkzeugaufrufen,
 über `draft_hits` im Ergebnis des MCP-Werkzeugs `recall` und über den Pending-Relay
