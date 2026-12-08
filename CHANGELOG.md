@@ -6,6 +6,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Drafts: `BASTRA_DRAFT_PROMOTE_PROBE=0` skips the dry-run promotion pass while
+  automatic promotion is off. On a large vault that pass re-read every note
+  after each change. The default is unchanged (#1800, contributed by
+  @zzallirog).
+
+### Changed
+
+- Drafts: vector validation in the promotion and shadow passes uses a plain
+  loop and is several times faster, with the same result (#1800).
+
+### Fixed
+
+- `recall`: the tool schema no longer lists `query` as required, so a batch
+  call sends only `queries`; the refusal for sending both now says what to
+  send (#1802).
+
 ## [1.3.0] — 2026-12-03
 
 The interface remains **UI Version 2** until a new design replaces it; this name is

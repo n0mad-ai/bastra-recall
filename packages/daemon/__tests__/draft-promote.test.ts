@@ -162,6 +162,14 @@ function vectors(vault: Vault, provider: EmbeddingProvider) {
     vectors: new Map(vault.list().map((note) => [note.fm.id, new Float32Array([1, 0])])),
   });
 }
+/** A same-model embedding index that holds no note vectors yet. */
+function emptyIndex(provider: EmbeddingProvider): EmbeddingIndex {
+  return {
+    providerIdentity: () => ({ id: provider.id, dim: 2 }),
+    snapshot: () => new Map<string, Float32Array>(),
+    currentSnapshot: () => new Map<string, Float32Array>(),
+  } as unknown as EmbeddingIndex;
+}
 async function repeat(vaultId: string, quote = first) {
   await captureDraft(row(quote, "one", vaultId));
   await captureDraft(row(quote, "two", vaultId));
@@ -364,6 +372,31 @@ test("incompatible or incomplete vault vectors force dry-run with the reason", (
     }
   }));
 
+test("#1800 a non-finite, all-zero or wrong-length vault vector counts as missing; a valid one does not", async () => {
+  const pass = async (vector: number[]) => {
+    let outcome!: { promoted: number; wouldPromote: number; size: number };
+    await isolated(async (vault, _dir, vaultId) => {
+      await existingNote(vault, "other-note", "Canvas paint dries on the easel.");
+      await repeat(vaultId);
+      const provider = providerFor();
+      await runDraftShadow({ provider, ollama: local, vault });
+      const vectors = new Map([["other-note", new Float32Array(vector)]]);
+      const result = await runDraftPromote({
+        provider,
+        ollama: local,
+        judge,
+        vault,
+        vaultVectors: () => ({ provider: provider.id, dim: 2, vectors }),
+      });
+      outcome = { promoted: result.promoted, wouldPromote: result.wouldPromote, size: vault.size() };
+    });
+    return outcome;
+  };
+  for (const bad of [[Number.NaN, 1], [Number.NEGATIVE_INFINITY, 0], [0, 0], [-0, 0], [1], [1, 0, 0]])
+    assert.deepEqual(await pass(bad), { promoted: 0, wouldPromote: 1, size: 1 }, `[${bad.join(", ")}]`);
+  assert.deepEqual(await pass([0, 1]), { promoted: 1, wouldPromote: 0, size: 2 });
+});
+
 test("routine sentences without four rare tokens are not promoted", () =>
   isolated(async (vault, _dir, vaultId) => {
     const words = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"];
@@ -498,11 +531,7 @@ test("harvest tick captures provenance then promotes two transcript sessions aft
           now,
         });
       }
-      const index = {
-        providerIdentity: () => ({ id: provider.id, dim: 2 }),
-        snapshot: () => new Map<string, Float32Array>(),
-        currentSnapshot: () => new Map<string, Float32Array>(),
-      } as unknown as EmbeddingIndex;
+      const index = emptyIndex(provider);
       const result = await runSessionHarvestTick(
         { vault, search, rawProvider: provider, ollama: local, draftJudge: judge, embIdx: () => index },
         now + 1000
@@ -514,6 +543,72 @@ test("harvest tick captures provenance then promotes two transcript sessions aft
       search.stop();
     }
   }));
+
+test("#1800 BASTRA_DRAFT_PROMOTE_PROBE=0 skips only the dry run; sharp promotion and the default still run", async () => {
+  const tick = async (promote: string | undefined, probe: string | undefined) => {
+    let outcome!: {
+      promotion: { promoted: number; wouldPromote: number; probeOnly?: boolean };
+      asked: number;
+      size: number;
+      candidates: number;
+    };
+    await isolated(async (vault, _dir, vaultId) => {
+      const previous = process.env.BASTRA_DRAFT_PROMOTE_PROBE;
+      if (promote === undefined) delete process.env.BASTRA_DRAFT_PROMOTE;
+      else process.env.BASTRA_DRAFT_PROMOTE = promote;
+      if (probe === undefined) delete process.env.BASTRA_DRAFT_PROMOTE_PROBE;
+      else process.env.BASTRA_DRAFT_PROMOTE_PROBE = probe;
+      const search = new SearchIndex(vault);
+      search.start();
+      try {
+        await repeat(vaultId);
+        const provider = providerFor();
+        const draftJudge = judgeFor();
+        const index = emptyIndex(provider);
+        const result = await runSessionHarvestTick(
+          { vault, search, rawProvider: provider, ollama: local, draftJudge, embIdx: () => index },
+          now + 1000
+        );
+        outcome = {
+          promotion: result!.promotion,
+          asked: draftJudge.prompts.length,
+          size: vault.size(),
+          candidates: (await listDrafts()).filter((draft) => draft.review_candidate).length,
+        };
+      } finally {
+        search.stop();
+        if (previous === undefined) delete process.env.BASTRA_DRAFT_PROMOTE_PROBE;
+        else process.env.BASTRA_DRAFT_PROMOTE_PROBE = previous;
+      }
+    });
+    return outcome;
+  };
+
+  // Default: the dry run asks the local model and leaves review metadata.
+  const standard = await tick(undefined, undefined);
+  assert.equal(standard.promotion.wouldPromote, 1);
+  assert.equal(standard.promotion.probeOnly, true);
+  assert.ok(standard.asked > 0);
+  assert.ok(standard.candidates > 0);
+  assert.equal(standard.size, 0);
+
+  // Switched off, every off word: no pass, no model call, no review metadata, no note.
+  for (const off of ["0", "off"]) {
+    const skipped = await tick(undefined, off);
+    assert.equal(skipped.promotion.wouldPromote, 0, off);
+    assert.equal(skipped.promotion.probeOnly, true, off);
+    assert.equal(skipped.asked, 0, off);
+    assert.equal(skipped.candidates, 0, off);
+    assert.equal(skipped.size, 0, off);
+  }
+  // A value that is not an off word keeps the dry run.
+  assert.equal((await tick(undefined, "1")).promotion.wouldPromote, 1);
+
+  // Sharp promotion ignores the probe switch.
+  const sharp = await tick("1", "0");
+  assert.equal(sharp.promotion.promoted, 1);
+  assert.equal(sharp.size, 1);
+});
 
 test("parallel promotion passes create one note and one committed state transition", () =>
   isolated(async (vault, _dir, vaultId) => {
