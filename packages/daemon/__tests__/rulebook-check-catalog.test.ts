@@ -62,13 +62,11 @@ test("one unknown ID keeps the valid declarations and names why it is unknown", 
     { project: null }
   )) as Record<string, unknown>;
   assert.equal(result.ok, false);
-  assert.deepEqual(result.unknown_ids, [
-    { id: "invented-plain-note", cause: "not-in-rulebook" },
-    { id: "invented-project-rule", cause: "other-project" },
-  ]);
+  // #1805: a current rule of another project counts as declared; only the plain note is unknown.
+  assert.deepEqual(result.unknown_ids, [{ id: "invented-plain-note", cause: "not-in-rulebook" }]);
   const main = JSON.parse((await loadSessionState(sid)).rulebookCheck!).actors.find(
     (a: { key: string }) => a.key === "main"
   );
   assert.equal(main.checked, true);
-  assert.deepEqual(main.ids, ["invented-global-rule"]);
+  assert.deepEqual(main.ids, ["invented-global-rule", "invented-project-rule"]);
 });

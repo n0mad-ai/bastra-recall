@@ -295,7 +295,6 @@
     "[\"packages/daemon/src/rulebook-check.ts\",\"[\\\"function:recordRulebookLoad\\\",\\\"call:mutateSessionState:#1\\\",\\\"function:argument:1#1\\\"]\",\"complexity\"]": 31,
     "[\"packages/daemon/src/rulebook-check.ts\",\"[\\\"function:rulebookBoundary\\\",\\\"variable:persisted\\\",\\\"call:mutateSessionState:#1\\\",\\\"function:argument:1#1\\\"]\",\"complexity\"]": 25,
     "[\"packages/daemon/src/rulebook-check.ts\",\"[\\\"function:rulebookBoundary\\\"]\",\"complexity\"]": 33,
-    "[\"packages/daemon/src/rulebook-check.ts\",\"[\\\"function:rulebookCheckHandler\\\"]\",\"complexity\"]": 16,
     "[\"packages/daemon/src/save-memory-handler.ts\",\"[\\\"function:saveMemoryInner\\\"]\",\"complexity\"]": 20,
     "[\"packages/daemon/src/save-notice-lane.ts\",\"[\\\"function:describeWrite\\\"]\",\"complexity\"]": 36,
     "[\"packages/daemon/src/save-quality.ts\",\"[\\\"function:scoreSaveQuality\\\"]\",\"complexity\"]": 19,

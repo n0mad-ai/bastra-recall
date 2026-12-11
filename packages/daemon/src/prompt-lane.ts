@@ -178,7 +178,7 @@ export async function runPromptLane(
     (!payload.prompt?.trim() || ownerPromptText(payload.prompt) !== null)
   ) {
     try {
-      notice = await beginRulebookRound(payload, await catalogFor(payload, opts.kernel));
+      notice = await beginRulebookRound(payload, await catalogFor(payload, opts.kernel, "cwd"));
     } catch {
       // Even a catalog outage must expire the previous round's receipt.
       notice = await beginRulebookRound(payload, { entries: [], omitted: 0 }, { unavailable: true }).catch(() => "");

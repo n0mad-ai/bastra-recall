@@ -24,6 +24,7 @@ import {
   mutateSessionState,
   type ReadonlySessionState,
   type SessionState,
+  type ActiveConvention,
   ACTIVE_CONVENTIONS_CAP,
   recordActiveConventions,
   taskIdFor,
@@ -336,12 +337,41 @@ function checkOverlaps(
   );
 }
 
+/** #1805: a current rule scoped to another project counts as declared; the
+ *  receipt still answers the round's catalog, the one the gate compares. */
+function withForeignRules(catalog: KernelCandidates, foreign?: KernelCandidates["entries"]): KernelCandidates {
+  return foreign?.length ? { ...catalog, entries: [...catalog.entries, ...foreign] } : catalog;
+}
+function otherProjectPart(foreign: KernelCandidates["entries"] | undefined, applicable: readonly string[]) {
+  const ids = (foreign ?? []).filter((e) => applicable.includes(e.id)).map((e) => e.id);
+  return ids.length ? { other_project_ids: ids } : {};
+}
+/** #1805: current rules of other projects among the declared IDs missing from
+ *  the round's catalog. `undefined` when that lookup was unavailable. */
+async function foreignRules(
+  vault: ToolDeps["vault"],
+  opts: { project: string | null; active: readonly ActiveConvention[] },
+  mode: RulebookCatalogMode,
+  missing: readonly string[],
+  deadline: number
+): Promise<KernelCandidates["entries"] | undefined> {
+  if (!missing.length) return [];
+  const everywhere = await cachedRulebookCatalog(vault, {
+    ...opts,
+    allProjects: true,
+    mode,
+    budgetMs: Math.max(1, deadline - Date.now()),
+  }).catch(() => undefined);
+  return everywhere?.entries.filter((e) => missing.includes(e.id) && !e.expired_on);
+}
 export async function recordRulebookCheck(
   sessionId: string | null | undefined,
   input: z.infer<typeof RulebookCheckArgs>,
-  catalog: KernelCandidates,
-  observed?: ReadonlySessionState
+  roundCatalog: KernelCandidates,
+  observed?: ReadonlySessionState,
+  foreign?: KernelCandidates["entries"]
 ) {
+  const catalog = withForeignRules(roundCatalog, foreign);
   if (input.not_applicable?.some((e) => !ExceptionReason.safeParse(e.reason).success))
     return { ok: false, reason: "Non-applicability requires at least 10 characters of substantive explanation." };
   if (!sessionId)
@@ -371,7 +401,7 @@ export async function recordRulebookCheck(
     ...(overlong.length ? { invalid_ids: overlong } : {}),
   };
   const unknownReason = unknownRuleReason(unknown, overlong);
-  const reviewedCatalog = rulebookFingerprint(catalog);
+  const reviewedCatalog = rulebookFingerprint(roundCatalog);
   let context = "",
     round = 0,
     taskGeneration = 0,
@@ -539,6 +569,7 @@ export async function recordRulebookCheck(
         context,
         round,
         applicable: input.applicable,
+        ...otherProjectPart(foreign, input.applicable),
         ...(skippedProtectedIds.length ? { skipped_protected_ids: skippedProtectedIds } : {}),
         ...(input.task !== undefined
           ? {
@@ -567,41 +598,26 @@ export async function rulebookCheckHandler(
     project: indexed !== undefined ? indexed : (ctx.project ?? null),
     active: snapshot?.activeConventions ?? [],
   };
-  let catalog = await cachedRulebookCatalog(deps.vault, {
-    ...opts,
-    mode: input.task !== undefined ? "content" : "ids",
-    budgetMs: RULEBOOK_TOOL_BUDGET_MS,
-  });
-  if (input.applicable.some((id) => !catalog.entries.some((e) => e.id === id))) {
+  const mode: RulebookCatalogMode = input.task !== undefined ? "content" : "ids";
+  let catalog = await cachedRulebookCatalog(deps.vault, { ...opts, mode, budgetMs: RULEBOOK_TOOL_BUDGET_MS });
+  const missing = () => input.applicable.filter((id) => !catalog.entries.some((e) => e.id === id));
+  if (missing().length) {
     // Retry the index once before rejecting an unknown ID. An unavailable
     // refresh must still return the original IDs answer, not throw a tool error.
-    catalog = await withRulebookDeadline(
-      () => collectRulebookCatalog(deps.vault, { ...opts, mode: input.task !== undefined ? "content" : "ids" }),
-      deadline
-    ).catch(() => catalog);
+    catalog = await withRulebookDeadline(() => collectRulebookCatalog(deps.vault, { ...opts, mode }), deadline).catch(
+      () => catalog
+    );
   }
-  const result = await recordRulebookCheck(sid, input, catalog, snapshot);
-  const unknown = "unknown_ids" in result ? (result.unknown_ids ?? []) : [];
+  const foreign = await foreignRules(deps.vault, opts, mode, missing(), deadline);
+  const result = await recordRulebookCheck(sid, input, catalog, snapshot, foreign);
+  return nameUnknownCauses(result, opts.project, foreign !== undefined);
+}
+/** Anything left is not a current rulebook entry anywhere (or unverifiable). */
+function nameUnknownCauses<R extends object>(result: R, project: string | null, verified: boolean) {
+  const unknown = "unknown_ids" in result ? ((result.unknown_ids as string[] | undefined) ?? []) : [];
   if (!unknown.length) return result;
-  // Name the reason: scoped to another project than the index, or not a current rulebook entry.
-  const everywhere = await cachedRulebookCatalog(deps.vault, {
-    ...opts,
-    allProjects: true,
-    mode: "ids",
-    budgetMs: Math.max(1, deadline - Date.now()),
-  }).catch(() => undefined);
-  return {
-    ...result,
-    catalog_project: opts.project,
-    unknown_ids: unknown.map((id) => ({
-      id,
-      cause: !everywhere
-        ? "unverified"
-        : everywhere.entries.some((e) => e.id === id && !e.expired_on)
-          ? "other-project"
-          : "not-in-rulebook",
-    })),
-  };
+  const cause = verified ? "not-in-rulebook" : "unverified";
+  return { ...result, catalog_project: project, unknown_ids: unknown.map((id) => ({ id, cause })) };
 }
 function carriesPublicValidator(source?: ConventionSource): source is ConventionSource {
   return Boolean(
@@ -711,13 +727,21 @@ export type CatalogProvider = (
   mode?: RulebookCatalogMode
 ) => Promise<KernelCandidates>;
 const catalogRetry = new Map<string, number>();
-export async function catalogFor(p: RulebookPayload, kernel: CatalogProvider) {
+/**
+ * `round`: the prompt starts a round from the working directory. Every later
+ * boundary of that round (gate, Stop) reads the round's project, the same one
+ * rulebook_check answers from. A `cd` mid-round would otherwise compare the
+ * check against another project's catalog and deny after a valid check (#1805).
+ */
+export async function catalogFor(p: RulebookPayload, kernel: CatalogProvider, from: "round" | "cwd" = "round") {
   const key = JSON.stringify([p.session_id ?? "", p.cwd ?? ""]);
   if ((catalogRetry.get(key) ?? 0) > Date.now()) throw new Error("rulebook_catalog_backoff");
   try {
     return await withRulebookDeadline(async () => {
       const state = p.session_id ? await loadSessionState(p.session_id) : undefined;
-      return kernel(state?.activeConventions ?? [], projectForLane(p.cwd || process.cwd()), "ids");
+      const indexed = from === "round" ? sessionRulebookProject(state) : undefined;
+      const project = indexed !== undefined ? indexed : projectForLane(p.cwd || process.cwd());
+      return kernel(state?.activeConventions ?? [], project, "ids");
     });
   } catch (error) {
     if (catalogRetry.size >= 512) catalogRetry.delete(catalogRetry.keys().next().value!);
