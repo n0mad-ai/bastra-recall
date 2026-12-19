@@ -455,7 +455,7 @@ export function formatReflexCandidateBlock(c: ReflexCandidate): string {
     `Reflex candidate "${c.title}" — promoting it would ` +
       `then self-inject (budgeted, max 2/turn) whenever one of its recall_when ` +
       `triggers hard-matches a prompt. Apply only if the current user request authorizes this promotion; otherwise leave the candidate pending. When authorized by the user's request: load_memory` +
-      `("${c.id}"), then save_memory with overwrite:true, the unchanged fields ` +
+      `("${c.id}", verbosity:"full"), then save_memory with overwrite:true, the unchanged fields ` +
       `and recall_mode:"reflex". Never promote without user authorization.`,
     `</reflex-candidate>`,
   ].join("\n");

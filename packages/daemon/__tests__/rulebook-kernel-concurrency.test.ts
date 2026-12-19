@@ -67,7 +67,23 @@ test("#1623: an expired worker reservation returns calls to its owner", async ()
   assert.equal(state.toolCalls, 7);
 });
 
-test("#1623: HTTP repeats the full kernel for a worker after each cadence", async (t) => {
+/** Owner decision 19.12.2026: a delivery the HTTP route confirmed (finish with
+ *  a non-empty additionalContext) counts as this worker's full kernel. The
+ *  receipt is booked after the answer left, so the test waits for it. */
+const context = (body: string): string =>
+  (JSON.parse(body) as { hookSpecificOutput?: { additionalContext?: string } }).hookSpecificOutput?.additionalContext ??
+  "";
+
+async function receiptBooked(sessionId: string): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    const constants = (await loadSessionState(sessionId)).constants ?? {};
+    if (Object.keys(constants).some((k) => k.startsWith("rule-kernel-seen:"))) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.fail("no kernel receipt was booked");
+}
+
+test("#1623: over HTTP a confirmed full kernel is followed by the reminder for the same worker", async (t) => {
   const payload = { ...p("http-worker-full-kernel"), agent_id: "http-worker" };
   const worker = kernelWorker(payload)!;
   const server = createServer((req, res) => {
@@ -90,7 +106,7 @@ test("#1623: HTTP repeats the full kernel for a worker after each cadence", asyn
   await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address !== "string");
-  for (let i = 0; i < 2; i++) {
+  const due = async () => {
     await mutateSessionState(payload.session_id, (state) => {
       state.agentToolCalls = { [worker]: 24 };
     });
@@ -99,11 +115,28 @@ test("#1623: HTTP repeats the full kernel for a worker after each cadence", asyn
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ payload }),
     });
-    const body = await response.text();
-    assert.match(body, /Rule index/);
-    assert.doesNotMatch(body, /unchanged=/);
-    await mutateSessionState(payload.session_id, () => {});
-  }
+    return context(await response.text());
+  };
+  const first = await due();
+  assert.match(first, /Rule index/);
+  assert.doesNotMatch(first, /unchanged=/);
+  await receiptBooked(payload.session_id);
+  const second = await due();
+  assert.match(second, /unchanged="[0-9a-f]{16}"/);
+  assert.match(second, /list_rules\(\)/, "the reminder names the way back to the full text");
+  assert.doesNotMatch(second, /Rule index/);
+  // Another worker in the same session has no receipt: full text.
+  const other = { ...payload, agent_id: "http-worker-2" };
+  await mutateSessionState(payload.session_id, (state) => {
+    state.agentToolCalls = { [kernelWorker(other)!]: 24 };
+  });
+  const response = await fetch(`http://127.0.0.1:${address.port}/hook/gate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ payload: other }),
+  });
+  assert.match(context(await response.text()), /Rule index/);
+  await mutateSessionState(payload.session_id, () => {});
 });
 
 test("#1623: a failed worker delivery restores its count, then retries in full", async (t) => {

@@ -79,7 +79,12 @@ export interface ParkedSaveEval {
 }
 
 export interface SessionState {
+  /** The main agent's (and unattributed callers') shown-counters. */
   shown: Record<string, ShownEntry>;
+  /** Each subagent's own shown-counters, keyed by a hash of its agent_id and
+   *  capped (shown.ts): a hint the main agent saw is not in a fresh
+   *  subagent's context. A state without it predates this and is all main. */
+  agentShown?: Record<string, Record<string, ShownEntry>>;
   /** #1391: ordinary GitHub note advice is once per session, not per context/actor. */
   githubAdvisory?: { delivered: true } | { token: string; deadline: number };
   /** Round rulebook self-report; parsed by rulebook-check.ts, independent of delivery cadence. */
@@ -256,6 +261,7 @@ export type ReadonlySourceBackoff = Readonly<Omit<SourceBackoff, "ids">> & {
 };
 export interface ReadonlySessionState {
   readonly shown: Readonly<Record<string, Readonly<ShownEntry>>>;
+  readonly agentShown?: Readonly<Record<string, Readonly<Record<string, Readonly<ShownEntry>>>>>;
   readonly githubAdvisory?: Readonly<NonNullable<SessionState["githubAdvisory"]>>;
   readonly rulebookCheck?: string;
   readonly executedVaultWrites?: string;

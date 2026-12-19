@@ -74,6 +74,20 @@ async function seed() {
   return {root,vault};
 }
 
+function assertKernelDelivery(ctx: string, lang: Language, resumed: boolean): string {
+  if (resumed) {
+    assert.match(ctx, /<rule-kernel [^>]*\bunchanged="[^"]+"/);
+    assert.match(ctx, /list_rules\(\)/, "reminder must point to the full catalog");
+    assert.match(ctx, /load_memory\(id\)/, "reminder must point to each rule body");
+    assert.doesNotMatch(ctx, /COMPLETE_/, "reminder must not repeat full bodies");
+    return "unchanged kernel reminder with catalog and body pointers";
+  }
+  for (const kind of ["always", "floor"])
+    assert.ok(ctx.includes(`COMPLETE_${lang}_${kind}`), `missing full ${lang} ${kind}`);
+  assert.match(ctx, /list_rules/, "large index must announce pagination");
+  return "10 whole always/floor bodies";
+}
+
 export async function runProbe(): Promise<ProbeResult> {
   assert.ok(process.env.BASTRA_TEST_RUN_ROOT,'Run with --import ./scripts/test-env.mjs; installed user settings/hooks are forbidden.');
   const started = performance.now();
@@ -112,8 +126,7 @@ export async function runProbe(): Promise<ProbeResult> {
         const ctx=context(out);
         for(const lang of Object.keys(languages) as Language[]) await attempt(lang,client,`delivery-${source}`,async()=>{
           assert.ok(ctx.length>0&&ctx.length<10000,`context size ${ctx.length}`);
-          for(const kind of ['always','floor']) assert.ok(ctx.includes(`COMPLETE_${lang}_${kind}`),`missing full ${lang} ${kind}`);
-          assert.match(ctx,/list_rules/,'large index must announce pagination');
+          const delivery=assertKernelDelivery(ctx,lang,source==='resume');
           const ids:string[]=[]; let cursor: string|undefined; const cursors=new Set<string>();
           do {
             const page=await server.post('/api/v1/list_rules',{...(cursor?{cursor}:{})});
@@ -128,7 +141,7 @@ export async function runProbe(): Promise<ProbeResult> {
           }while(cursor);
           assert.equal(new Set(ids).size,125);assert.equal(ids.length,125);
           for(const {fm} of inventedRules()) assert.ok(ids.includes(fm.id));
-          return '10 whole always/floor bodies; all 125 IDs/descriptions via production list_rules, explicit end; hook <10k chars';
+          return `${delivery}; all 125 IDs/descriptions via production list_rules, explicit end; hook <10k chars`;
         });
       }
       for (const [lang,t] of Object.entries(languages) as [Language,typeof languages[Language]][]) {

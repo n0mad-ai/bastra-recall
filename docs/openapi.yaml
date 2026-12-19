@@ -1130,7 +1130,7 @@
       "post": {
         "operationId": "load_memory",
         "summary": "load memory",
-        "description": "Load one memory (frontmatter + body) by id: step 2 after recall, only for the hits you need. verbosity:'full' adds the raw frontmatter. The result's `revision` goes to edit_memory({ expected_revision }) so a change is refused if the memory moved on (#519). For an action-required load wi...",
+        "description": "Load one memory by id: step 2 after recall, only for the hits you need. Returns JSON: id, frontmatter (lean projection by default, complete with verbosity:'full'), body, revision. Pass revision to edit_memory as expected_revision. Load with verbosity:'full' before changing a list field.",
         "requestBody": {
           "required": true,
           "content": {

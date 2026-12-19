@@ -379,3 +379,64 @@ test("#509 clearShown: compact/clear also forget the delivered constants", async
   assert.equal((await ss.loadSessionState(sid)).constants, undefined);
   assert.deepEqual([...(await ss.takeConstantCadence(sid, { taxonomy: "T1" }))], [], "sent again after a rebuild");
 });
+
+// Per-agent shown-counters: a hint the main agent saw is not in a fresh
+// subagent's context. `agent` is the agent_id hash (kernelWorker), null = main.
+const WORKER_A = "a".repeat(64);
+const WORKER_B = "b".repeat(64);
+
+test("per agent: a subagent's shown view starts empty while the main agent's counts stay", () => {
+  const now = Date.now();
+  const state: SessionState = { shown: {} };
+  ss.bumpShown(state, "mem-x", now);
+  assert.equal(ss.shouldDropHit(ss.shownView(state, null).shown["mem-x"], null, now), true, "main saw it");
+  assert.equal(ss.shownView(state, WORKER_A).shown["mem-x"], undefined, "a fresh subagent did not");
+  ss.bumpShown(state, "mem-x", now, WORKER_A);
+  assert.equal(ss.shouldDropHit(ss.shownView(state, WORKER_A).shown["mem-x"], null, now), true, "not twice to it");
+  assert.equal(ss.shownView(state, WORKER_B).shown["mem-x"], undefined, "another subagent still did not");
+  assert.deepEqual(state.shown["mem-x"], { count: 1, at: now }, "the main counter is untouched by the worker");
+  assert.equal(ss.shownView(state, null), state, "the main view is the state itself");
+});
+
+test("per agent: the load marker releases a subagent's counter as it does the main agent's", () => {
+  const now = Date.now();
+  const state: SessionState = { shown: {} };
+  ss.bumpShown(state, "mem-y", now - 60_000, WORKER_A);
+  assert.equal(ss.shouldDropHit(ss.shownView(state, WORKER_A).shown["mem-y"], now - 30_000, now), false);
+});
+
+test("per agent: a state written before per-agent counters reads as the main agent's", async () => {
+  const sid = `test-legacy-shown-${Date.now()}`;
+  const now = Date.now();
+  // Exactly what a daemon before per-agent counters stored: `shown` only.
+  await ss.saveSessionState(sid, { shown: { "mem-old": { count: 1, at: now } } });
+  const state = await ss.loadSessionState(sid);
+  assert.equal(state.agentShown, undefined);
+  assert.equal(ss.shouldDropHit(ss.shownView(state, null).shown["mem-old"], null, now), true);
+  assert.equal(ss.shownView(state, WORKER_A).shown["mem-old"], undefined);
+});
+
+test("per agent: the counters survive a save, bad agent keys are dropped, clearShown releases them", async () => {
+  const sid = `test-agent-shown-${Date.now()}`;
+  const now = Date.now();
+  await ss.mutateSessionState(sid, (s) => ss.bumpShown(s, "mem-z", now, WORKER_A));
+  const back = await ss.loadSessionState(sid);
+  assert.deepEqual(back.agentShown, { [WORKER_A]: { "mem-z": { count: 1, at: now } } });
+  assert.deepEqual(back.shown, {});
+  await ss.saveSessionState(sid, { shown: {}, agentShown: { "not-a-hash": {}, [WORKER_B]: {} } });
+  assert.deepEqual(Object.keys((await ss.loadSessionState(sid)).agentShown ?? {}), [WORKER_B]);
+  await ss.mutateSessionState(sid, (s) => ss.bumpShown(s, "mem-z", now, WORKER_B));
+  await ss.clearShown(sid);
+  assert.equal((await ss.loadSessionState(sid)).agentShown, undefined, "compact/clear release every agent");
+});
+
+test("per agent: a session keeps the counters of at most AGENT_SHOWN_CAP subagents", () => {
+  const state: SessionState = { shown: {} };
+  const hash = (i: number) => i.toString(16).padStart(64, "0");
+  for (let i = 0; i <= ss.AGENT_SHOWN_CAP; i++) ss.bumpShown(state, "mem", 1, hash(i));
+  assert.equal(Object.keys(state.agentShown ?? {}).length, ss.AGENT_SHOWN_CAP);
+  assert.equal(state.agentShown?.[hash(0)], undefined, "the oldest subagent is forgotten");
+  ss.bumpShown(state, "mem", 2, hash(1));
+  ss.bumpShown(state, "mem", 3, hash(ss.AGENT_SHOWN_CAP + 1));
+  assert.ok(state.agentShown?.[hash(1)], "a subagent bumped again moves to the newest place");
+});

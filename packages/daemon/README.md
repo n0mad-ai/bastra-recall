@@ -31,7 +31,7 @@ For project-level docs (vision, install, REST API, roadmap), see the [top-level 
 | Tool | Purpose |
 |---|---|
 | `recall(query, k?, scope?, type?, expand_hops?)` | Search the vault; hybrid BM25 + embeddings when enabled |
-| `load_memory(id)` | Fetch full frontmatter + body |
+| `load_memory(id, verbosity?)` | Fetch one memory: a short text head + the body verbatim; `verbosity: "full"` returns JSON with the complete frontmatter |
 | `save_memory({title, type, body, …})` | Write a new memory with schema validation + force-reindex |
 | `edit_memory({id, str_replace?, append?, frontmatter?, expected_revision?})` | Patch one existing memory through the same save path (#519) |
 | `find_document(query, k?)` | Search documents (PDFs, photos, contracts) |

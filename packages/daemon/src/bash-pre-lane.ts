@@ -48,7 +48,9 @@ import {
   loadSessionState,
   mutateSessionState,
   shouldDropHit,
+  shownView,
 } from "./session-state.js";
+import { kernelWorker } from "./rule-kernel-seen.js";
 import {
   DESTRUCTIVE_PATTERNS,
   RISKY_PATTERNS,
@@ -237,7 +239,7 @@ async function runBashPreLaneOriginal(payload: BashHookPayload, selfBaseUrl: str
   }
   if (resp && hits.length === 0) status = "no-hits";
 
-  // Session dedup, same clock as the write lane (#106 MAX_SHOW inside the
+  // Dedup per session and agent, same clock as the write lane (#106 MAX_SHOW inside the
   // 4h window, a load_memory marker resets it): the same memory was hinted
   // 2–9× per session before (22.08.2026 measurement). The backoff exemption
   // (#161) stays — dedup drops repeated memory LINES, never the warning.
@@ -245,7 +247,7 @@ async function runBashPreLaneOriginal(payload: BashHookPayload, selfBaseUrl: str
   let droppedDedupCount = 0;
   let emitted: RecallHit[] = hits;
   if (sessionId && hits.length > 0) {
-    const state = await loadSessionState(sessionId);
+    const state = shownView(await loadSessionState(sessionId), kernelWorker(payload));
     // #266: Die Entscheidung fällt der Context Governor — die Frage „darf ein
     // bereits gezeigtes Memory erneut erwähnt werden?" ist seine (§16.3). Was
     // „bereits gezeigt" HEISST, bleibt hier: `shouldDropHit` kennt das
@@ -280,7 +282,7 @@ async function runBashPreLaneOriginal(payload: BashHookPayload, selfBaseUrl: str
       // #539: bump against the state on disk, not against this snapshot —
       // four other lanes write the same file while the recall above runs.
       await mutateSessionState(sessionId, (s) => {
-        for (const h of kept) bumpShown(s, h.id, now);
+        for (const h of kept) bumpShown(s, h.id, now, kernelWorker(payload));
       });
     }
   }

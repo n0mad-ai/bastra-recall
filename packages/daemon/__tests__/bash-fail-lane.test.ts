@@ -308,6 +308,59 @@ describe("bash-fail-hook: #144 act-signal", () => {
     }
   });
 
+  it("shown is counted per agent: a fresh subagent gets the memory the main agent already saw, once", async () => {
+    const stateDir = await mkdtemp(join(tmpdir(), "bastra-bashfail-agent-dedup-"));
+    const prev = process.env.BASTRA_HOOK_STATE_DIR;
+    process.env.BASTRA_HOOK_STATE_DIR = stateDir;
+    const sid = `agent-dedup-fail-${Date.now()}`;
+    const daemon = await startRecordingDaemon([
+      {
+        id: "agent-lesson",
+        title: "Known build failure",
+        type: "lesson",
+        scope: "all",
+        summary: "Use the generated type before building.",
+        score: 80,
+      },
+    ]);
+    const fail = (actor: Record<string, unknown> = {}) => ({
+      hook_event_name: "PostToolUseFailure",
+      tool_name: "Bash",
+      bastra_client: "claude-code",
+      session_id: sid,
+      tool_input: { command: "npm run build" },
+      error: "Command exited with non-zero status code 1: TS2304",
+      is_interrupt: false,
+      ...actor,
+    });
+    const realNow = Date.now;
+    let shift = 0;
+    // Each call past the session's 30 s failure throttle.
+    const later = () => {
+      shift += 31_000;
+      Date.now = () => realNow() + shift;
+    };
+    try {
+      assert.match(await runFailHook(fail(), daemon.port), /agent-lesson/, "the main agent sees it");
+      later();
+      assert.match(
+        await runFailHook(fail({ agent_id: "worker-1" }), daemon.port),
+        /agent-lesson/,
+        "a fresh subagent never saw it: it gets it"
+      );
+      later();
+      assert.doesNotMatch(await runFailHook(fail({ agent_id: "worker-1" }), daemon.port), /agent-lesson/, "not twice");
+      later();
+      assert.doesNotMatch(await runFailHook(fail(), daemon.port), /agent-lesson/, "the main agent unchanged");
+    } finally {
+      Date.now = realNow;
+      await daemon.close();
+      if (prev === undefined) delete process.env.BASTRA_HOOK_STATE_DIR;
+      else process.env.BASTRA_HOOK_STATE_DIR = prev;
+      await rm(stateDir, { recursive: true, force: true });
+    }
+  });
+
   it("PostToolUseFailure sends the act-signal and recalls from its top-level error", async () => {
     const daemon = await startRecordingDaemon([
       {

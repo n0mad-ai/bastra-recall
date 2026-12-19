@@ -146,8 +146,19 @@ test("#1637: a short worker with three reads gets the full kernel at SubagentSta
   assert.equal(out.hookSpecificOutput?.hookEventName, "SubagentStart");
   assert.match(out.hookSpecificOutput?.additionalContext ?? "", new RegExp(RULE.replace(/\./g, "\\.")));
   assert.doesNotMatch(out.hookSpecificOutput?.additionalContext ?? "", /task-card/, "no session-start extras");
-  // No fingerprint, no counter, no approval stage: the start answer writes nothing.
-  assert.equal(JSON.stringify(await loadSessionState(sid)), before);
+  // Owner decision 19.12.2026: the confirmed start books this worker's kernel
+  // receipt (after the answer left) — and nothing else: no counter, no
+  // approval stage, nothing for the main agent.
+  let after = await loadSessionState(sid);
+  for (let i = 0; i < 200 && !after.constants; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+    after = await loadSessionState(sid);
+  }
+  const receipts = Object.keys(after.constants ?? {});
+  assert.equal(receipts.length, 1);
+  assert.match(receipts[0]!, /^rule-kernel-seen:v4:worker:[0-9a-f]{64}$/);
+  const { constants: _receipt, ...rest } = after;
+  assert.equal(JSON.stringify(rest), before);
 
   // The worker's three reads stay as they were: below the cadence, nothing.
   const deps = { reflexPool: () => [], kernel };

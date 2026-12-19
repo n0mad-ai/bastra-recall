@@ -272,6 +272,28 @@ describe("#1305 rule kernel: session lane", () => {
     assert.ok(requests[0]!.kernel);
   });
 
+  it("resume: an unchanged kernel the main agent confirmed is sent as the reminder", async () => {
+    const sid = "kernel-resume-reminder";
+    const { ctx: first } = await startWith("startup", sid);
+    assert.match(first, /Reflex rule body\./);
+    const { ctx } = await startWith("resume", sid);
+    assert.match(ctx, /^<rule-kernel trigger="after resume" unchanged="[0-9a-f]{16}">/);
+    assert.match(ctx, /list_rules\(\)/);
+    assert.doesNotMatch(ctx, /Reflex rule body/);
+    // The reminder does not replace the receipt: a second resume is short too.
+    assert.match((await startWith("resume", sid)).ctx, /unchanged=/);
+  });
+
+  it("resume: full text after a reset without a new kernel, after a change, and always on fork", async () => {
+    const sid = "kernel-resume-full";
+    await startWith("startup", sid);
+    await clearShown(sid);
+    assert.match((await startWith("resume", sid)).ctx, /Reflex rule body\./, "receipt dropped: full");
+    await mutateSessionState(sid, (s) => recordActiveConventions(s, [{ id: "rule-task", revision: null }]));
+    assert.match((await startWith("resume", sid)).ctx, /Task convention body\./, "changed kernel: full");
+    assert.match((await startWith("fork", sid)).ctx, /Reflex rule body\./, "fork stays as it was");
+  });
+
   it("says lexical-only when the dense arm is cold", async () => {
     const cold = { onSessionContact: () => "cold", residencyDetail: () => null } as unknown as WarmupCoordinator;
     const { ctx } = await startWith("clear", "kernel-cold", cold);
@@ -366,7 +388,11 @@ describe("#1305 rule kernel: re-delivery by the gate lane", () => {
   });
 
   it(
-    "INV-RULE-05: a finished HTTP response can be lost before the hook reaches the host",
+    // Owner decision 19.12.2026: a finished HTTP response with context counts as
+    // delivered, even though the hook client can still lose it before the host
+    // reads it. This pins that residual risk and its bound: the next due
+    // delivery is the reminder, which names list_rules().
+    "INV-RULE-05: a finished HTTP response counts as delivered, also when the host pipe was closed",
     { timeout: 6000 },
     async (t) => {
       t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
@@ -430,14 +456,22 @@ describe("#1305 rule kernel: re-delivery by the gate lane", () => {
       };
       assert.equal(await runHook(true), "");
       assert.equal(finished, 1, "the daemon finished its response after the host pipe was closed");
+      // The receipt is booked after the answer left; wait for it.
+      for (
+        let i = 0;
+        i < 100 &&
+        !Object.keys((await loadSessionState(sid)).constants ?? {}).some((k) => k.startsWith("rule-kernel-seen:"));
+        i++
+      )
+        await new Promise((r) => setTimeout(r, 10));
       const second = parse(await runHook(false)).hookSpecificOutput?.additionalContext ?? "";
-      assert.ok(second.includes(fullRule), second);
-      assert.doesNotMatch(second, /unchanged=/);
+      assert.ok(!second.includes(fullRule), second);
+      assert.match(second, /unchanged=/);
+      assert.match(second, /list_rules\(\)/, "the reminder names the way back to the full text");
       assert.equal(finished, 2);
       await setDue();
       const direct = parse(await runGateLane(payload, fixture)).hookSpecificOutput?.additionalContext ?? "";
-      assert.equal(direct, second, "HTTP must not record evidence usable by direct callers");
-      assert.equal(parse(await runHook(false)).hookSpecificOutput?.additionalContext, second);
+      assert.equal(direct, second, "one receipt, whichever way the kernel was confirmed");
       await mutateSessionState(sid, () => {});
     }
   );

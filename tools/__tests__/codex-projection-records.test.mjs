@@ -212,18 +212,23 @@ test("item_completed: searches, loads and saves are counted by tool, hits and ti
     tool({ id: "l3", tool: "load_memory", result: json({ id: "only-id" }) }),
     tool({ id: "l4", tool: "load_memory", result: json({ title: "Plain" }) }),
     tool({ id: "l5", tool: "load_memory", result: json({}) }),
+    tool({
+      id: "l6",
+      tool: "load_memory",
+      result: { content: [{ type: "text", text: "id: lean\ntitle: Lean Text\n---\ntitle: body line\n" }] },
+    }),
     ...["save_memory", "save_document", "save_product_doc", "edit_memory"].map((name, i) =>
       tool({ id: `s${i}`, tool: name })
     ),
     tool({ id: "x1", tool: "list_rules" })
   );
-  assert.equal(p.state.calls, 14);
+  assert.equal(p.state.calls, 15);
   assert.equal(p.state.searches, 4);
   assert.equal(p.state.hits, 4);
-  assert.equal(p.state.loads, 5);
+  assert.equal(p.state.loads, 6);
   assert.equal(p.state.saves, 4);
   assert.equal(p.state.errors, 0);
-  assert.deepEqual(p.state.loadedTitles, ["Front", "Plain", "only-id"]);
+  assert.deepEqual(p.state.loadedTitles, ["Front", "Plain", "only-id", "Lean Text"]);
   assert.equal(p.state.vaultSize, 40, "the last reported vault size stays when later results omit it");
   assert.equal(p.state.lastTool, "list_rules");
 

@@ -26,6 +26,8 @@ import { runSessionLane } from "../src/session-lane.js";
 import { runTodoLane } from "../src/todo-lane.js";
 import { runWriteLane } from "../src/write-lane/index.js";
 import { telemetrySession } from "../src/telemetry-session.js";
+import { kernelWorker } from "../src/rule-kernel-seen.js";
+import { loadSessionState, shownView, shouldDropHit } from "../src/session-state.js";
 
 async function withEnv<T>(env: Record<string, string>, fn: () => Promise<T>): Promise<T> {
   const before = new Map(Object.keys(env).map((k) => [k, process.env[k]]));
@@ -52,13 +54,13 @@ async function readEvents(logDir: string): Promise<Record<string, unknown>[]> {
 
 const RECALL = JSON.stringify({ hits: [], vault_size: 0, latency_ms: 1, recall_id: "t", score_kind: "rrf" });
 
-async function withDaemon(fn: (baseUrl: string) => Promise<void>): Promise<void> {
+async function withDaemon(fn: (baseUrl: string) => Promise<void>, sessionContext = "{}"): Promise<void> {
   const server: Server = createServer((req, res) => {
     const path = (req.url ?? "").split("?")[0];
     req.on("data", () => {});
     req.on("end", () => {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(path === "/hook/recall" ? RECALL : "{}");
+      res.end(path === "/hook/recall" ? RECALL : path === "/hook/session-context" ? sessionContext : "{}");
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -234,4 +236,32 @@ describe("hook agent dimension: Codex thread attribution", () => {
       await rm(logDir, { recursive: true, force: true });
     }
   });
+});
+
+it("#1812: a compacting subagent's session-start hint counts only for that subagent", async () => {
+  const sessionId = "subagent-compact-hints";
+  const actor = { agent_id: "compacting-worker" };
+  const hit = {
+    id: "worker-compact-hint",
+    title: "Worker context fixture",
+    type: "lesson",
+    scope: "user-preference",
+    summary: "Check the fixture before rerunning.",
+    score: 150,
+  };
+  const resp = { hits: [hit], score_kind: "rrf" };
+  const sessionContext = JSON.stringify({ data: { recalls: [{ scope: hit.scope, resp }] } });
+  await withDaemon(async (baseUrl) => {
+    const out = await runSessionLane(
+      { session_id: sessionId, hook_event_name: "SessionStart", source: "compact", cwd: tmpdir(), ...actor },
+      baseUrl,
+      undefined,
+      async () => null
+    );
+    assert.match(out, /worker-compact-hint/);
+    const state = await loadSessionState(sessionId);
+    const worker = shownView(state, kernelWorker(actor));
+    assert.equal(shouldDropHit(state.shown[hit.id], null), false, "the main agent never saw this hint");
+    assert.equal(shouldDropHit(worker.shown[hit.id], null), true, "the worker just saw this hint");
+  }, sessionContext);
 });

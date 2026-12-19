@@ -265,7 +265,7 @@ Core memory tools:
 | Tool | Purpose |
 |---|---|
 | `recall` | Search memories by action context or natural-language query |
-| `load_memory` | Load full frontmatter and body by id |
+| `load_memory` | Load one memory by id. Over MCP the default is plain text: a head (`id`, `title`, `type`, `scope`, `updated`, `revision`; rules add `rulebook`, `applies_when`), a `---` line, then the body verbatim. `verbosity: "full"` returns JSON with the complete frontmatter. REST (`/api/v1/load_memory`) always returns JSON |
 | `save_memory` | Write a new or overwritten memory markdown file and force reindex |
 | `edit_memory` | Patch one existing memory — `str_replace`, `append` and/or a frontmatter patch, through the same save path; `expected_revision` is the optimistic-concurrency precondition (#519) |
 
@@ -650,7 +650,7 @@ Zentrale Gedächtniswerkzeuge:
 | Werkzeug | Zweck |
 |---|---|
 | `recall` | Erinnerungen nach Handlungskontext oder natürlichsprachiger Anfrage durchsuchen |
-| `load_memory` | Vollständiges Frontmatter und Body per ID laden |
+| `load_memory` | Eine Erinnerung per ID laden. Über MCP standardmäßig als reiner Text: ein Kopf (`id`, `title`, `type`, `scope`, `updated`, `revision`; Regeln zusätzlich `rulebook`, `applies_when`), eine Zeile `---`, dann der Body unverändert. `verbosity: "full"` liefert JSON mit dem vollständigen Frontmatter. REST (`/api/v1/load_memory`) liefert immer JSON |
 | `save_memory` | Eine neue oder überschriebene Markdown-Erinnerung schreiben und Reindex erzwingen |
 | `edit_memory` | Eine bestehende Erinnerung patchen – `str_replace`, `append` und/oder ein Frontmatter-Patch, über denselben Speicherpfad; `expected_revision` ist die Vorbedingung für optimistische Nebenläufigkeit (#519) |
 

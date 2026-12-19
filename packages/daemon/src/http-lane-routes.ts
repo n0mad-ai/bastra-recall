@@ -126,7 +126,7 @@ export function dispatchLaneRoutes(
       res,
       (payload, self) =>
         subagentStart(payload)
-          ? runSubagentStartLane(payload, gateKernel)
+          ? runSubagentStartLane(payload, gateKernel, afterAnswer)
           : runSessionLane(payload, self, warmupEmbedding, undefined, afterAnswer),
       notice &&
         ((out, payload, connected) =>

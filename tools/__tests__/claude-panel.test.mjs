@@ -423,7 +423,17 @@ test("loaded titles are collected per turn from tool results, never from argumen
   c.accept(result("b", { id: "nur-id" }));
   c.accept(call("e", "load_memory"));
   c.accept(result("e", { title: "x" }, true));
-  assert.deepEqual(c.loaded, ["Titel A", "nur-id"]);
+  c.accept(call("t", "load_memory"));
+  c.accept(
+    row(
+      "user",
+      [{ type: "tool_result", tool_use_id: "t", content: "id: lean\ntitle: Titel Text\n---\ntitle: body\n" }],
+      {
+        timestamp: "2026-10-04T18:00:00.200Z",
+      }
+    )
+  );
+  assert.deepEqual(c.loaded, ["Titel A", "nur-id", "Titel Text"], "a lean text load names its head title");
   c.accept(row("user", "Next", { promptId: "q", timestamp: "2026-10-04T18:01:00Z" }));
   assert.deepEqual(c.loaded, []);
   const five = nativeSnapshot({

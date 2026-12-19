@@ -52,8 +52,10 @@ import {
   recordSourceSuppressed,
   mutateSessionState,
   shouldDropHit,
+  shownView,
   wasEmitConsumed,
 } from "./session-state.js";
+import { kernelWorker } from "./rule-kernel-seen.js";
 import { telemetrySession } from "./telemetry-session.js";
 
 const HOOK_TIMEOUT_MS = envInt("BASTRA_HOOK_TIMEOUT_MS", 500, "NEXUS_HOOK_TIMEOUT_MS");
@@ -266,13 +268,13 @@ async function bashPostLane(payload: BashFailPayload, selfBaseUrl: string): Prom
   }
   if (resp && hits.length === 0) status = "no-hits";
 
-  // Session dedup — the shown-state bash-pre, prompt and write use (#106 MAX_SHOW; a load_memory marker,
+  // Dedup per session and agent — the shown-state bash-pre, prompt and write use (#106 MAX_SHOW; a load_memory marker,
   // compact and clear reset it, #354). Without it one memory rode under every failure of a session.
   // The command still failed; only the repeated memory line is dropped.
   const realSession = typeof payload.session_id === "string" && payload.session_id !== "";
   let droppedDedupCount = 0;
   if (realSession && hits.length > 0) {
-    const shownState = await loadSessionState(sessionId);
+    const shownState = shownView(await loadSessionState(sessionId), kernelWorker(payload));
     const fresh: RecallHit[] = [];
     for (const h of hits) {
       if (shouldDropHit(shownState.shown[h.id], await getLoadedMarkerMtime(h.id))) droppedDedupCount++;
@@ -327,7 +329,7 @@ async function bashPostLane(payload: BashFailPayload, selfBaseUrl: string): Prom
       const now = Date.now();
       await mutateSessionState(sessionId, (s) => {
         recordSourceEmit(s, BACKOFF_SOURCE, emitted, consumed);
-        if (realSession) for (const id of emitted) bumpShown(s, id, now);
+        if (realSession) for (const id of emitted) bumpShown(s, id, now, kernelWorker(payload));
       });
       stdout = JSON.stringify({
         hookSpecificOutput: {

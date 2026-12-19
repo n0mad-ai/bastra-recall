@@ -159,6 +159,7 @@ export const CLIENT_ROW_BASE: Record<ClientLane, Record<string, unknown>> = {
     kind: "gate_hook_call",
     tool_name: null,
     outcome: "pass",
+    hint_tokens_est: 0,
     must_load_ids: [],
     reflex_ids: [],
   },

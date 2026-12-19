@@ -9,20 +9,29 @@
  * full kernel there.
  *
  * Deliberately nothing more: the answer carries only the kernel (no session
- * start extras, no task cards), writes no session state — no fingerprint, no
- * cadence change, no approval stage — and answers `{}` for a caller without
- * an `agent_id` or when the catalog is unavailable. The worker's own cadence
- * and the main agent's stay exactly as they were.
+ * start extras, no task cards) and answers `{}` for a caller without an
+ * `agent_id` or when the catalog is unavailable. No cadence change, no
+ * approval stage: the worker's own cadence and the main agent's stay exactly
+ * as they were.
+ *
+ * Owner decision 19.12.2026: once the HTTP route confirms the delivery
+ * (`afterAnswer`, same contract as the session start), this kernel is the
+ * worker's first full kernel (rule-kernel-seen.ts), so its first due gate
+ * delivery is the short reminder. That receipt is the only state it writes;
+ * in-process callers pass no `afterAnswer` and write none. Each start writes
+ * a `subagent_start_hook_call` row, so the delivery is measurable.
  *
  * Served on POST /hook/session, so the existing `session` client and stub
  * subcommand carry it without a new binary.
  */
+import { writeKernelLaneTelemetry } from "./gate-lane.js";
 import { hookAgent } from "./hook-surface.js";
 import { renderRuleKernel } from "./rule-kernel.js";
+import { kernelSeen, rememberStartKernel } from "./rule-kernel-seen.js";
 import type { CatalogProvider } from "./rulebook-check.js";
 import { withRulebookDeadline } from "./rulebook-catalog.js";
 import { projectForLane } from "./scope-filter.js";
-import { peekActiveConventions } from "./session-state.js";
+import { peekKernelContext } from "./session-state.js";
 import { getPrimaryLanguage } from "./settings.js";
 
 export interface SubagentStartPayload {
@@ -33,11 +42,17 @@ export interface SubagentStartPayload {
   agent_type?: unknown;
 }
 
-export async function runSubagentStartLane(payload: SubagentStartPayload, kernel?: CatalogProvider): Promise<string> {
+export async function runSubagentStartLane(
+  payload: SubagentStartPayload,
+  kernel?: CatalogProvider,
+  /** The route's post-answer booking (http-lane-routes.ts); absent = book nothing. */
+  afterAnswer?: (booking: (delivered: boolean) => Promise<void>) => Promise<void>
+): Promise<string> {
   if (payload.hook_event_name !== "SubagentStart" || !kernel || hookAgent(payload) !== "subagent") return "{}";
+  const startedAt = Date.now();
   try {
     const sessionId = typeof payload.session_id === "string" ? payload.session_id : "";
-    const active = await peekActiveConventions(sessionId);
+    const { active, generation } = await peekKernelContext(sessionId);
     const project = projectForLane(typeof payload.cwd === "string" && payload.cwd ? payload.cwd : process.cwd());
     const candidates = await withRulebookDeadline(() => kernel(active, project, "content"));
     const rendered = renderRuleKernel(candidates, {
@@ -45,6 +60,18 @@ export async function runSubagentStartLane(payload: SubagentStartPayload, kernel
       language: await getPrimaryLanguage().catch(() => undefined),
     });
     if (rendered.text === "") return "{}";
+    if (afterAnswer && !rendered.fallback)
+      await rememberStartKernel(payload, rendered.text, rendered.text, generation, afterAnswer);
+    void writeKernelLaneTelemetry("subagent_start_hook_call", payload, startedAt, {
+      outcome: "pass",
+      hint_tokens_est: Math.ceil(rendered.text.length / 4),
+      kernel_ids: rendered.full,
+      kernel_degraded_ids: rendered.degraded,
+      kernel_omitted: rendered.omitted,
+      kernel_paged_index: rendered.paged_index ?? 0,
+      kernel_chars: rendered.text.length,
+      kernel_fingerprint: kernelSeen(payload, rendered.text).fingerprint,
+    });
     return JSON.stringify({ hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext: rendered.text } });
   } catch {
     return "{}";

@@ -65,6 +65,7 @@ import {
 import { productDocTools, saveProductDocHandler } from "./product-doc-handler.js";
 import { restoreMemoryMcp, restoreMemoryTools } from "./restore-memory-handler.js";
 import { DAEMON_VERSION } from "./version.js";
+import { toolResultText } from "./load-memory-text.js";
 import { projectForFilter } from "./scope-filter.js";
 import { mcpClientLabel, writeCallerStore } from "./caller-session.js";
 
@@ -231,7 +232,7 @@ export async function startStdioServer(opts: {
         try {
           const result = await loadMemoryHandler(toolDeps, args);
           return {
-            content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+            content: [{ type: "text", text: toolResultText(name, args, result) }],
           };
         } catch (err) {
           return errorResult((err as Error).message);

@@ -34,9 +34,11 @@ import {
   recordSourceEmit,
   recordSourceSuppressed,
   mutateSessionState,
+  shownView,
   type ReadonlySessionState,
   type SessionState,
 } from "../session-state.js";
+import { kernelWorker } from "../rule-kernel-seen.js";
 import { writeTelemetry, type HookStatus } from "./telemetry.js";
 import { fitOptional, PRE_TOOL_CONTEXT_CHAR_BUDGET } from "../pretool-budget.js";
 import { collectCodeNotes, logImpactBlocks, type WriteCodeNotes } from "./code.js";
@@ -137,7 +139,11 @@ export async function runWriteLane(
   const sessionId = payload.session_id ?? "";
   const dedupActive = sessionId !== "";
   // #539: read-only on purpose — a lane's snapshot decides, it never books.
-  const sessionState: ReadonlySessionState = dedupActive ? await loadSessionState(sessionId) : { shown: {} };
+  // Per agent: a hint the main agent saw is not in a subagent's context.
+  const agent = kernelWorker(payload);
+  const sessionState: ReadonlySessionState = dedupActive
+    ? shownView(await loadSessionState(sessionId), agent)
+    : { shown: {} };
   // #539: this lane's own bookkeeping, queued as deltas instead of written
   // back from the snapshot — replayed under the session lock at the end.
   const stateDeltas: StateDelta[] = [];
@@ -159,10 +165,11 @@ export async function runWriteLane(
     backoffConsumed: backoff.consumed,
     code,
     sessionId: payload.session_id ?? null,
+    agent,
     stateDeltas,
   });
 
-  await persistWriteState(sessionId, backoff.suppress, shown, stateDeltas);
+  await persistWriteState(sessionId, backoff.suppress, shown, stateDeltas, agent);
 
   // #458 (shadow): den fertigen Block ans Sitzungsbudget anrechnen und den
   // Governor-Entscheid loggen — nichts wird gekürzt.
@@ -312,6 +319,7 @@ function composeWriteAnswer(args: {
   backoffConsumed: boolean;
   code: WriteCodeNotes;
   sessionId: string | null;
+  agent: string | null;
   stateDeltas: StateDelta[];
 }): WriteAnswer {
   const { fixedNotes, hintsBlock, suppressed, code, stateDeltas } = args;
@@ -331,7 +339,7 @@ function composeWriteAnswer(args: {
   logImpactBlocks(args.sessionId, code.perTarget, keptNotes);
   for (const n of fitted.kept) {
     const key = n.dedupeKey;
-    stateDeltas.push((s) => bumpShown(s, key, Date.now()));
+    stateDeltas.push((s) => bumpShown(s, key, Date.now(), args.agent));
   }
   const detNote =
     [...fixedNotes, ...codeNotes.map((n) => n.note), ...memoryCodeNotes.map((n) => n.note)].join("\n") || null;
@@ -384,10 +392,11 @@ async function persistWriteState(
   sessionId: string,
   suppressed: boolean,
   shown: WritePresentation,
-  stateDeltas: StateDelta[]
+  stateDeltas: StateDelta[],
+  agent: string | null
 ): Promise<void> {
   if (sessionId === "") return;
-  if (!suppressed) bookPresented(shown, stateDeltas);
+  if (!suppressed) bookPresented(shown, stateDeltas, agent);
   if (stateDeltas.length > 0) {
     await mutateSessionState(sessionId, (s) => {
       for (const d of stateDeltas) d(s);
@@ -400,12 +409,12 @@ async function persistWriteState(
 /** Shown-counts for every presented hit, and #621's area: it is opened by
  *  its first delivered hint, not by its first edit — an area whose first
  *  edits found nothing keeps its first touch. */
-function bookPresented(shown: WritePresentation, stateDeltas: StateDelta[]): void {
+function bookPresented(shown: WritePresentation, stateDeltas: StateDelta[], agent: string | null): void {
   if (shown.presentedHits.length === 0) return;
   const now = Date.now();
-  for (const h of shown.presentedHits) stateDeltas.push((s) => bumpShown(s, h.id, now));
+  for (const h of shown.presentedHits) stateDeltas.push((s) => bumpShown(s, h.id, now, agent));
   const area = shown.areaKey;
-  if (shown.hintReason === "first-touch" && area !== null) stateDeltas.push((s) => bumpShown(s, area, now));
+  if (shown.hintReason === "first-touch" && area !== null) stateDeltas.push((s) => bumpShown(s, area, now, agent));
 }
 
 /** #579: die Kostenseite der Code-Awareness, getrennt von den Memory-Hints.

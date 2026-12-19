@@ -40,6 +40,10 @@ export const HOOK_LANE_KINDS = [
   "bash_hook_call",
   "bash_fail_hook_call",
   "todo_hook_call",
+  // The rule kernel's re-delivery and the gate's denies (gate-lane.ts), and
+  // the kernel a subagent gets at its start (subagent-start-lane.ts).
+  "gate_hook_call",
+  "subagent_start_hook_call",
 ] as const;
 export type HookLaneKind = (typeof HOOK_LANE_KINDS)[number];
 

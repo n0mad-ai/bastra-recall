@@ -78,6 +78,7 @@ import {
 } from "./forwarder-daemon-client.js";
 import { callDaemon, callRecallStreaming, maybeSessionContextItem, setForwarderClient } from "./mcp-forwarder-calls.js";
 import { mcpClientLabel } from "./caller-session.js";
+import { toolResultText } from "./load-memory-text.js";
 import { liveStatusline, syncStatuslineTurn, flushStatusline } from "./mcp-forwarder-statusline.js";
 
 function nonStreamingErrorText(tool: string, error: unknown): string {
@@ -354,7 +355,10 @@ async function main(): Promise<void> {
       const sessionContext = await maybeSessionContextItem();
       return {
         ...heldEditStatus(name, result),
-        content: [{ type: "text", text: JSON.stringify(result, null, 2) }, ...(sessionContext ? [sessionContext] : [])],
+        content: [
+          { type: "text", text: toolResultText(name, args, result) },
+          ...(sessionContext ? [sessionContext] : []),
+        ],
       };
     } catch (err) {
       liveStatusline.total_ms += Date.now() - toolStartedAt;

@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { envInt } from "../env.js";
 import { loadSessionState, mutateSessionState } from "./store.js";
-import type { SessionState, ShownEntry } from "./types.js";
+import type { ReadonlySessionState, SessionState, ShownEntry } from "./types.js";
 
 /** Threshold above which a memory is dropped from hints. #32 startete mit 3;
  *  #106 senkt den Default auf 1 — jeder Hint erscheint pro Session (innerhalb
@@ -53,14 +53,45 @@ export function shouldDropHit(
   return entry.count >= MAX_SHOW;
 }
 
+/** Subagents whose shown-counters a session keeps; the one bumped longest ago is forgotten first. */
+export const AGENT_SHOWN_CAP = 50;
+
+/**
+ * The state as one agent's lanes read it: `shown` is that agent's own
+ * counters. `agent` is a subagent's agent_id hash (`kernelWorker`), null for
+ * the main agent and unattributed callers — whose counters stay in `shown`, so
+ * a state written before per-agent counters reads as the main agent's.
+ */
+export function shownView(state: ReadonlySessionState, agent: string | null): ReadonlySessionState {
+  return agent === null ? state : { ...state, shown: state.agentShown?.[agent] ?? {} };
+}
+
 /**
  * Bump the shown-count for `memId` in `state` (mutates in place) and
  * stamp the current time. #354: counts accumulate for the life of the
  * session state — only `clearShown` and the load-marker reset them.
+ * `agent` as in `shownView`: a subagent counts in its own map.
  */
-export function bumpShown(state: SessionState, memId: string, now: number = Date.now()): void {
-  const prev = state.shown[memId];
-  state.shown[memId] = { count: (prev?.count ?? 0) + 1, at: now };
+export function bumpShown(
+  state: SessionState,
+  memId: string,
+  now: number = Date.now(),
+  agent: string | null = null
+): void {
+  const shown = agent === null ? state.shown : agentShownMap(state, agent);
+  const prev = shown[memId];
+  shown[memId] = { count: (prev?.count ?? 0) + 1, at: now };
+}
+
+/** This subagent's counters, moved to the newest place; the oldest agents past the cap are dropped. */
+function agentShownMap(state: SessionState, agent: string): Record<string, ShownEntry> {
+  const agents = (state.agentShown ??= {});
+  const shown = agents[agent] ?? {};
+  delete agents[agent];
+  agents[agent] = shown;
+  const keys = Object.keys(agents);
+  for (const old of keys.slice(0, Math.max(0, keys.length - AGENT_SHOWN_CAP))) delete agents[old];
+  return shown;
 }
 
 /**
@@ -81,6 +112,7 @@ export async function clearShown(sessionId: string): Promise<void> {
   const current = await loadSessionState(sessionId);
   if (
     Object.keys(current.shown).length === 0 &&
+    current.agentShown === undefined &&
     current.constants === undefined &&
     !current.loadedConventions?.length &&
     !current.deniedReflex?.length &&
@@ -91,6 +123,7 @@ export async function clearShown(sessionId: string): Promise<void> {
     return;
   await mutateSessionState(sessionId, (state) => {
     state.shown = {};
+    delete state.agentShown;
     delete state.constants;
     delete state.loadedConventions;
     delete state.deniedReflex;

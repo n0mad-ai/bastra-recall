@@ -146,7 +146,7 @@ test("mcp http: lists the write surface without tasks and answers a recall", asy
       const loaded = await client.callTool({ name: "load_memory", arguments: { id: "alpha" } });
       assert.notEqual(loaded.isError, true);
       const loadText = (loaded.content as { type: string; text: string }[])[0].text;
-      assert.equal((JSON.parse(loadText) as { frontmatter: { title: string } }).frontmatter.title, "alpha bravo");
+      assert.match(loadText, /^id: alpha\ntitle: alpha bravo\n/, "lean load is a text head, not JSON");
 
       const denied = await client.callTool({ name: "archive_memory", arguments: { id: "alpha" } });
       assert.equal(denied.isError, true);

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { Vault, SearchIndex } from "@bastra-recall/core";
 import { buildContextLedger, HOOK_LANE_KINDS, TOOL_PAYLOAD_KINDS, type LedgerEvent } from "../src/context-ledger.js";
 import { loadMemoryHandler, recallHandler, type ToolDeps } from "../src/tool-handlers.js";
+import { loadMemoryText } from "../src/load-memory-text.js";
 import { Telemetry } from "../src/telemetry.js";
 
 const sid = "cc-session-1";
@@ -55,9 +56,11 @@ test("#457: Prompt, Todo and Bash-fail tokens cannot fall out of the complete nu
   assert.deepEqual([...HOOK_LANE_KINDS].sort(), [
     "bash_fail_hook_call",
     "bash_hook_call",
+    "gate_hook_call",
     "hook_call",
     "prompt_hook_call",
     "session_hook_call",
+    "subagent_start_hook_call",
     "todo_hook_call",
   ]);
   assert.deepEqual([...TOOL_PAYLOAD_KINDS].sort(), ["load_memory", "read_document", "recall"]);
@@ -136,7 +139,7 @@ test("#457: load_memory records the size it delivered after the lean/full projec
     const [l, f] = logged;
     assert.equal(l.presentation, "lean");
     assert.equal(f.presentation, "full");
-    assert.equal(l.delivered_chars, JSON.stringify(lean, null, 2).length);
+    assert.equal(l.delivered_chars, loadMemoryText(lean).length, "lean is delivered as text");
     assert.equal(f.delivered_chars, JSON.stringify(full, null, 2).length);
     assert.equal(l.body_chars, lean.body.length);
     assert.ok((l.body_chars as number) < (f.body_chars as number), "lean strips the auto-related block");
@@ -178,4 +181,18 @@ test("#457: recall records the serialized payload it returned", async () => {
     await vault.stop?.();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("the rule kernel the gate re-delivers and the one a subagent gets at its start are counted", () => {
+  const ledger = buildContextLedger([
+    { kind: "gate_hook_call", session_id: sid, outcome: "pass", hint_tokens_est: 2300 },
+    { kind: "gate_hook_call", session_id: sid, outcome: "pass", hint_tokens_est: 90 },
+    { kind: "subagent_start_hook_call", session_id: sid, outcome: "pass", hint_tokens_est: 2300 },
+  ]);
+  const s = ledger.sessions.get(sid)!;
+  assert.equal(s.lanes.gate_hook_call.tokens, 2390);
+  assert.equal(s.lanes.gate_hook_call.emissions, 2);
+  assert.equal(s.lanes.subagent_start_hook_call.tokens, 2300);
+  assert.equal(s.totalTokens, 4690);
+  assert.equal(s.totalUnknown, 0);
 });

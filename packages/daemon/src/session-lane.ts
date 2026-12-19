@@ -65,8 +65,8 @@ import {
   takeConstantCadence,
   type ActiveConvention,
 } from "./session-state.js";
-import { renderRuleKernel, type RenderedKernel } from "./rule-kernel.js";
-import { rememberSessionStartKernel } from "./rule-kernel-seen.js";
+import { renderKernelReminder, renderRuleKernel, type RenderedKernel } from "./rule-kernel.js";
+import { kernelSeen, kernelUnchanged, kernelWorker, rememberStartKernel } from "./rule-kernel-seen.js";
 import { getPrimaryLanguage } from "./settings.js";
 import { isGatedHint } from "./hook-recall-response.js";
 import { formatPinnedBlock, dropPinnedFromRanked, type PinnedFloorLean } from "./pinned-block.js";
@@ -210,7 +210,7 @@ export async function runSessionLane(
   const startedMono = performance.now();
   if (payload.hook_event_name !== "SessionStart") return "{}";
   const start = openSessionStart(payload, selfBaseUrl, startedAt, warmup);
-  const kernelActive = await resetForLifecycle(payload);
+  const { kernelActive, generation } = await resetForLifecycle(payload);
 
   // §20.5: Eine geratene Erkennung ist kein Projekt. `detectProject()` machte
   // aus einem cwd ohne `.git` und ohne Container-Segment — `~/.buzz` — das
@@ -234,11 +234,10 @@ export async function runSessionLane(
   // Register before further async work, with an empty context until rendering succeeds.
   let relayContext = "";
   if (afterAnswer) await afterAnswer((delivered) => standing.settleRelay(delivered ? relayContext : ""));
-  const kernel = renderKernel(
+  const kernel = await resumedKernel(
+    payload,
     fetched.sideData,
-    payload.source,
-    start.denseCold,
-    await getPrimaryLanguage().catch(() => undefined)
+    renderKernel(fetched.sideData, payload.source, start.denseCold, await getPrimaryLanguage().catch(() => undefined))
   );
   const soulBlock = buildSoulBlock(await readSoulPreference());
 
@@ -261,7 +260,9 @@ export async function runSessionLane(
   // here, its two small writes made a cut start measurably slower.
   relayContext = injected;
   if (!afterAnswer) await standing.settleRelay(injected).catch(() => {});
-  await rememberSessionStartKernel(payload, kernel.text, injected).catch(() => {});
+  if (!kernel.reminder && !kernel.fallback) {
+    await rememberStartKernel(payload, kernel.text, injected, generation, afterAnswer).catch(() => {});
+  }
   const retained = (part: string) => (part.trim() && injected.includes(part.trim()) ? part : "");
   const deliveredTop = retained(assembled.recallBlock) ? ranked.top : [];
 
@@ -295,7 +296,7 @@ export async function runSessionLane(
     deliveredTop.map((h) => h.id),
     payload.session_id ?? null
   );
-  await bookDelivered(payload.session_id, deliveredTop, gated, startedAt);
+  await bookDelivered(payload, deliveredTop, gated, startedAt);
   return out;
 }
 
@@ -468,6 +469,7 @@ function kernelTelemetry(kernel: RenderedKernel, sideData: SessionContextRespons
     paged_index: kernel.paged_index,
     unconfirmed_legacy: sideData?.kernel?.unconfirmed_legacy,
     chars: kernel.text.length,
+    ...(kernel.reminder ? { reminder: true } : {}),
   };
 }
 
@@ -487,13 +489,18 @@ function kernelTelemetry(kernel: RenderedKernel, sideData: SessionContextRespons
  * compact and clear release both; resume releases neither.
  * Rulebook A+B is delivered on every lifecycle entry, including startup
  * and resume. Active membership is read before compact/clear/fork reset it,
- * and returned for the rule kernel.
+ * and returned with the new context generation for the rule kernel.
  */
-async function resetForLifecycle(payload: SessionPayload): Promise<ActiveConvention[]> {
+async function resetForLifecycle(
+  payload: SessionPayload
+): Promise<{ kernelActive: ActiveConvention[]; generation: number | undefined }> {
   let kernelActive: ActiveConvention[] = [];
+  let generation: number | undefined;
   if (payload.session_id) {
     try {
-      kernelActive = [...((await loadSessionState(payload.session_id)).activeConventions ?? [])];
+      const state = await loadSessionState(payload.session_id);
+      kernelActive = [...(state.activeConventions ?? [])];
+      generation = state.activeTask?.generation ?? 0;
     } catch {
       /* no state, no active conventions — floors, reflex and user rules still come */
     }
@@ -501,7 +508,7 @@ async function resetForLifecycle(payload: SessionPayload): Promise<ActiveConvent
     // carry over, pending correspondence context does not.
     if (payload.source === "compact" || payload.source === "clear" || payload.source === "fork") {
       await resetRulebookContext(payload.session_id);
-      await bumpTaskGeneration(payload.session_id);
+      generation = await bumpTaskGeneration(payload.session_id);
     }
   }
   resetBudgetOnSource(payload.session_id, payload.source);
@@ -512,7 +519,7 @@ async function resetForLifecycle(payload: SessionPayload): Promise<ActiveConvent
       /* dedup is best-effort by construction — a stale counter costs tokens, not correctness */
     }
   }
-  return kernelActive;
+  return { kernelActive, generation };
 }
 
 interface FetchedContext {
@@ -791,7 +798,28 @@ function renderKernel(
     full: [],
     degraded: [],
     omitted: 0,
+    fallback: true,
   };
+}
+
+/**
+ * A resume restores the transcript intact (#509), so the full kernel the main
+ * agent confirmed receiving is still in it — unless a compact or clear came
+ * since, which dropped the receipt (clearShown). An unchanged kernel is then
+ * sent as the short reminder. fork is left as it is.
+ */
+async function resumedKernel(
+  payload: SessionPayload,
+  sideData: SessionContextResponse["data"],
+  kernel: RenderedKernel
+): Promise<RenderedKernel> {
+  if (payload.source !== "resume" || !sideData?.kernel || kernel.fallback || !kernel.text.startsWith("<rule-kernel")) {
+    return kernel;
+  }
+  const seen = kernelSeen(payload, kernel.text);
+  if (!(await kernelUnchanged(payload.session_id ?? "", seen).catch(() => false))) return kernel;
+  const text = renderKernelReminder(sideData.kernel, { trigger: "after resume", fingerprint: seen.fingerprint });
+  return { text, full: [], degraded: [], omitted: 0, reminder: true };
 }
 
 /** The assembled answer before the model notice and the cap. */
@@ -893,15 +921,18 @@ function retainedParts(
  * PreToolUse and prompt dedup as well — the #354 rule the other lanes follow.
  */
 async function bookDelivered(
-  sessionId: string | undefined,
+  payload: SessionPayload,
   deliveredTop: SessionHit[],
   gated: Set<string>,
   startedAt: number
 ): Promise<void> {
+  const sessionId = payload.session_id;
   if (!sessionId || deliveredTop.length === 0) return;
+  const agent = kernelWorker(payload);
   try {
     await mutateSessionState(sessionId, (s) => {
-      for (const h of deliveredTop) bumpShown(s, h.id);
+      const at = Date.now();
+      for (const h of deliveredTop) bumpShown(s, h.id, at, agent);
       // #1303: beside the shown-state, the must-load the gate will claim.
       bookPendingMustLoad(
         s,

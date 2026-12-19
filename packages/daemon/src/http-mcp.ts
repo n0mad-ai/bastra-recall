@@ -33,6 +33,7 @@ import { dispatchApi, type DispatchCtx } from "./http-api-routes.js";
 import { serverInstructions } from "./mcp-instructions.js";
 import { MAX_BODY_BYTES, readJsonBody, sendJson } from "./http-util.js";
 import { DAEMON_VERSION } from "./version.js";
+import { toolResultText } from "./load-memory-text.js";
 
 const REMOTE_SURFACE = INSTALL_TOOL_SURFACE;
 
@@ -64,7 +65,7 @@ function buildServer(ctx: DispatchCtx): Server {
       }
       return {
         ...heldEditStatus(name, result),
-        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+        content: [{ type: "text" as const, text: toolResultText(name, args, result) }],
       };
     } catch (err) {
       return { isError: true, content: [{ type: "text" as const, text: (err as Error).message }] };

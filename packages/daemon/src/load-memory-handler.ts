@@ -17,6 +17,7 @@ import { tokens as words } from "./save-similarity.js";
 import type { ToolDeps } from "./tool-deps.js";
 import { hiddenFromCaller, type PrivateAccess } from "./private-access.js";
 import { resolveDerivedClaims, type DerivedClaimResult } from "./derived-claims.js";
+import { toolResultText } from "./load-memory-text.js";
 
 export const LoadMemoryArgs = z.object({
   id: z.string().min(1),
@@ -289,8 +290,9 @@ export async function loadMemoryHandler(
     ...verifyAnchor,
     ...derivedBlock,
   };
+  // What the MCP doors deliver (load-memory-text.ts); REST callers get JSON.
   logLoad({
-    delivered_chars: JSON.stringify(result, null, 2).length,
+    delivered_chars: toolResultText("load_memory", parsed.data, result).length,
     body_chars: result.body.length,
     presentation: full ? "full" : "lean",
   });

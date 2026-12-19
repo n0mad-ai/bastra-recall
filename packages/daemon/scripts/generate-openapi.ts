@@ -153,6 +153,12 @@ export function discoverGetRoutes(text?: string): Map<string, string[]> {
   if (routes.size === 0) throw new Error("No HTTP GET routes found");
   return routes;
 }
+// REST answers JSON where an MCP door answers text, so its own wording wins.
+const restDescriptions: Record<string, string> = {
+  load_memory:
+    "Load one memory by id: step 2 after recall, only for the hits you need. Returns JSON: id, frontmatter (lean projection by default, complete with verbosity:'full'), body, revision. " +
+    "Pass revision to edit_memory as expected_revision. Load with verbosity:'full' before changing a list field.",
+};
 // Reuse the very validators called by the handlers, rather than their less
 // precise MCP descriptions. Unknown new handlers fail closed below.
 const inputValidators: Record<string, z.ZodType> = {
@@ -214,7 +220,12 @@ export function generateDocuments(options: { postSource?: string; getSource?: st
   api: ApiDocument;
   action: ApiDocument;
 } {
-  const definitions = new Map([...ALL_TOOL_DEFS, ...taskTools].map((tool) => [tool.name, tool]));
+  const definitions = new Map(
+    [...ALL_TOOL_DEFS, ...taskTools].map((tool) => [
+      tool.name,
+      { ...tool, description: restDescriptions[tool.name] ?? tool.description },
+    ])
+  );
   const paths: Paths = {};
   for (const [name, fallbackSchema] of discoverPostTools(options.postSource)) {
     const def = definitions.get(name);

@@ -1,3 +1,4 @@
+import { loadTextHead } from "../utils/load-text";
 /** Read-only projection of Codex's rollout. Unknown records are ignored. */
 export interface CodexStatus {
   sessionId: string | null;
@@ -77,7 +78,9 @@ function toolResult(value: unknown): Record<string, any> {
       try {
         return object(JSON.parse(block.text));
       } catch {
-        /* non-JSON tool output */
+        // Non-JSON tool output; a lean load_memory is a text head plus body.
+        const head = loadTextHead(block.text);
+        if (Object.keys(head).length > 0) return head;
       }
     }
   }

@@ -15,6 +15,7 @@ import {
 } from "../hook-state-database.js";
 import { sweepUnreachableNotices } from "../hook-unreachable-notice.js";
 import { withPathLock, tryWithPathLock } from "../path-lock.js";
+import { decodeActiveTask } from "../task-state.js";
 import { decodeActiveConventions, decodeSessionState, encodeSessionState } from "./codec.js";
 import { STATE_MAX_AGE_MS, loadedMarkerFile, sessionFile, sessionStateDir, stateKey } from "./location.js";
 import type { ActiveConvention, ReadonlySessionState, SessionState } from "./types.js";
@@ -37,15 +38,21 @@ export function warmSessionState(): Promise<void> {
   return warmHookState(sessionStateDir()).catch(() => {});
 }
 
-/** #1637: read parent membership without hydration or draft-hint claims. */
-export async function peekActiveConventions(sessionId: string): Promise<ActiveConvention[]> {
-  if (!sessionId) return [];
+/** #1637: read parent membership and context generation without hydration or draft-hint claims. */
+export async function peekKernelContext(
+  sessionId: string
+): Promise<{ active: ActiveConvention[]; generation: number | undefined }> {
+  if (!sessionId) return { active: [], generation: undefined };
   try {
     const dir = sessionStateDir();
     const parsed = JSON.parse((await peekHookState(dir, stateKey(sessionId, dir))) ?? "{}");
-    return parsed?.shown ? decodeActiveConventions(parsed.activeConventions) : [];
+    if (!parsed?.shown) return { active: [], generation: 0 };
+    return {
+      active: decodeActiveConventions(parsed.activeConventions),
+      generation: decodeActiveTask(parsed.activeTask)?.generation ?? 0,
+    };
   } catch {
-    return [];
+    return { active: [], generation: undefined };
   }
 }
 

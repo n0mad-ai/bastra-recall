@@ -31,6 +31,8 @@ export function decodeSessionState(sessionId: string, raw: string): SessionState
       return { shown: {} };
     }
     const state: SessionState = { shown: parsed.shown as Record<string, ShownEntry> };
+    const agentShown = decodeAgentShown(parsed.agentShown);
+    if (agentShown) state.agentShown = agentShown;
     decodeDeliverySections(sessionId, parsed, state);
     decodeTouchedSections(parsed, state);
     decodeConventionSections(parsed, state);
@@ -107,6 +109,16 @@ function decodeAgentToolCalls(raw: unknown): Record<string, number> | undefined 
   for (const [agent, calls] of Object.entries(raw))
     if (/^[0-9a-f]{64}$/.test(agent) && typeof calls === "number" && Number.isFinite(calls)) counts[agent] = calls;
   return counts;
+}
+
+/** Each subagent's shown-counters, keyed by the agent_id hash only. */
+function decodeAgentShown(raw: unknown): SessionState["agentShown"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const agents: NonNullable<SessionState["agentShown"]> = {};
+  for (const [agent, shown] of Object.entries(raw))
+    if (/^[0-9a-f]{64}$/.test(agent) && shown && typeof shown === "object")
+      agents[agent] = shown as Record<string, ShownEntry>;
+  return agents;
 }
 
 /** Save-eval deliveries and the Codex advice parked for the next prompt (save-eval-later.ts). */

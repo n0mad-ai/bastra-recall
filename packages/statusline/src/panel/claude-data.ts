@@ -6,6 +6,7 @@ import { readRecallFeed, readVaultSize } from "../codex/source";
 import type { NeuralData } from "./neural";
 import { stageFields, toolLabel, type PanelKey, type PanelText } from "./i18n";
 import { PanelGitReader } from "./git-status";
+import { loadTextHead } from "../utils/load-text";
 
 export interface ClaudePanelSnapshot {
   sessionId: string;
@@ -207,7 +208,8 @@ export class ClaudeCalls {
       try {
         result = JSON.parse(text);
       } catch {
-        /* loads need no body */
+        // A lean load_memory is a text head plus body; other loads need no body.
+        result = loadTextHead(String(text));
       }
       if (result?.error || result?.isError === true) {
         this.errors++;

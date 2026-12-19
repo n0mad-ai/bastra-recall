@@ -181,7 +181,8 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
     name: "load_memory",
     annotations: READ_ONLY,
     description:
-      "Load one memory (frontmatter + body) by id: step 2 after recall, only for the hits you need. verbosity:'full' adds the raw frontmatter. " +
+      "Load one memory by id: step 2 after recall, only for the hits you need. Default: plain text, a head (id, title, type, scope, updated, revision; rules add rulebook, applies_when), a `---` line, then the body verbatim. " +
+      "verbosity:'full' returns JSON with the complete frontmatter; load it before changing a list field (recall_when, tags, related, issues) with edit_memory. " +
       "The result's `revision` goes to edit_memory({ expected_revision }) so a change is refused if the memory moved on (#519). " +
       "For an action-required load without transport attribution, pass the hook session_id and your worker agent_id; known transport attribution wins. " +
       "This records a full read; a lean dismissal cannot fulfil an action requirement.",
@@ -197,8 +198,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
         verbosity: {
           type: "string",
           enum: ["lean", "full"],
-          description:
-            "'lean' (default): essential frontmatter + body. 'full': complete frontmatter and raw body (debugging).",
+          description: "'lean' (default): text head + body. 'full': JSON with complete frontmatter and raw body.",
         },
       },
       required: ["id"],
@@ -446,7 +446,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
       "- str_replace: old_str must occur EXACTLY ONCE in the body (copy it verbatim from load_memory); otherwise nothing is written and the error says whether it was missing or ambiguous.\n" +
       "- append: text added at the end of the body, before the auto-related block.\n" +
       "- frontmatter: patch summary, recall_when, tags, issues, related, confidence, valid_until, rulebook, applies_when, rulebook_proposed or validator; agent changes to existing rules apply directly without confirmation (Owner decision #1336). " +
-      "id, scope, type, sensitivity and write_origin are rejected here. A list field REPLACES the whole list: send the old entries plus the new one; removed entries come back under `dropped` (#661).\n" +
+      "id, scope, type, sensitivity and write_origin are rejected here. A list field REPLACES the whole list: load with verbosity:'full', send the old entries plus the new one; removed entries come back under `dropped` (#661).\n" +
       "A newly added trigger already claimed by another memory is held. Other allowed edits are applied together; held_triggers lists each held trigger and the IDs that claim it. If all changes are held, the tool returns an error without writing.\n" +
       "- rulebook_decision: only after an explicit user decision in chat. Load the proposal, then pass {decision: accept|reject, write_origin: user-directed} with expected_revision. " +
       "It attests user direction, not authentication. Never self-confirm; not combinable with other edits. Accept binds the proposal; reject removes only the proposal and keeps an existing rule.\n" +

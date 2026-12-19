@@ -868,8 +868,9 @@ in the hook state, which lives in the app database; the hook state directory
 is `$TMPDIR/bastra-hook` on macOS and Windows and `~/.bastra/hook-state` on
 Linux, where tmpdir is shared between accounts, #1569); the act-signal is not.
 With a real session ID it also shares the shown-memory counter with the other
-recall lanes: default **one delivered hint per memory per session**
-(`BASTRA_HOOK_MAX_SHOW`, minimum 1). A newer `load_memory` marker permits another
+recall lanes: default **one delivered hint per memory per session and agent**
+(`BASTRA_HOOK_MAX_SHOW`, minimum 1); a subagent (by `agent_id`) counts its own,
+because the main agent's hints are not in its context. A newer `load_memory` marker permits another
 hint; `compact` and `clear` reset the session's shown state, `resume` does not.
 There is no automatic four-hour repeat reset. A repeated memory line is dropped,
 not the failed-command event or its act-signal. If all eligible hits were already
@@ -1781,17 +1782,33 @@ previously fully loaded current revision can satisfy an action load requirement;
 a per-round applicability declaration remains separate. A fork with a new
 session ID cannot restore an unknown parent's active task. The gate redelivers
 the kernel after 25 tool calls without a user prompt, without using that
-redelivery as a deny. HTTP completion confirms transport through the daemon
-response. The hook can still lose its stdout connection to the host, so HTTP
-hooks send the full kernel at every due interval. In-process callers observing
-the lane output directly can receive a short reminder when the same agent and
-context have already received the identical kernel (#1461).
+redelivery as a deny. When the same agent (main agent, or each subagent by its
+`agent_id`) already received the identical kernel in the current context, the
+due delivery is a short reminder that names `list_rules()` and
+`load_memory(id)` as the way back to the full text (#1461). A full kernel counts
+as received only after a confirmed delivery: in-process, or over HTTP when the
+response finished with a non-empty `additionalContext` (the contract context
+notices use). An aborted response books nothing. Residual risk: the hook client
+can still lose its stdout connection to the host after the daemon finished; the
+reminder's pointer to `list_rules()` and the next compact/clear bound that.
+Unattributed callers, a changed kernel and every compact or clear (including a
+subagent's own compaction, whose post-compaction `SessionStart` carries its
+`agent_id`) bring the full text again. On `resume` the main agent gets the
+reminder if it confirmed the identical kernel and no compact/clear came since;
+`fork` is unchanged. Because the minimum Claude Code version of that subagent
+compact signal is unknown, a subagent also gets the full text again on every
+fourth due gate delivery (three confirmed reminders, then full; the
+`SubagentStart` kernel counts as full delivery no. 0); the main agent does not.
 
 Claude Code subagents also get the full kernel at `SubagentStart` (#1637), as
 `additionalContext` before their first prompt, so a short worker that ends
 before its 25th tool call still sees the rules. That answer carries only the
-kernel, writes no session state (no fingerprint, no cadence change) and leaves
-the main agent's and the worker's own cadence as they were. Reading existing
+kernel and leaves the main agent's and the worker's own cadence as they were.
+Once the HTTP route confirms it, it counts as the worker's first full kernel,
+so the worker's first due gate delivery is the reminder; that receipt is the
+only state it writes. Each start writes a `subagent_start_hook_call` telemetry
+row (kernel size and ids); gate rows carry `kernel_reminder_chars` for a
+reminder, and both count in the context ledger. Reading existing
 state never initializes or migrates storage; SQLite may update its reader
 coordination sidecars (WAL/SHM), without changing application records or schema.
 Resumed subagents
@@ -2856,8 +2873,9 @@ und `~/.bastra/hook-state` unter Linux, wo tmpdir zwischen Konten geteilt ist,
 #1569); das
 Handlungssignal nicht. Bei echter Session-ID teilt er außerdem den Zähler
 bereits gezeigter Erinnerungen mit den anderen Recall-Lanes: standardmäßig
-**ein gelieferter Hinweis pro Memory und Session** (`BASTRA_HOOK_MAX_SHOW`,
-mindestens 1). Ein neuerer `load_memory`-Marker erlaubt einen weiteren Hinweis;
+**ein gelieferter Hinweis pro Memory, Session und Agent** (`BASTRA_HOOK_MAX_SHOW`,
+mindestens 1); ein Subagent (über `agent_id`) zählt eigene, weil die Hinweise
+des Hauptagenten nicht in seinem Kontext stehen. Ein neuerer `load_memory`-Marker erlaubt einen weiteren Hinweis;
 `compact` und `clear` setzen den Shown-Status der Session zurück, `resume` nicht.
 Es gibt keinen automatischen Vier-Stunden-Reset. Entfernt wird die wiederholte
 Memory-Zeile, nicht das Fehler-Event oder dessen Handlungssignal. Waren alle
@@ -3791,19 +3809,36 @@ bereits vollständig geladene aktuelle Revision eine Aktions-Ladepflicht erfüll
 die Erklärung zur Anwendbarkeit je Runde bleibt davon getrennt. Ein Fork mit
 neuer Session-ID kann die aktive Aufgabe eines unbekannten Elternkontexts nicht
 wiederherstellen. Nach 25 Toolaufrufen ohne Nutzerprompt liefert das Gate den
-Kern erneut, ohne diese Zustellung als Sperre zu verwenden. Der HTTP-Abschluss
-bestätigt den Versand der Daemon-Antwort. Die Ausgabeverbindung des Hooks zum
-Host kann danach noch verloren gehen. HTTP-Hooks liefern deshalb bei jeder
-Wiederholung den Volltext. Aufrufer im selben Prozess sehen die Lane-Ausgabe
-direkt und können eine kurze Erinnerung erhalten, wenn derselbe Agent den
-identischen Kern im selben Kontext bereits erhalten hat (#1461).
+Kern erneut, ohne diese Zustellung als Sperre zu verwenden. Hat derselbe Agent
+(Hauptagent oder jeder Subagent über seine `agent_id`) den identischen Kern im
+aktuellen Kontext schon erhalten, kommt nur eine Kurzfassung. Sie nennt
+`list_rules()` und `load_memory(id)` als Weg zum Volltext (#1461). Als erhalten
+gilt ein Volltext erst nach bestätigter Zustellung: im selben Prozess oder über
+HTTP, wenn die Antwort mit nicht leerem `additionalContext` abgeschlossen wurde
+(derselbe Vertrag wie bei Kontexthinweisen). Eine abgebrochene Antwort wird
+nicht verbucht. Restrisiko: Der Hook-Client kann seine Ausgabe an den Host noch
+verlieren, nachdem der Daemon fertig ist; der Verweis auf `list_rules()` und
+das nächste compact/clear begrenzen das. Unzugeordnete Aufrufer, ein geänderter
+Kern und jedes compact oder clear (auch die Komprimierung eines Subagenten,
+deren nachfolgendes `SessionStart` seine `agent_id` trägt) bringen wieder den
+Volltext. Bei `resume` bekommt der Hauptagent die Kurzfassung, wenn er den
+identischen Kern bestätigt erhalten hat und seither kein compact/clear kam;
+`fork` bleibt unverändert. Weil die Mindestversion für dieses Compact-Signal
+von Subagenten unbekannt ist, bekommt ein Subagent zusätzlich jede vierte
+fällige Gate-Zustellung wieder als Volltext (drei bestätigte Kurzfassungen,
+dann Volltext; der Kern aus `SubagentStart` zählt als Volltext Nr. 0); der
+Hauptagent nicht.
 
 Subagenten von Claude Code bekommen den vollständigen Kern zusätzlich bei
 `SubagentStart` (#1637), als `additionalContext` vor ihrem ersten Prompt. So
 sieht auch ein kurzer Worker die Regeln, der vor seinem 25. Toolaufruf endet.
-Diese Antwort enthält nur den Kern, schreibt keinen Sitzungszustand (keinen
-Fingerabdruck, keine Änderung am Takt) und lässt den Takt des Hauptagenten und
-des Workers unverändert. Das Lesen vorhandenen Zustands initialisiert oder
+Diese Antwort enthält nur den Kern und lässt den Takt des Hauptagenten und des
+Workers unverändert. Sobald die HTTP-Route sie bestätigt, zählt sie als erster
+Volltext dieses Workers; seine erste fällige Gate-Zustellung ist dann die
+Kurzfassung. Diese Quittung ist der einzige Zustand, den sie schreibt. Jeder
+Start schreibt eine Telemetriezeile `subagent_start_hook_call` (Größe und IDs
+des Kerns); Gate-Zeilen tragen bei Kurzfassung `kernel_reminder_chars`, und
+beide zählen im Kontext-Ledger. Das Lesen vorhandenen Zustands initialisiert oder
 migriert keinen Speicher; SQLite kann seine Lesekoordination (WAL/SHM)
 aktualisieren, ohne Anwendungsdaten oder Schema zu ändern. Wiederaufgenommene
 Subagenten und die Mindestversion

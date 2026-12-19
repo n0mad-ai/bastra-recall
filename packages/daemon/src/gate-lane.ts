@@ -594,7 +594,8 @@ async function boundedRulebookAction(
 /**
  * #1305: periodic rule context, never a deny. The count stays due until a
  * context delivery is confirmed; an unavailable catalog retries next call.
- * #1461: directly observed, unchanged context can be shortened to a reminder.
+ * #1461: an unchanged kernel this agent confirmed receiving (directly or over
+ * HTTP, rule-kernel-seen.ts) is shortened to a reminder.
  */
 async function redeliverKernel(
   payload: GatePayload,
@@ -625,20 +626,22 @@ async function redeliverKernel(
       return "{}";
     }
     const seen = kernelSeen(payload, rendered.text);
-    const unchanged = await kernelUnchanged(payload.session_id ?? "", seen);
+    const unchanged = !rendered.fallback && (await kernelUnchanged(payload.session_id ?? "", seen));
     const text = unchanged
       ? renderKernelReminder(candidates, { trigger, fingerprint: seen.fingerprint })
       : rendered.text;
-    recordBudgetShadow(payload.session_id ?? null, "hook_call", Math.ceil(text.length / 4), {
+    const hint_tokens_est = Math.ceil(text.length / 4);
+    recordBudgetShadow(payload.session_id ?? null, "hook_call", hint_tokens_est, {
       source: "rule-kernel",
     });
     void writeTelemetry(
       payload,
       startedAt,
       unchanged
-        ? { outcome: "pass", kernel_reminder_chars: text.length, kernel_fingerprint: seen.fingerprint }
+        ? { outcome: "pass", hint_tokens_est, kernel_reminder_chars: text.length, kernel_fingerprint: seen.fingerprint }
         : {
             outcome: "pass",
+            hint_tokens_est,
             kernel_ids: rendered.full,
             kernel_degraded_ids: rendered.degraded,
             kernel_omitted: rendered.omitted,
@@ -647,9 +650,10 @@ async function redeliverKernel(
             kernel_fingerprint: seen.fingerprint,
           }
     );
+    const receipt = rendered.fallback ? undefined : { ...seen, reminder: unchanged };
     await confirmLaneDelivery(
       async (delivered) => {
-        finishKernel(delivered, false, unchanged ? undefined : seen);
+        finishKernel(delivered, false, receipt);
       },
       deadline,
       "context"
@@ -699,8 +703,20 @@ function denyReason(mustLoad: string[], reflex: ReflexMatch[]): { text: string; 
 
 /** One `gate_hook_call` row per deny, kernel re-delivery or non-conformance.
  *  A plain pass writes nothing: the lane runs on every tool call. */
-async function writeTelemetry(
+function writeTelemetry(
   payload: GatePayload,
+  startedAt: number,
+  fields: Record<string, unknown> & { outcome: Outcome }
+): Promise<void> {
+  return writeKernelLaneTelemetry("gate_hook_call", payload, startedAt, fields);
+}
+
+/** The row of a lane that delivers the rule kernel: the gate's
+ *  `gate_hook_call`, or `subagent_start_hook_call` for the kernel a subagent
+ *  gets at its start (subagent-start-lane.ts, served on /hook/session). */
+export async function writeKernelLaneTelemetry(
+  kind: "gate_hook_call" | "subagent_start_hook_call",
+  payload: { session_id?: string; tool_name?: string; agent_id?: unknown },
   startedAt: number,
   fields: Record<string, unknown> & { outcome: Outcome }
 ): Promise<void> {
@@ -711,16 +727,19 @@ async function writeTelemetry(
     const ts = new Date().toISOString();
     const sessionId = typeof payload.session_id === "string" && payload.session_id ? payload.session_id : null;
     const event = {
-      kind: "gate_hook_call",
+      kind,
       ts,
       session_id: telemetrySession(sessionId) ?? randomUUID(),
       hook_version: HOOK_VERSION,
       tool_name: typeof payload.tool_name === "string" ? payload.tool_name : null,
       latency_ms_total: Date.now() - startedAt,
+      // The context ledger counts these rows: a deny carries its reason, a
+      // kernel row its own size, a non-conformance nothing.
+      hint_tokens_est: typeof fields.reason_chars === "number" ? Math.ceil(fields.reason_chars / 4) : 0,
       ...fields,
       dimensions: dimensionsFrom({
         client: hookClientEvidence(payload),
-        hook_source: "gate",
+        hook_source: kind === "gate_hook_call" ? "gate" : "session",
         session_id: sessionId ?? undefined,
         agent: hookAgent(payload),
       }),

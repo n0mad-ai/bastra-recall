@@ -241,8 +241,8 @@ derived_claims:
 ```
 
 At `load_memory` the daemon resolves each claim read-only and returns the result
-next to the note under `derived.claims`, on the lean path as well as under
-`verbosity: "full"`. The note and its source keep their own bytes; the value
+next to the note under `derived.claims` with `verbosity: "full"`, and as the
+`derived:` head line of the default text form. The note and its source keep their own bytes; the value
 lives in the source, so a count stays a single source of truth rather than a
 second cache.
 
@@ -655,7 +655,7 @@ Save/edit reject malformed declarations. `save_memory` accepts the optional
 field and preserves it on overwrite when omitted. `edit_memory` accepts it in
 `frontmatter`. In either write API, explicit `validator: null` removes the field;
 this write instruction does not persist a null frontmatter value.
-`load_memory` includes the declaration in its normal and full frontmatter.
+`load_memory` shows the declaration in its default text head (`validator:`) and in the full frontmatter.
 
 ### Compatibility Promise (1.0)
 
@@ -943,8 +943,8 @@ derived_claims:
 ```
 
 Beim `load_memory` löst der Daemon jede Behauptung nur lesend auf und gibt das Ergebnis
-neben der Notiz unter `derived.claims` zurück, im schlanken Pfad ebenso wie mit
-`verbosity: "full"`. Notiz und Quelle behalten ihre Bytes; der Wert steht in der Quelle.
+neben der Notiz unter `derived.claims` zurück, mit `verbosity: "full"`, und als
+Kopfzeile `derived:` in der schlanken Textform. Notiz und Quelle behalten ihre Bytes; der Wert steht in der Quelle.
 
 | Urteil | Bedeutung |
 |---|---|

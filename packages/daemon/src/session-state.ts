@@ -47,7 +47,7 @@ export {
   cleanupOldStates,
   getLoadedMarkerMtime,
   loadSessionState,
-  peekActiveConventions,
+  peekKernelContext,
   mutateSessionState,
   persistDraftHintClaims,
   saveSessionState,
@@ -55,11 +55,13 @@ export {
   warmSessionState,
 } from "./session-state/store.js";
 export {
+  AGENT_SHOWN_CAP,
   MAX_SHOW,
   RESET_WINDOW_MS,
   bumpShown,
   clearShown,
   shouldDropHit,
+  shownView,
   takeConstantCadence,
 } from "./session-state/shown.js";
 export {

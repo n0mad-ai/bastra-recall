@@ -69,6 +69,8 @@ export interface SessionHookTelemetry {
     paged_index?: number;
     unconfirmed_legacy?: number;
     chars: number;
+    /** #1461: `chars` is the short reminder of an unchanged kernel (resume). */
+    reminder?: boolean;
   };
   status: "ok" | "no-hits" | "daemon-unreachable" | "timeout" | "error";
   error: string | null;

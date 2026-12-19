@@ -58,6 +58,10 @@ export interface RenderedKernel {
   always_overflow?: string[];
   next_cursor?: string;
   paged_index?: number;
+  /** #1461: the short reminder for an unchanged kernel, not the full text. */
+  reminder?: boolean;
+  /** Catalog unavailable or only a pointer fit. Neither can back a reminder. */
+  fallback?: true;
 }
 /** #1468: how many expired rules the kernel names before it counts the rest. */
 const EXPIRED_NAMED = 10;
@@ -219,6 +223,7 @@ export function renderRuleKernel(
     omitted: candidates.omitted,
     paged_index: total,
     always_overflow: always.map((e) => e.id),
+    fallback: true,
   });
   if (measured(base(), 0) > RULE_KERNEL_CHAR_BUDGET) return minimal();
   const lines = base();
@@ -234,6 +239,7 @@ export function renderRuleKernel(
     omitted: candidates.omitted,
     paged_index: total - offset,
     always_overflow: overflow,
+    fallback: candidates.fallback,
     ...(next_cursor ? { next_cursor } : {}),
   };
 }

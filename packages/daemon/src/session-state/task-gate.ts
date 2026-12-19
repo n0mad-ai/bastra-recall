@@ -78,22 +78,27 @@ export function recordActiveConventions(
  * task and its conventions survive (the rule kernel restores the bodies); an
  * pending correspondence context does not — it belongs to a context that is
  * gone. #1310: neither do receipts — they were validated in the old
- * generation. #1311: nor does the repair counter bound to them. Never throws.
+ * generation. #1311: nor does the repair counter bound to them. Returns the
+ * committed generation so delayed delivery callbacks can reject stale writes.
  */
-export async function bumpTaskGeneration(sessionId: string, now: number = Date.now()): Promise<void> {
+export async function bumpTaskGeneration(sessionId: string, now: number = Date.now()): Promise<number | undefined> {
   if (!sessionId) return;
+  let generation: number | undefined;
   try {
-    await mutateSessionState(sessionId, (state) => {
+    const saved = await mutateSessionState(sessionId, (state) => {
       const task = state.activeTask ?? { id: taskIdFor("none", now), kind: "none" as const, since: now, generation: 0 };
-      state.activeTask = { ...task, generation: task.generation + 1 };
+      generation = task.generation + 1;
+      state.activeTask = { ...task, generation };
       delete state.correspondenceContext;
       delete state.receipts;
       delete state.repairAttempts;
       delete state.userValidatorChannel;
       delete state.activeTask.validatorChannel;
     });
+    return saved ? generation : undefined;
   } catch {
     // A missed bump only leaves an old question answerable; it never blocks the start.
+    return undefined;
   }
 }
 
