@@ -23,6 +23,8 @@ import {
   REPORT_IMAGE_MAX_BYTES,
   REPORT_MEDIA_GRACE_MS,
   REPORT_MEDIA_PARALLEL,
+  releaseReportMedia,
+  reserveReportMedia,
   REPORT_MEDIA_TOTAL_BYTES,
 } from "../src/task-report-media.js";
 
@@ -455,4 +457,42 @@ test("a client that breaks off a clip mid-range leaves no open file behind", asy
     readdirSync("/dev/fd").length <= before + 2,
     `open descriptors ${before} → ${readdirSync("/dev/fd").length}`
   );
+});
+
+test("a Content-Type that names something inherited (constructor, __proto__, toString) is refused; the total still holds", async (t) => {
+  const f = await fixture(t);
+  for (const type of ["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf"]) {
+    const res = await f.upload(type, PNG, { "transfer-encoding": "chunked" });
+    assert.equal(res.status, 415, type);
+  }
+  assert.deepEqual(await f.files(), []);
+  // full store: still refused afterwards, nothing slipped past the total
+  await mkdir(reportMediaDir(f.ctx.path), { recursive: true });
+  const fh = await open(join(reportMediaDir(f.ctx.path), "rm-00000000000000ff.mp4"), "w");
+  await fh.truncate(REPORT_MEDIA_TOTAL_BYTES);
+  await fh.close();
+  assert.equal((await f.upload("image/png", PNG, { "transfer-encoding": "chunked" })).status, 503);
+  assert.equal((await f.upload("constructor", PNG, { "transfer-encoding": "chunked" })).status, 415);
+});
+
+test("reserving fails closed on a size that is not a whole non-negative number", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "task-report-media-reserve-"));
+  for (const bad of [NaN, Number("12 MB"), -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 2])
+    assert.equal(await reserveReportMedia(dir, bad), "invalid upload size", String(bad));
+});
+
+test("an upload finishing while another reserves is counted twice at worst, never not at all", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "task-report-media-race-"));
+  const half = REPORT_MEDIA_TOTAL_BYTES / 2;
+  // upload A holds a promise for half the total
+  assert.equal(await reserveReportMedia(dir, half), null);
+  // B looks at the folder before A's file is renamed into it; meanwhile A finishes and gives its promise back
+  const refused = await reserveReportMedia(dir, half + 1, async () => {
+    releaseReportMedia(half);
+    return 0;
+  });
+  assert.match(String(refused), /store full/, "A's bytes still count for B");
+  // and with A really gone, B fits
+  assert.equal(await reserveReportMedia(dir, half + 1, async () => 0), null);
+  releaseReportMedia(half + 1);
 });

@@ -106,11 +106,21 @@ export const REPORT_MEDIA_PARALLEL = 4;
 let reserved = 0;
 let receiving = 0;
 
-/** Promises `bytes` of the total before the body is read; why not, or null when promised. */
-function reserve(dir: string, bytes: number): Promise<string | null> {
+/** Promises `bytes` of the total before the body is read; why not, or null when promised. Fails
+ *  closed on anything but a whole non-negative number of bytes. `measure` is the finished media's
+ *  size (a test hands in its own to stage a race). */
+export function reserveReportMedia(
+  dir: string,
+  bytes: number,
+  measure: (dir: string) => Promise<number> = usedBytes
+): Promise<string | null> {
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return Promise.resolve("invalid upload size");
   return withPathLock(dir, async () => {
     if (receiving >= REPORT_MEDIA_PARALLEL) return "too many uploads at once; try again shortly";
-    if ((await usedBytes(dir)) + reserved + bytes > REPORT_MEDIA_TOTAL_BYTES)
+    // The promises are read before the folder: an upload that finishes meanwhile is renamed before
+    // it gives its promise back, so it counts twice at worst, never not at all.
+    const promised = reserved;
+    if ((await measure(dir)) + promised + bytes > REPORT_MEDIA_TOTAL_BYTES)
       return "report media store full; deleting reports frees their media";
     reserved += bytes;
     receiving++;
@@ -118,10 +128,17 @@ function reserve(dir: string, bytes: number): Promise<string | null> {
   });
 }
 
+/** Gives back what reserveReportMedia promised; once per granted promise. */
+export function releaseReportMedia(bytes: number): void {
+  reserved -= bytes;
+  receiving--;
+}
+
 /** POST /api/v1/task_report_media — call only after the task credential was checked. */
 export async function uploadReportMedia(req: IncomingMessage, res: ServerResponse, taskPath: string): Promise<void> {
   const declared = (req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
-  const kind = KINDS[declared];
+  // own keys only: "constructor" or "__proto__" must not find something on Object.prototype
+  const kind = Object.hasOwn(KINDS, declared) ? KINDS[declared] : undefined;
   if (!kind) return fail(res, 415, "unsupported_media_type", `Content-Type one of ${Object.keys(KINDS).join(", ")}`);
   const tooLarge = () => {
     res.setHeader("Connection", "close");
@@ -133,7 +150,7 @@ export async function uploadReportMedia(req: IncomingMessage, res: ServerRespons
   await mkdir(dir, { recursive: true, mode: 0o700 });
   // a declared length is all the body can be (Node holds the client to it); a chunked body may be the maximum
   const promised = Number.isInteger(length) && length >= 0 ? length : kind.max;
-  const full = await reserve(dir, promised);
+  const full = await reserveReportMedia(dir, promised);
   if (full) {
     res.setHeader("Connection", "close");
     return fail(res, 503, "capacity", full);
@@ -150,8 +167,7 @@ export async function uploadReportMedia(req: IncomingMessage, res: ServerRespons
     sendJson(res, 200, { id, url, markdown: `![](${url})`, type: declared, bytes: size });
   } finally {
     await unlink(part).catch(() => undefined);
-    reserved -= promised;
-    receiving--;
+    releaseReportMedia(promised);
   }
 }
 
