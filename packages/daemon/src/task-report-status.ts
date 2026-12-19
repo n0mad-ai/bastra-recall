@@ -71,6 +71,12 @@ function renderedText(text: string): string {
   return out + text.slice(last);
 }
 
+/** Line `i` is no prose the reader could show answer options in: code, a heading or a free rule. */
+function apart(lines: readonly string[], i: number, code: boolean): boolean {
+  const line = lines[i]!.trimEnd();
+  return code || HEADING.test(line) || ((!i || !lines[i - 1]?.trim()) && RULE.test(line));
+}
+
 /** The lines of one markdown() call outside code and whether the reader shows answer options. */
 function* proseQuestions(md: string) {
   // HTML comments are bookkeeping the reader drops before it reads the lines
@@ -79,7 +85,7 @@ function* proseQuestions(md: string) {
   let previous = "";
   for (const [i, raw] of lines.entries()) {
     const line = raw.trimEnd();
-    if (code[i] || HEADING.test(line) || ((!i || !lines[i - 1]?.trim()) && RULE.test(line))) {
+    if (apart(lines, i, Boolean(code[i]))) {
       previous = "";
       if (!code[i]) yield { line, asks: false, before: line };
     } else if (line.trim()) {

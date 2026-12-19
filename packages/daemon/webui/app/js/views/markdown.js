@@ -52,6 +52,11 @@ function inline(text, onLink) {
   return out;
 }
 
+/** A line of running text. */
+function paragraph(line, onLink) {
+  return h("p", null, inline(line, onLink));
+}
+
 export function markdown(md, onLink) {
   const out = [];
   let list = null,
@@ -100,7 +105,7 @@ export function markdown(md, onLink) {
     } else if (!line.trim()) list = null;
     else {
       list = null;
-      out.push(h("p", null, inline(line, onLink)));
+      out.push(paragraph(line, onLink));
     }
   }
   flush();

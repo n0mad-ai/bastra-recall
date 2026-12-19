@@ -51,6 +51,15 @@ export interface UiRouteCtx extends GraphReadCtx {
   uiChat?: ChatFn | null;
 }
 
+type PrefixUiRoute = (req: IncomingMessage, res: ServerResponse, method: string, url: string) => boolean;
+/** In order; each answers true when the request is under its own prefix. */
+const PREFIX_UI: readonly PrefixUiRoute[] = [
+  // Agent window history (chat-history.ts): list, open, delete conversations.
+  dispatchChatHistory,
+  // Background image of the web UI: local uploads + current settings.
+  (req, res, method, url) => dispatchUiBackdrop(req, res, method, url),
+];
+
 export function dispatchUiRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -192,10 +201,8 @@ export function dispatchUiRoutes(
   }
   // Exact "METHOD /path" routes: a new one is a table entry, not a branch.
   if (dispatchExactUi(req, res, method, url, ctx)) return true;
-  // Agent window history (chat-history.ts): list, open, delete conversations.
-  if (dispatchChatHistory(req, res, method, url)) return true;
-  // Background image of the web UI: local uploads + current settings.
-  if (dispatchUiBackdrop(req, res, method, url)) return true;
+  // Routes that own a path prefix: a new one is an entry in PREFIX_UI, not a branch.
+  if (PREFIX_UI.some((dispatch) => dispatch(req, res, method, url))) return true;
 
   if (dispatchVaultImage(req, res, method, url, toolDeps.vaultPath)) return true;
 
