@@ -227,6 +227,13 @@ export async function taskClientAuthorization(): Promise<string | undefined> {
   const token = taskClientToken();
   return token ? `Bearer ${token}` : undefined;
 }
+/** A local Host and a mapped task credential, before any body is read. */
+async function authorizeTaskRequest(req: IncomingMessage, ctx: TaskServiceContext): Promise<void> {
+  if (!isLoopbackHost(req.headers.host, []))
+    throw Object.assign(new Error("Local task Host required"), { code: "forbidden" });
+  // Authenticate even invalid routes before reading a body. Loopback is no exemption.
+  await authenticateTask(req.headers.authorization, ctx.authPath);
+}
 /** Matches both canonical REST and the established /api/v1/<MCP tool> route. */
 export function dispatchTaskHttp(
   req: IncomingMessage,
@@ -250,10 +257,7 @@ export function dispatchTaskHttp(
   }
   void (async () => {
     try {
-      if (!isLoopbackHost(req.headers.host, []))
-        throw Object.assign(new Error("Local task Host required"), { code: "forbidden" });
-      // Authenticate even invalid routes before reading a body. Loopback is no exemption.
-      await authenticateTask(req.headers.authorization, ctx.authPath);
+      await authorizeTaskRequest(req, ctx);
       let operation: TaskCrudOperation | undefined;
       let id: string | undefined;
       const tool = pathname.slice("/api/v1/".length);
