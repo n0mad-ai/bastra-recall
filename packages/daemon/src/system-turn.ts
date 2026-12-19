@@ -3,8 +3,9 @@ import { INJECTED_BLOCK_TAGS, scrubInjectedBlocks } from "@bastra-recall/core/sc
  * Turns Claude Code and Codex deliver with role "user" although nobody typed
  * them (#639, #649, #703, #701). One predicate for every reader of user turns —
  * the Stop lane (transcript heuristics, and through it the after-session
- * harvest), the prompt lane (recall on UserPromptSubmit) and the bridge
- * harvest's query origin — so the lists cannot drift apart again.
+ * harvest), the prompt lane (recall on UserPromptSubmit) and the query
+ * origin of a logged recall (`queryOrigin`) — so the lists cannot drift apart
+ * again.
  *
  * Only the START of the turn counts. An owner prompt that quotes one of these
  * tags mid-text, or in backticks, is still an owner prompt.

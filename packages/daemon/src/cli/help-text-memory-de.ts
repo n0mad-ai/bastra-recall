@@ -44,27 +44,6 @@ vorhandene Dateien bleiben. purge leert auch das wartende Relay (auch wenn es
 abgeschaltet ist); unlesbare Relay-Dateien bleiben erhalten.
 `,
 
-  bridges: `bastra bridges — gemeinsames gelerntes Suchvokabular (freiwillig)
-
-Aufruf:
-  bastra bridges <enable|disable|status|language|live|mint|harvest>
-
-Vokabelbrücken erweitern die Suche, indem sie die Wörter, mit denen du suchst,
-mit den Wörtern deiner Memories verbinden. Standardmäßig aus. Ohne
-Spracheinstellung wird jeder Ordner durchsucht; eine Vorgabe beschränkt die
-Erweiterung der Suchanfrage auf einen Ordner. Neue Brücken werden nach der
-erkannten Sprache ihrer Ausgangsanfrage abgelegt.
-
-  enable / disable   Den gemeinsamen Index an- oder ausschalten
-  status             Was aktiv ist und wie viele Brücken vorhanden sind
-  language           Die Vorgabe für die Anfragesprache zeigen oder setzen
-  live <on|off>      Brücken die Anfrage erweitern lassen (Standard off: Schatten —
-                     Treffer werden protokolliert, die Rangfolge bleibt gleich).
-                     Nur für Brücken einschalten, die 'bastra bridges verify' bestehen
-  mint               Brücken aus Treffern ableiten, nach denen du gehandelt hast
-  harvest            Tiefer Durchgang über ferne Bereiche mit dem lokalen Reranker (Teacher 2)
-`,
-
   map: `bastra map — der Vault als interaktiver Graph
 
 Aufruf:

@@ -12,6 +12,7 @@
  * Loopback POST like the bash hooks' act-signal.
  */
 import { request } from "node:http";
+import { isLoopbackHost } from "./http-auth.js";
 
 export function reportHinted(
   baseUrl: string,
@@ -23,28 +24,40 @@ export function reportHinted(
    *  report the ids for the usage sidecar as before, but open no window. */
   sessionId: string | null = null,
   timeoutMs = 120,
-  drafts?: { ids: string[]; input: string }
+  /** #1747: `search` marks the stdio forwarder's report of a `recall` answer,
+   *  with the characters its drafts added and the recall id. */
+  drafts?: { ids: string[]; input: string; search?: { chars: number; recallId?: string } }
 ): Promise<void> {
   // #1508 review: deliberately its own request rather than `postJson`
   // (prompt-loopback.ts). The answer is never read, so it is drained with
   // res.resume() — postJson would collect and parse every byte of it.
+  if (!Array.isArray(ids) || (ids.length === 0 && !drafts?.ids.length)) {
+    return Promise.resolve();
+  }
+  let url: URL;
+  try {
+    url = new URL("/hook/hinted", baseUrl);
+  } catch {
+    return Promise.resolve();
+  }
+  // The forwarder also accepts HTTPS and remote daemon URLs. Never
+  // resend a search query to those endpoints through this HTTP-only ping.
+  if (drafts?.search && (url.protocol !== "http:" || !isLoopbackHost(url.hostname, []))) {
+    return Promise.resolve();
+  }
   return new Promise((resolve) => {
-    if (!Array.isArray(ids) || (ids.length === 0 && !drafts?.ids.length)) {
-      resolve();
-      return;
-    }
-    let url: URL;
-    try {
-      url = new URL("/hook/hinted", baseUrl);
-    } catch {
-      resolve();
-      return;
-    }
     const payload = Buffer.from(
       JSON.stringify({
         ids,
         session_id: sessionId,
         ...(drafts?.ids.length ? { draft_ids: drafts.ids.slice(0, 2), draft_input: drafts.input } : {}),
+        ...(drafts?.ids.length && drafts.search
+          ? {
+              draft_via: "search",
+              draft_chars: drafts.search.chars,
+              ...(drafts.search.recallId ? { recall_id: drafts.search.recallId } : {}),
+            }
+          : {}),
       }),
       "utf8"
     );

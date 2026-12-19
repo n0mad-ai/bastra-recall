@@ -1,6 +1,6 @@
 /**
  * #1602 (part E) — the last screen texts of the CLI follow language.primary:
- * doctor's features block, its learned-bridges, `affects_files` and MCP
+ * doctor's features block, its `affects_files` and MCP
  * delivery notes, the code-graph lines `bastra doctor` and `bastra code
  * status` share (coverage map, paused/stopped refresh, external nodes, rename
  * offers, unresolved entries), and the store listing of `bastra reconcile`.
@@ -27,7 +27,6 @@ import { FEATURES_WORDS, featuresWordsIn } from "../src/cli/features-words.js";
 import { DOCTOR_NOTES_WORDS, doctorNotesWordsIn } from "../src/cli/doctor-notes-words.js";
 import { RECONCILE_CMD_WORDS, reconcileCmdWordsIn } from "../src/cli/reconcile-cmd-words.js";
 import { featureLines, type FeatureState } from "../src/cli/features-note.js";
-import { bridgeLearningLines } from "../src/cli/bridges-note.js";
 import { affectsFilesLines, type AffectsFilesIo } from "../src/cli/affects-files-note.js";
 import { deliveryLines, fetchToolsFromDaemon } from "../src/cli/doctor-delivery.js";
 import { refreshStatusLines } from "../src/code-graph/refresh-status.js";
@@ -105,7 +104,6 @@ const FEATURES: FeatureState = {
   promptImpact: false,
   coverageMap: true,
   docsMode: "off",
-  bridges: false,
   ui: true,
   archive: "bastra",
   archiveLimits: { cap: 2 ** 30, maxItem: null },
@@ -145,11 +143,6 @@ test("each part-E formatter speaks German for 'de' and English for an unlisted l
   };
   const cases: [string, (language: string) => string | Promise<string>, RegExp][] = [
     ["features", (l) => featureLines(FEATURES, l).join("\n"), /→ Funktionen.*Semantische Suche: aus.*Akku-Sparmodus/s],
-    [
-      "bridges",
-      (l) => bridgeLearningLines({ enabled: true, runs: [], now: NOW, language: l }).join("\n"),
-      /keine Brückenbildung.*Anfrageerweiterung: Schatten/s,
-    ],
     [
       "affects_files",
       async (l) => (await affectsFilesLines(AFFECTS, l)).join("\n"),

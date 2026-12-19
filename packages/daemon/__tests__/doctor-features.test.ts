@@ -44,7 +44,6 @@ function allOff(): FeatureState {
     promptImpact: false,
     coverageMap: false,
     docsMode: "off",
-    bridges: false,
     ui: false,
     archive: "off",
     archiveLimits: { cap: 10 * 2 ** 30, maxItem: null },
@@ -67,7 +66,6 @@ function allOn(): FeatureState {
     promptImpact: true,
     coverageMap: true,
     docsMode: "suggest",
-    bridges: true,
     ui: true,
     archive: "bastra",
     archiveLimits: { cap: 10 * 2 ** 30, maxItem: null },
@@ -155,7 +153,6 @@ test("optional features that are off are marked intentional, never with the off 
     ["change impact in prompts (experimental)", /bastra config set promptImpact\.enabled true/],
     ["coverage map from test runs (experimental)", /bastra config set coverageMap\.enabled true/],
     ["product docs", /bastra config set docs\.mode suggest/],
-    ["shared recall bridges", /bastra bridges enable/],
     ["vault map", /bastra config set ui\.enabled true/],
     ["archiving rm + git snapshots (Claude Code)", /bastra config set archive\.enabled on/],
   ];

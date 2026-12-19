@@ -365,8 +365,7 @@ test("the notice goes to installs that use a text model: Ollama embeddings, or a
     await setEmbeddingProvider("none", path);
     assert.equal(await pendingModelNotice(opts(path)), null);
     assert.equal((await currentModelOffer(opts(path)))?.model, "new:4b", "`bastra models` still shows it");
-    // A stored text model without Ollama embeddings: `bastra bridges harvest`
-    // reranks with it whatever the embedding provider is.
+    // A stored text model without Ollama embeddings: the user chose it.
     await setGenerationModel("my-own:7b", path);
     assert.equal((await pendingModelNotice(opts(path)))?.current, "my-own:7b");
   });

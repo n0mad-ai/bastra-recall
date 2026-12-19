@@ -11,7 +11,6 @@
   "scripts": {
     "lift": "tsx src/marginal-lift.ts",
     "personas": "tsx src/persona-lift.ts",
-    "bridge-transfer": "tsx src/bridge-transfer.ts",
     "doc2query-lift": "tsx src/doc2query-lift.ts",
     "salience-lift": "tsx src/salience-lift.ts",
     "trust-lift": "tsx src/trust-lift.ts",

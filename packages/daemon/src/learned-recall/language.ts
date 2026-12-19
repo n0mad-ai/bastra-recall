@@ -1,31 +1,19 @@
 /**
- * Lightweight, zero-dependency language detection for the shared learned-recall
- * layer (#120). It is deliberately heuristic (stopword overlap + diacritic
- * signal) rather than a dependency: recall runs on a 500 ms hook budget, queries
- * are short, and a cheap guess that abstains on low confidence beats a heavy
- * library that still fails on 3-word, code-token-heavy inputs.
+ * Lightweight, zero-dependency language detection, first built for the learned
+ * bridges (#120, removed in #1788) and still used by onboarding and the save
+ * quality check. It is deliberately heuristic (stopword overlap + diacritic
+ * signal) rather than a dependency: queries are short, and a cheap guess that
+ * abstains on low confidence beats a heavy library that still fails on 3-word,
+ * code-token-heavy inputs.
  *
- * #707: detection only FILES a bridge. It picks the folder a new bridge is
- * written to (bridges/<lang>/); it no longer decides whether a bridge is minted
- * or fires. Only de and en have stopword sets, so any other language — and any
- * query detection abstains on — is filed under "und" (BCP-47 "undetermined")
- * and mints and fires like every other bridge. Before, abstain meant "no pool":
- * a Russian owner's prompts never minted a bridge and never got one.
- *
- * detectLanguage still ABSTAINS (lang=null) when the input is too short,
- * code-shaped, or ambiguous; bridgeLanguage() turns that into "und".
+ * detectLanguage ABSTAINS (lang=null) when the input is too short,
+ * code-shaped, or ambiguous.
  */
 
-/** Languages detectLanguage can name, and the values the `bastra bridges
- *  language` override accepts. Extend deliberately — each new language needs a
- *  stopword set below or detection silently never picks it. A language that is
- *  not here is not locked out: its bridges live under "und" (#707). */
+/** Languages detectLanguage can name. Extend deliberately — each new language
+ *  needs a stopword set below or detection silently never picks it. */
 export const SUPPORTED_LANGUAGES = ["de", "en"] as const;
-export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
-
-export function isSupportedLanguage(v: unknown): v is SupportedLanguage {
-  return typeof v === "string" && (SUPPORTED_LANGUAGES as readonly string[]).includes(v);
-}
+type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
 
 export interface LanguageResult {
   /** Detected language, or null when the detector abstains (too short / ambiguous / code). */
@@ -218,7 +206,7 @@ export function detectLanguage(text: string): LanguageResult {
   // A German diacritic is a strong DE signal — UNLESS it comes from a single token
   // in an otherwise English-stopword-dominated query (a German proper noun like
   // "Müller" inside an English sentence). In that case it must NOT flip the result
-  // to German: a misrouted bridge is worse than no bridge.
+  // to German: a wrong language is worse than none.
   const diacriticForcesDe = diacritics > 0 && !(enStop > deStop && diacriticTokens <= 1);
 
   scores.de = deStop + (diacriticForcesDe ? diacritics * DIACRITIC_WEIGHT : 0);
@@ -237,20 +225,4 @@ export function detectLanguage(text: string): LanguageResult {
     return { lang: null, confidence, scores };
   }
   return { lang: top, confidence, scores };
-}
-
-/** #707: the folder for bridges whose language detection could not name. */
-export const UNDETERMINED_LANGUAGE = "und";
-
-/** #707: the folder a bridge minted from `text` is filed under — the detected
- *  language, or "und". Never null: filing never blocks a mint. */
-export function bridgeLanguage(text: string): string {
-  return detectLanguage(text).lang ?? UNDETERMINED_LANGUAGE;
-}
-
-/** A bridge folder name: a 2–3 letter language code ("de", "en", "und", and
- *  whatever else a bridge file carries). The shape check keeps a file's `lang`
- *  out of path tricks without naming languages. */
-export function isBridgeLanguage(v: unknown): v is string {
-  return typeof v === "string" && /^[a-z]{2,3}$/.test(v);
 }

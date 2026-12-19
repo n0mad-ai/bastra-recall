@@ -2,9 +2,10 @@ import { bastraDataDir } from "./platform-paths.js";
 /**
  * #1128-capture — TEMPORARY text-free additions to the event log.
  *
- * Step 0 of #1128 needs three things the log did not say: which state of a
- * note a recall ranked, which rows a measurement run wrote, and what the
- * reranker picked. Ids, hashes, ranks and a flag only — no query, quote or
+ * Step 0 of #1128 needs things the log did not say: which state of a note a
+ * recall ranked and which rows a measurement run wrote (what the bridge
+ * reranker picked went with the learned bridges, #1788). Ids, hashes, ranks
+ * and a flag only — no query, quote or
  * note text is added by anything in this file. Everything here is covered by
  * the existing `BASTRA_TELEMETRY` switch, because it only rides on rows that
  * switch already gates.
@@ -14,7 +15,7 @@ import { bastraDataDir } from "./platform-paths.js";
  */
 import { createHmac, randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
-import { appendFile, lstat, mkdir, open, type FileHandle } from "node:fs/promises";
+import { lstat, mkdir, open, type FileHandle } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Memory, RecallHit, Vault } from "@bastra-recall/core";
 import { envFirst, envOff, isOnValue, testRunLogDir } from "./env.js";
@@ -227,7 +228,7 @@ export function telemetryCandidatePool(
  * `{ eval_run: true }` for a row a measurement run wrote, else nothing.
  *
  * A flag on the row rather than a separate directory: every reader of the log
- * (stats, curator, bridges) keeps finding its input where it is, and a reader
+ * (stats, curator) keeps finding its input where it is, and a reader
  * that wants real traffic drops the flagged rows. Two ways a run declares
  * itself: the whole process (`BASTRA_EVAL_RUN=1`, for a benchmark daemon or
  * script — this also reaches rows without a `dimensions` column), or one call
@@ -236,34 +237,4 @@ export function telemetryCandidatePool(
 export function evalRunMark(event?: object): { eval_run?: true } {
   const client = (event as { dimensions?: { client?: unknown } } | undefined)?.dimensions?.client;
   return isOnValue(process.env.BASTRA_EVAL_RUN) || client === "eval" ? { eval_run: true } : {};
-}
-
-// ─── Reranker verdicts ───────────────────────────────────────────────────────
-
-export interface RerankVerdict {
-  /** The logged recall whose pool was judged; null on rows from before the id was logged. */
-  recall_id: string | null;
-  /** The candidates the model was shown, in the order shown. */
-  candidate_ids: string[];
-  /** The note the model picked; null = it found none fitting. */
-  chosen_id: string | null;
-  /** 1-based position of the pick among `candidate_ids`. */
-  chosen_rank: number | null;
-}
-
-/** One `rerank_verdict` row per judged pool. Never throws. */
-export async function recordRerankVerdicts(verdicts: RerankVerdict[], model: string): Promise<void> {
-  if (!verdicts.length || envOff("BASTRA_TELEMETRY", "NEXUS_TELEMETRY")) return;
-  try {
-    const dir = logDir();
-    await mkdir(dir, { recursive: true });
-    const ts = new Date().toISOString();
-    const rows = verdicts.map(
-      (verdict) =>
-        JSON.stringify({ kind: "rerank_verdict", ts, session_id: null, ...verdict, model, ...evalRunMark() }) + "\n"
-    );
-    await appendFile(join(dir, `events-${ts.slice(0, 10)}.jsonl`), rows.join(""), "utf8");
-  } catch {
-    // Observability must never break the harvest itself.
-  }
 }

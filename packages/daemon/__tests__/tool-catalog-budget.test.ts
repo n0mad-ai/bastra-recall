@@ -26,12 +26,12 @@ const size = (defs: readonly unknown[]): number => defs.reduce<number>((n, d) =>
 const TASK_NAMES = new Set<string>(taskTools.map((t) => t.name));
 const defs = ALL_TOOL_DEFS as Def[];
 
-/** Longest single description (save_memory: 2.9k after #1462, was 6.2k). */
-const MAX_DESCRIPTION_CHARS = 3_000;
-/** Largest single entry incl. schema (save_memory: 12.6k after #1462, was 20.9k). */
-const MAX_TOOL_BYTES = 13_500;
-/** Everything except the task tools, document write on (44.5k after #1462, was 59.7k). */
-const MAX_CORE_CATALOGUE_BYTES = 47_000;
+/** Longest single description (save_memory: 2.1k after #1713, 2.9k after #1462, was 6.2k). */
+const MAX_DESCRIPTION_CHARS = 2_400;
+/** Largest single entry incl. schema (save_memory: 11.0k after #1713, 12.6k after #1462, was 20.9k). */
+const MAX_TOOL_BYTES = 11_500;
+/** Everything except the task tools, document write on (44.0k after #1713, 44.5k after #1462, was 59.7k). */
+const MAX_CORE_CATALOGUE_BYTES = 45_500;
 /** Task descriptions carry the shared credential/authorization contract at every tool. */
 const MAX_TASK_DESCRIPTION_CHARS = 1_800;
 /** The task tools, including unchanged schemas (61.5k before the shared-text reduction). */

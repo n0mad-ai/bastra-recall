@@ -28,11 +28,6 @@ import {
   setDocsMode,
   getDocsLanguage,
   setDocsLanguage,
-  getSharedRecallEnabled,
-  setSharedRecallEnabled,
-  getSharedRecallLanguage,
-  setSharedRecallLanguage,
-  clearSharedRecallLanguage,
   getPrimaryLanguage,
   setPrimaryLanguage,
   getExperimentConfig,
@@ -224,84 +219,6 @@ test("readSettings: invalid docs.mode/docs.language → dropped to defaults", as
   });
 });
 
-test("sharedRecall: default off, no language override", async () => {
-  await withTempFile(async (path) => {
-    assert.equal(await getSharedRecallEnabled(path), false, "opt-in: default off");
-    assert.equal(await getSharedRecallLanguage(path), undefined, "default = auto-detect");
-  });
-});
-
-test("sharedRecall: enable persists and is independent of language override", async () => {
-  await withTempFile(async (path) => {
-    await setSharedRecallEnabled(true, path);
-    assert.equal(await getSharedRecallEnabled(path), true);
-    await setSharedRecallLanguage("de", path);
-    assert.equal(await getSharedRecallLanguage(path), "de");
-    // setting language must not clobber the enabled flag
-    assert.equal(await getSharedRecallEnabled(path), true);
-    // disabling keeps the language override around but reports disabled
-    await setSharedRecallEnabled(false, path);
-    assert.equal(await getSharedRecallEnabled(path), false);
-    assert.equal(await getSharedRecallLanguage(path), "de");
-  });
-});
-
-test("sharedRecall: language is lowercased and invalid values are dropped", async () => {
-  await withTempFile(async (path) => {
-    await setSharedRecallLanguage("DE", path);
-    assert.equal(await getSharedRecallLanguage(path), "de");
-    await writeSettingsFixture(
-      path,
-      JSON.stringify({ update: { mode: "auto" }, sharedRecall: { enabled: true, language: "klingon!" } }),
-      "utf8"
-    );
-    assert.equal(await getSharedRecallEnabled(path), true, "valid enabled kept");
-    assert.equal(await getSharedRecallLanguage(path), undefined, "invalid language dropped");
-  });
-});
-
-test("sharedRecall: a regex-valid but UNSUPPORTED hand-edited language (fr) is dropped on read", async () => {
-  await withTempFile(async (path) => {
-    // "fr" passes the loose docs-language regex but is not a supported pool language.
-    // The file-read validator must agree with the boot gate and drop it.
-    await writeSettingsFixture(
-      path,
-      JSON.stringify({ update: { mode: "notify" }, sharedRecall: { enabled: true, language: "fr" } }),
-      "utf8"
-    );
-    assert.equal(await getSharedRecallEnabled(path), true);
-    assert.equal(
-      await getSharedRecallLanguage(path),
-      undefined,
-      "unsupported language must not persist into the daemon"
-    );
-  });
-});
-
-test("sharedRecall: non-boolean enabled is ignored", async () => {
-  await withTempFile(async (path) => {
-    await writeSettingsFixture(
-      path,
-      JSON.stringify({ update: { mode: "notify" }, sharedRecall: { enabled: "yes" } }),
-      "utf8"
-    );
-    assert.equal(await getSharedRecallEnabled(path), false);
-  });
-});
-
-test("sharedRecall: clearSharedRecallLanguage actually removes the override (not just rewrites enabled)", async () => {
-  await withTempFile(async (path) => {
-    await setSharedRecallEnabled(true, path);
-    await setSharedRecallLanguage("de", path);
-    assert.equal(await getSharedRecallLanguage(path), "de");
-    // The bug: setSharedRecallEnabled spreads the block and preserves language.
-    // clearSharedRecallLanguage must drop the key while keeping enabled.
-    await clearSharedRecallLanguage(path);
-    assert.equal(await getSharedRecallLanguage(path), undefined, "language override must be gone → auto-detect");
-    assert.equal(await getSharedRecallEnabled(path), true, "enabled flag must survive the clear");
-  });
-});
-
 test("reflex (#217): valid block persists, invalid maxPerTurn dropped", async () => {
   await withTempFile(async (path) => {
     await writeSettingsFixture(
@@ -396,7 +313,6 @@ test("#425: a full settings file round-trips without losing a single supported b
       ollama: { autostart: false },
       api: { token: "tok-123" },
       cors: { origins: ["https://bastra.io"] },
-      sharedRecall: { enabled: true, language: "de" },
       evidenceGate: { enabled: false },
       experiment: REGISTERED_EXPERIMENT,
       docs: { mode: "suggest", language: "de" },
@@ -415,12 +331,17 @@ test("#425: a full settings file round-trips without losing a single supported b
   });
 });
 
-test("a settings file from before Bastra Commons was removed still reads, silently, and keeps its other blocks", async () => {
+test("a settings file from before Bastra Commons and learned bridges were removed still reads, silently, and keeps its other blocks", async () => {
   for (const enabled of [true, false]) {
     await withTempFile(async (path) => {
       await writeSettingsFixture(
         path,
-        JSON.stringify({ update: { mode: "auto" }, commons: { enabled }, sharedRecall: { enabled: true } }),
+        JSON.stringify({
+          update: { mode: "auto" },
+          commons: { enabled },
+          sharedRecall: { enabled, language: "de", live: false },
+          evidenceGate: { enabled: false },
+        }),
         "utf8"
       );
       const warnings: string[] = [];
@@ -435,18 +356,17 @@ test("a settings file from before Bastra Commons was removed still reads, silent
       } finally {
         process.stderr.write = orig;
       }
-      assert.deepEqual(settings, { update: { mode: "auto" }, sharedRecall: { enabled: true } });
+      assert.deepEqual(settings, { update: { mode: "auto" }, evidenceGate: { enabled: false } });
       assert.deepEqual(
         warnings.filter((w) => w.includes("unknown key")),
         [],
-        "the retired group is no reason to warn"
+        "the retired groups are no reason to warn"
       );
-      assert.equal(await getSharedRecallEnabled(path), true);
-      // The next write keeps every supported block and drops the retired one.
+      // The next write keeps every supported block and drops the retired ones.
       await setUpdateMode("off", path);
       assert.deepEqual(JSON.parse(await readSettingsFixture(path, "utf8")), {
         update: { mode: "off" },
-        sharedRecall: { enabled: true },
+        evidenceGate: { enabled: false },
       });
     });
   }

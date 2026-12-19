@@ -137,6 +137,17 @@ test("#1690: another day's offer cannot invalidate a legitimate older receipt", 
     assert.equal(await previewOnboardingOffer(path, 0, start + 3 * DAY), "line");
   }));
 
+test("#1755: reservations nobody confirmed are dropped after a week, newer ones stay", () =>
+  vault(async (path) => {
+    for (let i = 0; i < 12; i++) assert.ok(await claimOnboardingOffer(path, 0, start + i * DAY));
+    const saved = JSON.parse(await readFile(join(path, ONBOARDING_OFFER_FILE), "utf8"));
+    assert.equal(saved.pending.length, 7);
+    assert.deepEqual(
+      saved.pending.map((claim: { day: string }) => claim.day),
+      Array.from({ length: 7 }, (_, i) => localDay(start + (5 + i) * DAY))
+    );
+  }));
+
 test("#1603: later defers every offer, keeps onboarding open and asks again after the deferral", () =>
   vault(async (path) => {
     assert.equal(await displayOffer(path, 0, start), "interview");

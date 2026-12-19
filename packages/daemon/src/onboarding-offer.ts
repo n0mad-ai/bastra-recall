@@ -26,6 +26,8 @@ export const ONBOARDING_LATER_MAX_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Bound an interrupted presentation without spending its daily offer.
 const OFFER_CLAIM_MS = 2 * 60_000;
+/** A receipt may come on a later turn, but not weeks later: older reservations are dropped when a new one is written. */
+const OFFER_CLAIM_RETENTION_MS = 7 * DAY_MS;
 const OFFER_LOCK = { crossProcess: true, requireLock: true } as const;
 
 /** What this session start gets: the interview, the one-line mention, or nothing. */
@@ -123,7 +125,10 @@ export async function claimOnboardingOffer(vaultPath: string, size: number, now 
       const id = randomUUID();
       await writeState(path, {
         ...state,
-        pending: [...(state.pending ?? []), { id, until: now + OFFER_CLAIM_MS, day: localDay(now) }],
+        pending: [
+          ...(state.pending ?? []).filter((claim) => claimStartedAt(claim) > now - OFFER_CLAIM_RETENTION_MS),
+          { id, until: now + OFFER_CLAIM_MS, day: localDay(now) },
+        ],
       });
       return { offer, id };
     },

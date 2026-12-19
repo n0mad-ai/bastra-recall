@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "toolVersion": "6.45.1",
-  "configDigest": "270184e1a1528c321a06a364836492d19269f59561d25e3aa6d9c6e75ea90322",
+  "toolVersion": "6.48.0",
+  "configDigest": "6654ef92179d484e78c9072e690e5e8047743889b018161828ee6720745c2efc",
   "categories": [
     "binaries",
     "catalog",
@@ -56,7 +56,6 @@
     "[\"exports\",\"packages/daemon/__tests__/fixtures/rulebook-phase5/fixtures.ts\",[\"\",\"validator\"]]": 1,
     "[\"exports\",\"packages/daemon/src/bash-pre-lane.ts\",[\"\",\"RISKY_PATTERNS\"]]": 1,
     "[\"exports\",\"packages/daemon/src/bash-pre-lane.ts\",[\"\",\"shimOffLine\"]]": 1,
-    "[\"exports\",\"packages/daemon/src/cli/bridges.ts\",[\"\",\"formatVerifyReport\"]]": 1,
     "[\"exports\",\"packages/daemon/src/cli/log-stats-code.ts\",[\"\",\"latency\"]]": 1,
     "[\"exports\",\"packages/daemon/src/cli/log-stats-thresholds.ts\",[\"\",\"PROMPT_TOTAL_THRESHOLD\"]]": 1,
     "[\"exports\",\"packages/daemon/src/cli/log-stats.ts\",[\"\",\"DUPLICATE_WINDOW_MS\"]]": 1,
@@ -105,7 +104,6 @@
     "[\"exports\",\"packages/daemon/src/http-graph-reads.ts\",[\"\",\"isGraphReadPath\"]]": 1,
     "[\"exports\",\"packages/daemon/src/import/adapters.ts\",[\"\",\"MAX_RECALL_WHEN_CHARS\"]]": 1,
     "[\"exports\",\"packages/daemon/src/learned-recall/reranker.ts\",[\"\",\"DEFAULT_RERANK_MODEL\"]]": 1,
-    "[\"exports\",\"packages/daemon/src/learned-recall/verify.ts\",[\"\",\"VERIFY_FOLDS\"]]": 1,
     "[\"exports\",\"packages/daemon/src/lexicon.ts\",[\"\",\"DEFAULT_COMPOSE_VERB_CUES_BY_LANGUAGE\"]]": 1,
     "[\"exports\",\"packages/daemon/src/lexicon.ts\",[\"\",\"DEFAULT_DECISION_CUES_BY_LANGUAGE\"]]": 1,
     "[\"exports\",\"packages/daemon/src/lexicon.ts\",[\"\",\"DEFAULT_FIX_MARKER_CUES_BY_LANGUAGE\"]]": 1,

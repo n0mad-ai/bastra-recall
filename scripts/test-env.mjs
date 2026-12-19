@@ -7,10 +7,9 @@
  * 63 save_memory, 25 recall, 2 recall_episode carrying the fixture id "m1".
  *
  * That is not cosmetic. The event log is an INPUT: `bastra logs --stats` reports
- * from it, and `bastra bridges mint` mines it for (query → acted-on memory) reaches
- * and writes the resulting bridges into the local bridge pool. Fixture rows in that log
- * become fixture bridges staged for contribution, and every measurement taken over
- * the log is contaminated by however many times the suite happened to run.
+ * from it and the curator counts (query → acted-on memory) reaches in it. Every
+ * measurement taken over the log is contaminated by however many times the suite
+ * happened to run.
  *
  * Fixing this per-file would need 22 edits and would silently regress the next time
  * someone adds a 23rd. Redirecting once, here, closes the class: a test process
@@ -124,8 +123,9 @@ if (!process.env.BASTRA_TEST_RUN_ROOT) {
   // An empty fixture cache makes npm/npx check the public registry for npm
   // updates even when executing the already installed local tsx binary.
   process.env.npm_config_update_notifier = process.env.NPM_CONFIG_UPDATE_NOTIFIER = "false";
+  // #1788: learned bridges are gone, but an older installed build still reads
+  // these two paths; a test run must not reach the developer's pool there.
   process.env.BASTRA_BRIDGES_PATH = join(runHome, ".bastra", "bridges");
-  // The pre-#648 pool location the one-time bridges copy still reads.
   process.env.BASTRA_COMMONS_PATH = join(runHome, ".bastra", "commons");
   // Obtain a currently unused loopback port; never probe the operator's daemon.
   const reservation = createServer();

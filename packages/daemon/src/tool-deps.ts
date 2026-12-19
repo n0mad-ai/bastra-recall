@@ -7,8 +7,6 @@
  */
 import type { Vault, SearchIndex } from "@bastra-recall/core";
 import type { Telemetry } from "./telemetry.js";
-import type { BridgePool } from "./learned-recall/bridges.js";
-import type { SupportedLanguage } from "./learned-recall/language.js";
 import type { Prewarmer } from "./embedding/prewarm.js";
 import type { WarmupCoordinator } from "./embedding/warmup.js";
 import type { DeadlineShadow } from "./latency-profile.js";
@@ -18,13 +16,6 @@ export interface ToolDeps {
   search: SearchIndex;
   telemetry: Telemetry;
   vaultPath: string;
-  /** Read-only learned-recall bridge pool (#120), present
-   *  only when `bastra bridges enable` is active. Used to widen the recall query;
-   *  null/absent = feature off, query untouched (local-first guarantee). */
-  learnedBridges?: BridgePool | null;
-  /** Optional query-language override for the bridge pool (sharedRecall.language);
-   *  null/absent = every language folder is consulted (#707). */
-  sharedRecallLang?: SupportedLanguage | null;
   /** #165: true while the embedding circuit breaker is open — hybrid recall
    *  is silently served BM25-only (no embed attempt). Recall telemetry flags
    *  those events as embedding_degraded. Absent = no breaker (embeddings off). */
@@ -49,8 +40,7 @@ export interface ToolDeps {
    *  #492. Absent = kein Provider, also nichts zu prognostizieren. */
   deadlineShadow?: DeadlineShadow;
   /** #231 (language-first recall): the user's primary authoring language
-   *  (settings `language.primary`), resolved once at daemon startup like
-   *  `sharedRecallLang`. When set and ≠ "en", scoreSaveQuality advises when a
+   *  (settings `language.primary`), resolved once at daemon startup. When set and ≠ "en", scoreSaveQuality advises when a
    *  save's recall_when reads as English — author triggers in the user's
    *  language, keep English tech terms as anchors. Absent = no language signal
    *  (the check never fires). */

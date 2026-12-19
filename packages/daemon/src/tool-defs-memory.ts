@@ -207,30 +207,19 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
   {
     name: "save_memory",
     description:
-      "Persist a new memory (markdown + YAML frontmatter). This is YOUR long-term memory — save autonomously when a memory-worthy moment occurs, do not wait to be asked.\n\n" +
-      "STRONG SIGNALS — save without confirmation, then a 1-line ack. Match the situation in whatever language the user writes, not sample words (#476):\n" +
-      "- repetition/frustration about a recurring issue ('not again', 'schon wieder', 'снова … опять', emphatic caps; the bare word 'again' alone is no signal) → lesson, emotion:'frustration', salience:0.8\n" +
-      "- an explicit durable rule ('always X', 'never Y', 'on this project we use Z') → preference / workflow\n" +
-      "- a correction of a recurring tendency in your behavior → meta-working\n" +
-      "- a decision finalized after weighing options → decision; a confirmed workflow → workflow\n" +
-      "- a bug fixed after >2 iterations with a non-obvious cause → lesson with the FAILED PATH too, emotion:'success', salience:0.7\n" +
-      "- the user marks something as important → salience:0.9\n" +
-      "Set salience/emotion only in these cases, never invent them (#217).\n\n" +
+      "Persist a new memory (markdown + YAML frontmatter). This is YOUR long-term memory: save autonomously, do not wait to be asked, then ack in one line `→ saved: <title> (id: <id>)`.\n\n" +
+      "SAVE WITHOUT CONFIRMATION when the situation fits, in whatever language the user writes: frustration about a recurring issue (e.g. 'schon wieder'; a bare 'again' is no signal) → lesson, emotion:'frustration', salience:0.8; " +
+      "an explicit durable rule → preference/workflow; a corrected recurring tendency of yours → meta-working; a finalized decision → decision; " +
+      "a bug fixed after >2 iterations with a non-obvious cause → lesson incl. the failed path, emotion:'success', salience:0.7; marked important → salience:0.9.\n\n" +
       "DO NOT SAVE: one-off tasks, speculation, anything derivable from code/git/CLAUDE.md, sensitive personal data unless it is a stable preference, " +
-      "negative capability claims ('X is broken': capture the fix instead), short-lived progress (PR numbers, 'phase N done'). " +
-      "Write declarative facts ('User prefers concise replies'), not self-directives. When unsure, do not save.\n\n" +
-      "BEFORE SAVING: recall the topic and update an existing memory (overwrite=true) instead of duplicating it. " +
-      "For a recurring cluster (people, places, tools) recall 'taxonomy convention <cluster>' and follow its folder/topic_path/tags. " +
-      "Third time the same cluster without one: save a convention (scope 'taxonomy', tag 'convention', body = axes, folder, body shape, one example). " +
-      "overwrite=true with a new `folder` moves the memory.\n\n" +
+      "negative capability claims ('X is broken': capture the fix), short-lived progress (PR numbers, 'phase N done'). Write declarative facts, not self-directives. When unsure, do not save.\n\n" +
+      "BEFORE SAVING: recall the topic. Change an existing memory with edit_memory instead of saving a duplicate (overwrite=true only for a full rewrite). Follow a cluster's taxonomy convention (folder/topic_path/tags).\n\n" +
+      "RULES: when the user asks for a rule or binding convention, save it with rulebook + applies_when + write_origin:'user-directed'; it binds at once. Other new agent declarations stay proposals.\n\n" +
       "CLAIM GATE: a save whose recall_when claims another memory's situation is HELD and nothing is written; `claim_gate` names that memory, its body and `delta.new_terms`. " +
-      "Adds nothing → drop it. Adds a fact that belongs there → re-save THAT memory with overwrite=true and the combined body. " +
-      "Only a genuinely separate memory re-sends with replaces, conflict_with or sibling_of, or with a narrower recall_when — never unchanged.\n\n" +
-      "QUALITY: specific title; summary one sentence, core in the first 160 characters, max 400; body leads with the rule/fact, then **Why:** and **How to apply:**; " +
-      "recall_when (highest-weighted field) = 2-4 concrete situations ('about to write a Tailwind grid', not 'CSS questions'). " +
-      "Title, summary and recall_when in the user's primary language (<memory-language>), keeping English tech terms.\n\n" +
-      "AFTER SAVING: one line `→ saved: <title> (id: <id>)`. Send every argument as its own JSON property, never XML tags such as <body> inside summary. " +
-      "session_id / agent_id: pass them when transport attribution is absent, as Stop execution evidence (main omits agent_id); they are not memory metadata.",
+      "Adds nothing → drop it. Belongs there → edit_memory on THAT memory. Only a genuinely separate memory re-sends with replaces, conflict_with or sibling_of, or a narrower recall_when — never unchanged.\n\n" +
+      "Title, summary and recall_when in the user's primary language (<memory-language>), keeping English tech terms. " +
+      "Send every argument as its own JSON property, never XML tags inside summary. " +
+      "session_id / agent_id: only when transport attribution is absent, as Stop execution evidence (main omits agent_id); not memory metadata.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -264,7 +253,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
         body: {
           type: "string",
           description:
-            "Markdown. Lead with the rule/fact, then why and how to apply. [[other-memory-id]] wikilinks are supported.",
+            "Markdown. Lead with the rule/fact, then **Why:** and **How to apply:**. [[other-memory-id]] wikilinks are supported.",
         },
         topic_path: {
           type: "array",
@@ -290,7 +279,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
           type: "array",
           items: { type: "string" },
           description:
-            "Situations where this memory should surface; the highest-weighted search field. Name the situation, not the content, and do not restate the summary.",
+            "2-4 concrete situations where this memory should surface; the highest-weighted search field. Name the situation, not the content or summary.",
         },
         rulebook: RULEBOOK_INPUT,
         rule_categories: RULE_CATEGORIES_INPUT,
@@ -305,29 +294,18 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
         derived_claims: {
           type: "array",
           description:
-            "Optional claims copied from a file (a number, setting or sentence); each is re-checked read-only against its source when the note is loaded. Resolvers: count.markdown-numbered-list.v1 (expect = the stated count), quote.v1 (exact = the string as in the file, must occur once), sha256.v1 (expect = digest of the whole file). source is relative to the vault.",
+            "Optional claims copied from a vault file, re-checked read-only on load. count.markdown-numbered-list.v1: expect = count; quote.v1: exact = string occurring once in source; sha256.v1: expect = file digest. source: path relative to the vault.",
           items: {
             type: "object",
             properties: {
               id: { type: "string", description: "Stable lowercase claim id, e.g. 'failure-modes.total'." },
-              resolver: {
-                type: "string",
-                enum: ["count.markdown-numbered-list.v1", "quote.v1", "sha256.v1"],
-                description: "How the claim is re-checked against its source.",
-              },
-              source: { type: "string", description: "Path relative to the vault directory." },
-              expect: {
-                type: ["number", "string"],
-                description:
-                  "What the note says: the number for the count resolver, the recorded digest for sha256.v1.",
-              },
-              exact: {
-                type: "string",
-                description: "quote.v1: the string exactly as it appears in the source file.",
-              },
+              resolver: { type: "string", enum: ["count.markdown-numbered-list.v1", "quote.v1", "sha256.v1"] },
+              source: { type: "string" },
+              expect: { type: ["number", "string"] },
+              exact: { type: "string" },
               case_ref: {
                 type: "string",
-                description: "Optional stable reference to an independent case; Bastra stores it and leaves it alone.",
+                description: "Optional stable reference to an independent case; stored as is.",
               },
             },
             required: ["id", "resolver", "source"],
@@ -336,18 +314,18 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
         replaces: {
           type: "string",
           description:
-            "Id of the memory this one is the new VERSION of (the old wording is now wrong). The predecessor stays loadable as a previous version. Not for merely similar memories, and not a delete (that is archive_memory).",
+            "Id of the memory this one is the new VERSION of (old wording now wrong); the predecessor stays loadable. Not for merely similar memories, not a delete.",
         },
         conflict_with: {
           type: "string",
           description:
-            "Id of a memory this save CONTRADICTS. Nothing new is written: a conflict block with both claims lands in that memory and its hits carry `conflict: true` until the user decides and it is re-saved with overwrite=true.",
+            "Id of a memory this save CONTRADICTS. Nothing new is written: a conflict block lands in that memory, whose hits carry `conflict: true` until the user decides.",
         },
         sibling_of: {
           type: "array",
           items: { type: "string" },
           description:
-            "Ids this memory deliberately stands BESIDE: different entities that share wording and both apply forever (one memo per contributor). Resolves the claim gate for that pair once.",
+            "Ids of different entities that share wording and both stay valid (one memo per contributor). Resolves the claim gate for that pair once.",
         },
         related: {
           type: "array",
@@ -392,13 +370,12 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
         },
         salience: {
           type: "number",
-          description:
-            "0-1 (#217), only when a capture rule fires (frustration 0.8, hard-won fix 0.7, marked important 0.9). Kept on overwrite when omitted.",
+          description: "0-1, only for a capture signal named in the description. Kept on overwrite when omitted.",
         },
         emotion: {
           type: "string",
           enum: ["frustration", "success", "risk", "neutral"],
-          description: "Tone of the capture moment (#217), only alongside salience. Kept on overwrite when omitted.",
+          description: "Tone of the capture moment, only alongside salience. Kept on overwrite when omitted.",
         },
         recall_mode: {
           type: "string",
@@ -418,18 +395,17 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
           type: "string",
           enum: ["user-directed", "agent-session", "capture-review"],
           description:
-            "Provenance (#158): 'user-directed' ONLY when the human explicitly asked to remember this; such memories are exempt from automated lifecycle passes and can immediately bind a new rule or validator. This is the agent caller’s attestation, not authenticated proof. Omit otherwise ('agent-session'); kept on overwrite when omitted.",
+            "'user-directed' ONLY when the human explicitly asked to remember this: exempt from automated lifecycle passes, can bind a new rule or validator at once. Your attestation, not proof. Omit otherwise ('agent-session'); kept on overwrite when omitted.",
         },
         body_ends_with: {
           type: "string",
           description:
-            "Optional: the last ~40 characters of `body`, copied verbatim — if the body arrives truncated the save fails with nothing written (#544).",
+            "Optional: the last ~40 characters of `body` verbatim; a truncated body then fails with nothing written.",
         },
         dry_run: {
           type: "boolean",
           description:
-            "Preview (#1484): true runs every check and returns the file content, save_quality, " +
-            "claim gate and delivery (rule, proposal or note) — nothing is written, indexed or audited.",
+            "true runs every check and returns file content, save_quality, claim gate and delivery (rule, proposal or note); nothing is written, indexed or audited.",
         },
       },
       required: ["title", "type", "summary", "body", "topic_path", "tags", "scope", "recall_when"],

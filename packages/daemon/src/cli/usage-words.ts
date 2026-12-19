@@ -13,7 +13,6 @@ const en = {
   models: "usage: bastra models [status | recommend | set <tag> | switch <id> <model> | later <id> | dismiss <id>]\n",
   suggestions:
     'usage: bastra suggestions reject <proposal_id> user-directed "explicit user rejection" | reset <proposal_id> user-directed\n',
-  bridgesLive: "  usage: bastra bridges live <on|off> — switch on only after 'bastra bridges verify' passes a bridge\n",
   rulesProposals: "usage: bastra rules proposals",
   rulesDecide:
     "usage: bastra rules confirm|reject <id> <revision> user-directed — only after the user's explicit decision on the displayed proposal",
@@ -31,8 +30,6 @@ const de: UsageWords = {
   models: "Aufruf: bastra models [status | recommend | set <tag> | switch <id> <modell> | later <id> | dismiss <id>]\n",
   suggestions:
     'Aufruf: bastra suggestions reject <proposal_id> user-directed "ausdrückliche Ablehnung des Nutzers" | reset <proposal_id> user-directed\n',
-  bridgesLive:
-    "  Aufruf: bastra bridges live <on|off> — erst einschalten, wenn 'bastra bridges verify' eine Brücke bestanden hat\n",
   rulesProposals: "Aufruf: bastra rules proposals",
   rulesDecide:
     "Aufruf: bastra rules confirm|reject <id> <revision> user-directed — erst nach der ausdrücklichen Entscheidung des Nutzers zum angezeigten Vorschlag",

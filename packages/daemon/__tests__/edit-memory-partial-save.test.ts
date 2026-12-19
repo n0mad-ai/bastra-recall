@@ -133,6 +133,39 @@ test("#1660: an edit saves tags and the body while reporting each held trigger",
   assert.match(after.content, /Authorized addition/);
 });
 
+test("#1660: replacing every old trigger by held ones keeps the old list, because a note needs one trigger", async (t) => {
+  const { deps, seed } = await fixture(t);
+  const path = await seed({ recall_when: ["writing a claude code hook", "debugging a hook"] });
+  const held = "configuring database failover";
+  await seed({ id: "database-owner", recall_when: [held] });
+  const claimed = [{ trigger: held, claimed_by: ["database-owner"] }];
+
+  const before = await bytes(path);
+  const alone = await editMemoryHandler(deps, { id: "hooks-lesson", frontmatter: { recall_when: [held] } });
+  assert.ok("isError" in alone && alone.isError);
+  assert.deepEqual(alone.held_triggers, claimed);
+  assert.equal(await bytes(path), before);
+
+  const withTags = await editMemoryHandler(deps, {
+    id: "hooks-lesson",
+    frontmatter: { tags: ["changed"], recall_when: [held] },
+  });
+  assert.ok("revision" in withTags);
+  assert.deepEqual(withTags.held_triggers, claimed);
+  const after = matter(await bytes(path));
+  assert.deepEqual(after.data.tags, ["changed"]);
+  assert.deepEqual(after.data.recall_when, ["writing a claude code hook", "debugging a hook"]);
+
+  // One trigger of its own left: the omitted old one goes, the held one is reported.
+  const some = await editMemoryHandler(deps, {
+    id: "hooks-lesson",
+    frontmatter: { recall_when: ["writing a claude code hook", held] },
+  });
+  assert.ok("revision" in some);
+  assert.deepEqual(some.held_triggers, claimed);
+  assert.deepEqual(matter(await bytes(path)).data.recall_when, ["writing a claude code hook"]);
+});
+
 test("#1660: the trigger check uses a scope changed on disk since indexing", async (t) => {
   const { deps, seed } = await fixture(t);
   const path = await seed();

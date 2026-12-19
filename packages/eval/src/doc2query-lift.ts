@@ -3,8 +3,8 @@
  * doc2query index-side lift (#117) — does the LLM-generated `recall_when_expanded`
  * paraphrase field lift the OUT-OF-POOL far slice, with a foreign-paraphrase null?
  *
- * THE LEVER (vs bridge-transfer.ts): bridges expand the QUERY at recall time.
- * doc2query enriches the GOLD's INDEXED fields at write time. The field
+ * THE LEVER (vs the learned bridges, removed in #1788, which expanded the QUERY
+ * at recall time): doc2query enriches the GOLD's INDEXED fields at write time. The field
  * `recall_when_expanded` (#117) is already populated on the vault (the daemon's
  * TriggerExpander wrote it offline); we MEASURE the existing data, we do NOT run
  * the expander. In production it is indexed as `recall_when_expanded_flat` at BM25
@@ -114,7 +114,7 @@ function embedTextFor(m: Memory, expansion: string[]): string {
   return parts.filter((p) => p && p.length > 0).join("\n");
 }
 
-// ── Rank helpers (shared with bridge-transfer) ───────────────────────────────
+// ── Rank helpers ─────────────────────────────────────────────────────────────
 
 function rankInPool(pool: RecallHit[], goldId: string): number {
   const idx = pool.findIndex((h) => h.id === goldId);

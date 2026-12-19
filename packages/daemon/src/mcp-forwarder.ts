@@ -76,7 +76,13 @@ import {
   primeDaemon,
   awaitDaemonReady,
 } from "./forwarder-daemon-client.js";
-import { callDaemon, callRecallStreaming, maybeSessionContextItem, setForwarderClient } from "./mcp-forwarder-calls.js";
+import {
+  callDaemon,
+  callRecallStreaming,
+  maybeSessionContextItem,
+  reportRecallDrafts,
+  setForwarderClient,
+} from "./mcp-forwarder-calls.js";
 import { mcpClientLabel } from "./caller-session.js";
 import { toolResultText } from "./load-memory-text.js";
 import { liveStatusline, syncStatuslineTurn, flushStatusline } from "./mcp-forwarder-statusline.js";
@@ -289,6 +295,7 @@ async function main(): Promise<void> {
         liveStatusline.last_phrase = pickPhrase({ name: "done", startedAtMs: Date.now() }, banterMode, banterLang);
         liveStatusline.last_phrase_at = Date.now();
         flushStatusline();
+        reportRecallDrafts(args, result); // #1747
         const sessionContext = await maybeSessionContextItem();
         const taskDue = await maybeTaskDueItem();
         return {

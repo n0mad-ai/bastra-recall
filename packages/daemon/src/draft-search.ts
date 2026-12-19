@@ -209,6 +209,7 @@ function deferDraftFeedback(
           join(logDir, `events-${ts.slice(0, 10)}.jsonl`),
           JSON.stringify({
             kind: "draft_hint",
+            via: "hook", // #1747: searches write `via: "search"` (draft-delivery.ts)
             ts,
             session_id: telemetrySession(sessionId),
             hook_event: event,

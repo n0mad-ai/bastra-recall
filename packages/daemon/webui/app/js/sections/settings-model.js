@@ -79,7 +79,6 @@ export const GROUPS = [
       "experiment.registration_version",
     ],
   },
-  { id: "sharing", keys: ["sharedRecall.enabled", "sharedRecall.language", "sharedRecall.live"] },
   { id: "code", keys: ["code.repos", "promptImpact.enabled", "coverageMap.enabled"] },
   {
     id: "writing",
@@ -111,7 +110,6 @@ export const META = {
   "size.guide": { min: 100, max: 5000, step: 50, unit: "lines" },
   "size.critical": { min: 100, max: 5000, step: 50, unit: "lines" },
   "tasks.chatActiveMinutes": { min: 1, max: 1440, step: 5, unit: "min" },
-  "sharedRecall.live": { experimental: true },
   "promptImpact.enabled": { experimental: true },
   "coverageMap.enabled": { experimental: true },
   "experiment.name": { experimental: true },
@@ -131,7 +129,6 @@ const nums = (...a) => a.map((v) => ({ v }));
 export const OPTIONS = {
   "language.primary": { vals: LANGS, pre: "lang", custom: true },
   "docs.language": { vals: LANGS, pre: "lang", custom: true },
-  "sharedRecall.language": { vals: [{ v: null }, { v: "de" }, { v: "en" }], pre: "lang" },
   "generation.model": { vals: nums("gemma3:1b", "gemma3:4b", "gemma3:12b"), models: true, custom: true },
   "embedding.model": { vals: nums("embeddinggemma"), models: true, custom: true },
   "ollama.url": { vals: nums("http://localhost:11434"), custom: true },

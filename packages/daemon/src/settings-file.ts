@@ -58,8 +58,8 @@ export function isEmbeddingProviderName(v: unknown): v is EmbeddingProviderName 
 const KNOWN_SETTINGS_KEYS = Object.keys(SETTINGS_REGISTRY);
 /** Groups of removed features. Older files still carry them; they are ignored
  *  without a warning and dropped by the next write (`commons`: Bastra Commons,
- *  removed). */
-const RETIRED_SETTINGS_KEYS = ["commons"];
+ *  removed; `sharedRecall`: learned bridges, removed in #1788). */
+const RETIRED_SETTINGS_KEYS = ["commons", "sharedRecall"];
 
 function warnAboutUnknownKeys(data: unknown, path: string): void {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return;

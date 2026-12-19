@@ -1,7 +1,7 @@
 /**
  * `--help` sections for the commands that read, seed or curate the vault:
  * saving and searching, imports and onboarding, drafts and save proposals, the
- * map, bridges, the trash and reconciling two copies. Part of the
+ * map, the trash and reconciling two copies. Part of the
  * COMMAND_HELP catalog assembled in help-text.ts; the German sections are in
  * help-text-memory-de.ts (#1602).
  */
@@ -41,26 +41,6 @@ by the local session harvest, with their redacted situation. Retrieval shows
 unconfirmed quotes separately; BASTRA_DRAFT_HINTS=0 disables that band.
 BASTRA_PENDING_RELAY=0 stops all relay writes and delivery; retained files stay.
 purge also clears the pending relay (even when disabled); unreadable relay files are preserved.
-`,
-
-  bridges: `bastra bridges — shared learned-recall vocabulary (opt-in)
-
-Usage:
-  bastra bridges <enable|disable|status|language|live|mint|harvest>
-
-Vocabulary bridges widen recall by connecting the words you search with the
-words your memories use. Off by default. Without a language setting every
-folder is searched; an override limits query expansion to one folder. New
-bridges are filed by the detected language of their source query.
-
-  enable / disable   Turn the shared index on or off
-  status             What is active, and how many bridges are held
-  language           Show or set the query-language override
-  live <on|off>      Let bridges widen the query (default off: shadow — fires
-                     are logged, the ranking is unchanged). Switch on only for
-                     bridges that pass 'bastra bridges verify'
-  mint               Derive bridges from reaches you actually acted on
-  harvest            Deep far-slice pass with the local reranker (Teacher 2)
 `,
 
   map: `bastra map — the vault as an interactive graph

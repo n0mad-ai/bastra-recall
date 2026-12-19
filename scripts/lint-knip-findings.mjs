@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 
-export const KNIP_VERSION = "6.45.1";
+export const KNIP_VERSION = "6.48.0";
 export const KNIP_CATEGORIES = [
   "binaries",
   "catalog",
@@ -131,9 +131,9 @@ function validateFingerprint(key, count) {
   }
 }
 
-export function validateKnipBaseline(value, config) {
+export function validateKnipBaseline(value, config, toolVersion = KNIP_VERSION) {
   keys(value, ["schema", "toolVersion", "configDigest", "categories", "source", "fingerprints"], "Knip baseline");
-  if (value.schema !== 1 || value.toolVersion !== KNIP_VERSION) throw new Error("Invalid Knip schema/tool version");
+  if (value.schema !== 1 || value.toolVersion !== toolVersion) throw new Error("Invalid Knip schema/tool version");
   if (value.configDigest !== digest(config)) throw new Error("Knip config digest mismatch");
   if (JSON.stringify(value.categories) !== JSON.stringify(KNIP_CATEGORIES))
     throw new Error("Knip category scope mismatch");

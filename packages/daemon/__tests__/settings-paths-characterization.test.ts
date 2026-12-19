@@ -102,33 +102,6 @@ const ROWS: Row[] = [
     unset: [],
   },
   {
-    key: "sharedRecall.enabled",
-    def: false,
-    valid: true,
-    stored: true,
-    invalid: 1,
-    getter: getters.getSharedRecallEnabled,
-    unset: false,
-  },
-  {
-    key: "sharedRecall.language",
-    def: null,
-    valid: " DE ",
-    stored: "de",
-    invalid: "xx-not-supported",
-    getter: getters.getSharedRecallLanguage,
-    unset: undefined,
-  },
-  {
-    key: "sharedRecall.live",
-    def: false,
-    valid: true,
-    stored: true,
-    invalid: "on",
-    getter: getters.getSharedRecallLive,
-    unset: false,
-  },
-  {
     key: "evidenceGate.enabled",
     def: true,
     valid: false,
@@ -345,9 +318,9 @@ async function isolated<T>(fn: (dir: string, path: string) => Promise<T>): Promi
 
 const entryOf = (key: string): SettingEntry => settingEntries().find((e) => e.key === key)!;
 
-test("#1510: the table names exactly the 52 registry keys", () => {
+test("#1510: the table names exactly the 49 registry keys", () => {
   const keys = settingEntries().map((e) => e.key);
-  assert.equal(ROWS.length, 52);
+  assert.equal(ROWS.length, 49);
   assert.deepEqual(
     ROWS.map((r) => r.key),
     keys

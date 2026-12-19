@@ -108,17 +108,6 @@ export interface DimensionedEvent {
   dimensions?: TelemetryDimensions;
 }
 
-/** Shared learned-recall (#120): the bridge expansion applied to a recall query.
- *  Absent when the layer is off or no bridge matched — so its presence and the
- *  `added` count are the metric for how often and how much bridges fired. */
-export interface BridgeExpansion {
-  lang: string;
-  added: string[];
-  /** Owner decision 2026-09-29: false when the bridges ran in shadow (the
-   *  terms were NOT added to the query). Absent on rows before that. */
-  applied?: boolean;
-}
-
 export interface RecallEvent extends BaseEvent, DimensionedEvent {
   kind: "recall";
   recall_id: string;
@@ -165,8 +154,6 @@ export interface RecallEvent extends BaseEvent, DimensionedEvent {
    * alte Events ohne Floor-Logik haben das Feld nicht.
    */
   dropped_below_floor?: number;
-  /** Shared learned-recall (#120): bridge expansion applied to this query, if any. */
-  bridge_expansion?: BridgeExpansion;
   /** #421: der Projekt-Scope-Filter der Prompt-Lane, auf dem MCP-Weg in der
    *  gemeinsamen Pipeline angewandt (`recall-pipeline.ts`). Dieselben Namen wie
    *  auf `prompt_hook_call`. Fehlen auf Aufrufen, die ihn nicht anfordern

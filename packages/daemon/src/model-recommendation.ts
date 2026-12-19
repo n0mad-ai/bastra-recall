@@ -131,11 +131,10 @@ export async function pendingModelNotice(opts: OfferOptions = {}): Promise<Model
  * Does anything on this install run the text model?
  *
  * Inside the daemon all three jobs (trigger expansion, the draft check, the
- * search copilot) start only when Ollama is the embedding provider. Outside it,
- * `bastra bridges harvest` reranks with the same model whatever the embedding
- * provider is — but only for someone who set a text model up. So: Ollama
- * embeddings, or a text model the user chose (stored, or pinned by env). An
- * install with neither would be recommended a multi-GB download nothing calls.
+ * search copilot) start only when Ollama is the embedding provider. A text
+ * model the user chose (stored, or pinned by env) counts as well. So: Ollama
+ * embeddings, or a text model the user chose. An install with neither would be
+ * recommended a multi-GB download nothing calls.
  */
 async function textModelInUse(offer: ModelOffer, settingsPath?: string): Promise<boolean> {
   if (offer.envOverride) return true;

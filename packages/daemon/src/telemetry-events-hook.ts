@@ -7,13 +7,7 @@
  * and this block is read together. `telemetry-events.ts` re-exports
  * everything, so every import path stays valid.
  */
-import type {
-  BaseEvent,
-  BridgeExpansion,
-  DimensionedEvent,
-  RecallStageBuckets,
-  TurnSource,
-} from "./telemetry-events.js";
+import type { BaseEvent, DimensionedEvent, RecallStageBuckets, TurnSource } from "./telemetry-events.js";
 import type { CallerScopeFilterTelemetry } from "./recall-pipeline.js";
 import type { SalienceShadow } from "./salience-shadow.js";
 import type { TrustShadow } from "./trust-shadow.js";
@@ -296,8 +290,6 @@ export interface HookRecallEvent extends BaseEvent, DimensionedEvent {
     applied: boolean;
     would_save_ms?: number;
   };
-  /** Shared learned-recall (#120): bridge expansion applied to this query, if any. */
-  bridge_expansion?: BridgeExpansion;
   /** #421: der Projekt-Scope-Filter der Prompt-Lane, auf dem MCP-Weg in der
    *  gemeinsamen Pipeline angewandt (`recall-pipeline.ts`). Dieselben Namen wie
    *  auf `prompt_hook_call`. Fehlen auf Aufrufen, die ihn nicht anfordern

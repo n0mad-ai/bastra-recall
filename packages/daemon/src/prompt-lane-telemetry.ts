@@ -132,9 +132,6 @@ export interface PromptHookTelemetry {
   /** P0/#342: der Grund dafür — `vector-arm-timeout` | `vector-arm-error` |
    *  `vector-arm-empty`. Trennt „zu langsam" von „aus" von „kein Vektor da". */
   degraded?: string;
-  /** #702: ids of the learned bridges whose trigger matched this prompt's
-   *  query (`/hook/recall` reports them). Absent when none fired. */
-  bridges_fired?: string[];
 }
 
 export async function writeTelemetry(payload: PromptHookTelemetry): Promise<void> {
@@ -291,12 +288,11 @@ function scopeFilterFields(scopeFilter: PromptHintSelection["scopeFilter"], cwd:
   };
 }
 
-/** How the recall degraded (#302/#342) and which bridges fired (#702); absent when not. */
+/** How the recall degraded (#302/#342); absent when not. */
 function recallQualityFields(resp: PromptSearch["resp"]) {
   return {
     ...(resp?.unfused === true ? { unfused: true } : {}),
     ...(resp?.degraded ? { degraded: resp.degraded } : {}),
-    ...(resp?.bridges_fired?.length ? { bridges_fired: resp.bridges_fired } : {}),
   };
 }
 

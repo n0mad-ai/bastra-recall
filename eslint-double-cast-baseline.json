@@ -113,7 +113,6 @@
     "packages/daemon/scripts/measure-recall-budget.ts": 2,
     "packages/daemon/scripts/test-expand-prompt.ts": 1,
     "packages/daemon/src/app-database.ts": 1,
-    "packages/daemon/src/cli/bridges-note.ts": 1,
     "packages/daemon/src/code-graph/coverage-map-raw.ts": 1,
     "packages/daemon/src/documents-write-shared.ts": 1,
     "packages/daemon/src/draft-promote.ts": 1,

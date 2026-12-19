@@ -362,7 +362,6 @@ test("summarizeReplay is pure and the top-ten share counts slots, not prompts", 
       detected_mode: "generic",
       hinted_ids: ["a"],
       latency_ms_total: 300,
-      bridges_fired: ["br1"],
     },
     {
       session_id: "replay-x-1",
@@ -386,7 +385,6 @@ test("summarizeReplay is pure and the top-ten share counts slots, not prompts", 
       detected_mode: "generic",
       hinted_ids: [],
       latency_ms_total: 200,
-      bridges_fired: ["br1", "br2"],
     },
   ];
   const corpus = { loadedIds: new Set(["b"]), files: 1, sessions: 2, turns: 5 };
@@ -401,10 +399,6 @@ test("summarizeReplay is pure and the top-ten share counts slots, not prompts", 
     { id: "b", slots: 1 },
   ]);
   assert.equal(r.slots_on_loaded, 1);
-  assert.deepEqual(r.bridges, [
-    { id: "br1", fires: 2 },
-    { id: "br2", fires: 1 },
-  ]);
   assert.deepEqual(r.latency, { n: 3, p50_ms: 200, p95_ms: 300 });
   assert.deepEqual(r.statuses, { gated: 1, "no-hits": 1, ok: 2 });
   assert.deepEqual(r.modes, { generic: 2, retrieval: 1 });

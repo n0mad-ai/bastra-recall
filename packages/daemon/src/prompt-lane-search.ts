@@ -86,8 +86,6 @@ export interface RecallResponse {
    *  | `vector-arm-empty`. Trennt „diese Maschine degradiert gerade" von
    *  „Embeddings sind hier aus". */
   degraded?: string;
-  /** #702: ids of the learned bridges whose trigger matched the query. */
-  bridges_fired?: string[];
 }
 
 interface ReflexResponse {

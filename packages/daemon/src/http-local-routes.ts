@@ -1,5 +1,5 @@
 import { indexedActionConventions } from "./action-conventions.js";
-import { recordDeliveredDraftHints } from "./draft-delivery.js";
+import { recordDeliveredDraftHints, recordSearchDraftDelivery } from "./draft-delivery.js";
 import { cleanDraftField } from "./draft-text.js";
 /**
  * Route dispatch for the loopback-only surface: the liveness/introspection
@@ -146,8 +146,6 @@ function handleRecall({ req, res, t0, ctx: { vault, telemetry, toolDeps } }: Loc
     vault,
     toolDeps.search,
     telemetry,
-    toolDeps.learnedBridges,
-    toolDeps.sharedRecallLang,
     toolDeps.embeddingDegraded,
     toolDeps.evidenceGateEnabled,
     toolDeps.deadlineShadow
@@ -209,11 +207,24 @@ function handleHinted({ req, res, ctx: { vault, telemetry } }: LocalRequest): vo
       const draftIds = Array.isArray(body.draft_ids)
         ? body.draft_ids.filter((id): id is string => typeof id === "string")
         : [];
+      const draftInput = typeof body.draft_input === "string" ? body.draft_input : null;
+      // #1747: the stdio forwarder reports a `recall` answer's drafts as a search delivery.
+      const searchDelivery = body.draft_via === "search";
       const draftCount = await recordDeliveredDraftHints(
         draftIds,
         hintedSession,
-        typeof body.draft_input === "string" ? body.draft_input : null
+        draftInput,
+        searchDelivery ? "search" : "hook"
       );
+      if (searchDelivery)
+        recordSearchDraftDelivery({
+          ids: draftIds.filter((id) => /^d-[a-f0-9]{12}$/.test(id)).slice(0, 2),
+          chars: typeof body.draft_chars === "number" && Number.isSafeInteger(body.draft_chars) ? body.draft_chars : 0,
+          sessionId: hintedSession,
+          query: draftInput ?? "",
+          register: false,
+          ...(typeof body.recall_id === "string" ? { recallId: cleanDraftField(body.recall_id) } : {}),
+        });
       sendJson(res, 200, {
         ok: true,
         counted: ids.length,

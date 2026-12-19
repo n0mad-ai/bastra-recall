@@ -225,8 +225,15 @@ const CASES: Case[] = [
       ["get", "commons.enabled"],
     ],
   },
-  ...bool("sharedRecall.enabled"),
-  ...bool("sharedRecall.live"),
+  // Learned bridges were removed (#1788): their former keys are refused as unknown.
+  {
+    name: "sharedRecall keys (removed)",
+    runs: [
+      ["set", "sharedRecall.enabled", "true"],
+      ["get", "sharedRecall.live"],
+      ["set", "sharedRecall.language", "de"],
+    ],
+  },
   ...bool("evidenceGate.enabled", "BASTRA_EVIDENCE_GATE"),
   ...bool("ui.backdropBlur"),
   ...bool("ui.android_app"),
@@ -243,15 +250,6 @@ const CASES: Case[] = [
     ],
   },
   { name: "cors.origins with env", env: { BASTRA_CORS_ORIGIN: "http://a.example" }, runs: [["get", "cors.origins"]] },
-  {
-    name: "sharedRecall.language",
-    runs: [
-      ["get", "sharedRecall.language"],
-      ["set", "sharedRecall.language", " DE "],
-      ["set", "sharedRecall.language", "xx-not-supported"],
-      ["get", "sharedRecall.language"],
-    ],
-  },
   {
     name: "experiment keys",
     runs: [

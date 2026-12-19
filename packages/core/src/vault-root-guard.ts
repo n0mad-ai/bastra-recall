@@ -29,9 +29,23 @@ import { bastraDataDir } from "./platform-paths.js";
  * again (by hand), or point bastra at the new path. A present root is all the
  * guard asks for; the old entry in the marker file is then simply true again.
  */
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  fstatSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export class VaultRootMissingError extends Error {
@@ -56,7 +70,7 @@ export class VaultRootMissingError extends Error {
   }
 }
 
-export type VaultRootHistoryCause = "corrupt" | "unwritable" | "conflict" | "unknown";
+export type VaultRootHistoryCause = "corrupt" | "unwritable" | "conflict" | "locked" | "unknown";
 
 /** Two sentences: the marker file, the cause (when known) and the repair. */
 export class VaultRootHistoryError extends Error {
@@ -73,7 +87,9 @@ export class VaultRootHistoryError extends Error {
           ? `Bastra refuses every vault write: the vault-root history ${markerPath} cannot be written. Fix the permissions of ${dir}; the file is rewritten on the next save.`
           : cause === "conflict"
             ? `Bastra refused this vault write: other processes kept replacing the vault-root history ${markerPath} while this vault was being recorded. Retry the save; the file itself is intact.`
-            : `Bastra refuses every vault write: the vault-root history ${markerPath} is empty or corrupt, or ${dir} is not writable. If the vault is mounted, delete that file (it is rewritten on the next save); otherwise fix the permissions of ${dir}.`
+            : cause === "locked"
+              ? `Bastra refused this vault write: another process held the lock ${historyLockPath(markerPath)} on the vault-root history ${markerPath} too long. Retry the save; if no Bastra process is running, delete that lock file.`
+              : `Bastra refuses every vault write: the vault-root history ${markerPath} is empty or corrupt, or ${dir} is not writable. If the vault is mounted, delete that file (it is rewritten on the next save); otherwise fix the permissions of ${dir}.`
     );
     this.name = "VaultRootHistoryError";
   }
@@ -205,38 +221,154 @@ export function noteVaultRootPresent(vaultRoot: string): void {
 }
 
 /** #1659: how often a registration re-merges after another process replaced
- * the history with a copy that lacks this root. */
+ * the history with a copy that lacks this root. Under the lock below this only
+ * happens with a writer that ignores the lock. */
 const RECORD_ATTEMPTS = 5;
 
+/** #1659: the lock file next to the history that serializes read, merge and
+ * rename across processes. */
+function historyLockPath(markerPath: string): string {
+  return `${markerPath}.lock`;
+}
+
+/** How long a registration waits for the lock in total. The holder only
+ * reads, merges and renames one small file, so a longer wait means a hung or
+ * stuck holder; the save then stops with cause "locked" instead of hanging. */
+const LOCK_WAIT_MS = 2_000;
+/** Only fall back to age when the owner cannot be identified locally. A
+ * suspended local writer may resume and rename its old copy at any time. */
+const LOCK_STALE_MS = 30_000;
+const sleepCell = new Int32Array(new SharedArrayBuffer(4));
+
+/** True when the lock at `path` (last modified `mtimeMs`) belongs to no
+ * running holder. Unreadable or unparsable content (a holder that died between
+ * create and write) is judged by age alone. */
+function lockAbandoned(path: string, mtimeMs: number): boolean {
+  const expired = Date.now() - mtimeMs > LOCK_STALE_MS;
+  let owner: { pid?: unknown; host?: unknown };
+  try {
+    owner = JSON.parse(readFileSync(path, "utf8")) as { pid?: unknown; host?: unknown };
+  } catch {
+    return expired;
+  }
+  if (owner?.host !== hostname() || typeof owner.pid !== "number" || !Number.isSafeInteger(owner.pid) || owner.pid <= 0)
+    return expired;
+  try {
+    process.kill(owner.pid, 0);
+    return false;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return code === "ESRCH" || (code !== "EPERM" && expired);
+  }
+}
+
+/** One reclaimer per inode. Moving the lock aside would briefly expose a
+ * replacement lock to a third writer. Pin the inode, then recheck both the
+ * owner (inode reuse) and the path before removing it. */
+function reclaimLock(path: string, ino: number): boolean {
+  const claim = `${path}.stale-${ino}`;
+  try {
+    linkSync(path, claim);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "EEXIST") return false;
+    throw err;
+  }
+  try {
+    const pinned = lstatSync(claim);
+    if (!pinned.isFile() || pinned.ino !== ino || !lockAbandoned(claim, pinned.mtimeMs)) return false;
+    if (lstatSync(path, { throwIfNoEntry: false })?.ino !== ino) return false;
+    unlinkSync(path);
+    return true;
+  } finally {
+    unlinkSync(claim);
+  }
+}
+
 /**
- * {@link noteVaultRootPresent} with its outcome. The history has no
- * cross-process lock: a writer that read before another one renamed can
- * replace that writer's copy with a stale one. So after each rename the file
- * is read again; if this root is gone, the current history is merged and
- * written again, a bounded number of times. "conflict" means the root kept
- * disappearing although every write succeeded.
+ * Run `fn` while holding the history lock. Synchronous like every caller of
+ * the guard; waiting sleeps via Atomics.wait instead of spinning. Returns
+ * "locked" when the lock stayed held by a live holder for {@link LOCK_WAIT_MS}.
+ * Filesystem errors other than a held lock propagate.
  */
-function recordVaultRoot(vaultRoot: string): "recorded" | "failed" | "conflict" {
+function withHistoryLock<T>(markerPath: string, fn: () => T): T | "locked" {
+  const path = historyLockPath(markerPath);
+  const until = performance.now() + LOCK_WAIT_MS;
+  let fd: number;
+  for (;;) {
+    try {
+      fd = openSync(path, "wx", 0o600);
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    }
+    if (performance.now() >= until) return "locked";
+    // Never follow symlinks, read a FIFO or move a directory on takeover.
+    const held = lstatSync(path, { throwIfNoEntry: false });
+    if (!held) continue;
+    if (!held.isFile()) throw new Error("expected a regular history lock file");
+    if (lockAbandoned(path, held.mtimeMs) && reclaimLock(path, held.ino)) continue;
+    Atomics.wait(sleepCell, 0, 0, 5 + Math.floor(Math.random() * 10));
+  }
+  try {
+    const ino = fstatSync(fd).ino;
+    writeFileSync(fd, JSON.stringify({ pid: process.pid, host: hostname(), ts: Date.now() }));
+    // A suspended creator can outlive an empty lock's expiry. A reclaimer
+    // already checking that empty file holds a second link until it finishes.
+    const current = lstatSync(path, { throwIfNoEntry: false });
+    if (current?.ino !== ino || current.nlink !== 1) return "locked";
+    return fn();
+  } finally {
+    try {
+      if (lstatSync(path, { throwIfNoEntry: false })?.ino === fstatSync(fd).ino) unlinkSync(path);
+    } catch {
+      // already gone or unreadable; the next holder judges it by owner and age
+    } finally {
+      closeSync(fd);
+    }
+  }
+}
+
+/**
+ * {@link noteVaultRootPresent} with its outcome. A root already listed needs
+ * no lock. Otherwise read, merge and rename run under the history lock, so a
+ * concurrent registration cannot rename a stale copy over this one (#1659).
+ * The read-back after each rename stays as a backstop against a writer that
+ * ignores the lock; "conflict" means the root kept disappearing although every
+ * write succeeded, "locked" that the lock could not be had in time.
+ */
+function recordVaultRoot(vaultRoot: string): "recorded" | "failed" | "conflict" | "locked" {
   const key = resolve(vaultRoot);
   seen.add(key);
   if (persisted.has(key) || !persistsRoot(key)) return "recorded";
   const firstSeen = new Date().toISOString();
   try {
-    for (let writes = 0; ; writes++) {
-      const roots = readRoots();
-      if (!roots) return "failed"; // never overwrite a corrupt history with one entry
-      if (roots.has(key)) {
-        persisted.add(key);
-        return "recorded";
-      }
-      if (writes === RECORD_ATTEMPTS) return "conflict";
-      roots.set(key, { first_seen: firstSeen });
-      const path = vaultRootsPath();
-      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-      const tmp = `${path}.tmp-${process.pid}`;
-      writeFileSync(tmp, JSON.stringify(Object.fromEntries(roots), null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
-      renameSync(tmp, path);
+    const listed = readRoots();
+    if (!listed) return "failed"; // never overwrite a corrupt history with one entry
+    if (listed.has(key)) {
+      persisted.add(key);
+      return "recorded";
     }
+    const path = vaultRootsPath();
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    return withHistoryLock(path, () => {
+      for (let writes = 0; ; writes++) {
+        const roots = readRoots();
+        if (!roots) return "failed";
+        if (roots.has(key)) {
+          persisted.add(key);
+          return "recorded";
+        }
+        if (writes === RECORD_ATTEMPTS) return "conflict";
+        roots.set(key, { first_seen: firstSeen });
+        const tmp = `${path}.tmp-${process.pid}`;
+        writeFileSync(tmp, JSON.stringify(Object.fromEntries(roots), null, 2) + "\n", {
+          encoding: "utf8",
+          mode: 0o600,
+        });
+        renameSync(tmp, path);
+      }
+    });
   } catch {
     return "failed"; // best-effort, see noteVaultRootPresent
   }
@@ -315,8 +447,16 @@ export async function ensureVaultDir(
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
     }
   }
-  // Non-recursive children cannot recreate the root if its mount vanishes
-  // between the stat above and a later mkdir.
+  await mkdirChildren(vaultRoot, root, child);
+  if (!(await stat(root).catch(() => null))?.isDirectory()) {
+    throw new VaultRootMissingError(vaultRoot, vaultRootFirstSeen(vaultRoot));
+  }
+  assertRootRecorded(root);
+}
+
+/** Non-recursive children cannot recreate the root if its mount vanishes
+ * between the stat in {@link ensureVaultDir} and a later mkdir. */
+async function mkdirChildren(vaultRoot: string, root: string, child: string): Promise<void> {
   let current = root;
   for (const part of child ? child.split(sep) : []) {
     current = join(current, part);
@@ -328,15 +468,14 @@ export async function ensureVaultDir(
       if ((err as NodeJS.ErrnoException).code !== "EEXIST" || !(await stat(current)).isDirectory()) throw err;
     }
   }
-  if (!(await stat(root).catch(() => null))?.isDirectory()) {
-    throw new VaultRootMissingError(vaultRoot, vaultRootFirstSeen(vaultRoot));
-  }
-  assertRootRecorded(root);
 }
 
 /** A writer under a persisted root proceeds only once the history lists it. */
 function assertRootRecorded(root: string): void {
   const recorded = recordVaultRoot(root);
   if (persistsRoot(root) && !readRoots()?.has(root))
-    throw new VaultRootHistoryError(vaultRootsPath(), recorded === "conflict" ? "conflict" : "unwritable");
+    throw new VaultRootHistoryError(
+      vaultRootsPath(),
+      recorded === "conflict" || recorded === "locked" ? recorded : "unwritable"
+    );
 }

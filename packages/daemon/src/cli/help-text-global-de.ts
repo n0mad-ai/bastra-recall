@@ -86,12 +86,6 @@ Befehle:
                              sie ändert, und ergänzt find_code. Aus, bis
                              eingeschaltet; Graphify baut eine lokale Code-Karte
                              und sendet nichts nach außen (macOS/Linux)
-  bridges <enable|disable|status|language|live|mint|harvest>
-                             Gemeinsames gelerntes Suchvokabular: freiwillige
-                             Brücken, die die Suche erweitern (standardmäßig aus;
-                             wenn an, läuft die Erweiterung im Schatten bis 'live on').
-                             'mint' = Brücken aus Treffern, nach denen gehandelt wurde;
-                             'harvest' = tiefer Durchgang mit dem lokalen Reranker (Teacher 2).
   map                        Die Vault-Karte im Browser öffnen — ein interaktiver
                              Graph deines Gedächtnisses (nur lokal; bietet an, sie
                              einzuschalten, wenn sie aus ist). Alias: ui

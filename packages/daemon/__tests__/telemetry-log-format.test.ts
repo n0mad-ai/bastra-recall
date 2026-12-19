@@ -2,7 +2,7 @@
  * #1039: the event log and the join-state snapshot are byte-identical across
  * the split of `telemetry.ts` into collaborators.
  *
- * The JSONL log is an input (`bastra logs --stats`, `bastra bridges mint`), so
+ * The JSONL log is an input (`bastra logs --stats`, the curator), so
  * the key ORDER of every row is part of its contract, not just the fields. This
  * drives every writer of `Telemetry` once, in a fixed sequence, under a frozen
  * clock, and compares the resulting lines verbatim against the output the
@@ -227,13 +227,11 @@ test("telemetry redacts credentials before persisting recall text, save titles a
   const telemetry = new Telemetry({ logDir });
   const token = ["gh", "p_", "a1B2c3D4e5F6", "g7H8i9J0k1L2", "m3N4o5P6q7R8"].join("");
   const text = `Deploy with GITHUB_TOKEN=${token}`;
-  const bridge_expansion = { lang: "en", added: [text] };
-  await telemetry.logRecall({ query: text, hits: [], bridge_expansion } as unknown as Arg<"logRecall">);
+  await telemetry.logRecall({ query: text, hits: [] } as unknown as Arg<"logRecall">);
   await telemetry.logHookRecall({
     query: text,
     topics: [token],
     hits: [],
-    bridge_expansion,
   } as unknown as Arg<"logHookRecall">);
   await telemetry.logSaveMemory({ title: text } as Arg<"logSaveMemory">);
   assert.ok(!distinctiveTokensForActedOn(text).includes(token.toLowerCase()));
@@ -248,7 +246,6 @@ test("telemetry redacts credentials before persisting recall text, save titles a
   );
   assert.ok(!JSON.stringify(rows).includes(token));
   assert.deepEqual(rows[1].topics, ["[REDACTED]"]);
-  assert.deepEqual(rows[1].bridge_expansion.added, ["Deploy with GITHUB_TOKEN=[REDACTED]"]);
 });
 
 const EXPECTED_LOG: string[] = [

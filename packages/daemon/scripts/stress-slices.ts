@@ -42,10 +42,10 @@ export function retiredGoldIds(): Set<string> {
 // unreadable: a gold that ranked 7th and a gold the first stage never even
 // surfaced are the same zero in Recall@3, but they are opposite problems —
 // one is a ranking failure, the other a retrieval failure, and only the second
-// is what bridges and query expansion exist to fix.
+// is what query expansion exists to fix.
 //
-// S and P follow the convention already used by the persona and bridge
-// harnesses (bridge-transfer.ts), so the numbers stay comparable across them.
+// S and P follow the convention already used by the persona harness, so the
+// numbers stay comparable across them.
 
 /** NEAR is rank <= S. Same S as packages/eval's harnesses. */
 export const NEAR_RANK = 5;

@@ -7,7 +7,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "usage: bastra config get <key> | bastra config set <key> <value>\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "usage: bastra config get <key> | bastra config set <key> <value>\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       },
       {
         "argv": [
@@ -16,7 +16,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'no.such.key'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'no.such.key'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       },
       {
         "argv": [
@@ -24,7 +24,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key ''\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key ''\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       }
     ],
     "stored": null
@@ -1496,7 +1496,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'commons.enabled'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'commons.enabled'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       },
       {
         "argv": [
@@ -1505,130 +1505,44 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'commons.enabled'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'commons.enabled'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       }
     ],
     "stored": null
   },
-  "sharedRecall.enabled on/off/invalid/missing": {
+  "sharedRecall keys (removed)": {
     "results": [
       {
         "argv": [
           "set",
           "sharedRecall.enabled",
-          "on"
-        ],
-        "code": 0,
-        "stdout": "✓ sharedRecall.enabled updated; restart the daemon and clients to apply\n",
-        "stderr": ""
-      },
-      {
-        "argv": [
-          "get",
-          "sharedRecall.enabled"
-        ],
-        "code": 0,
-        "stdout": "true\n",
-        "stderr": ""
-      },
-      {
-        "argv": [
-          "set",
-          "sharedRecall.enabled",
-          "false"
-        ],
-        "code": 0,
-        "stdout": "✓ sharedRecall.enabled updated; restart the daemon and clients to apply\n",
-        "stderr": ""
-      },
-      {
-        "argv": [
-          "set",
-          "sharedRecall.enabled",
-          "maybe"
+          "true"
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: invalid value for sharedRecall.enabled\n"
-      },
-      {
-        "argv": [
-          "set",
-          "sharedRecall.enabled"
-        ],
-        "code": 2,
-        "stdout": "",
-        "stderr": "error: invalid value for sharedRecall.enabled\n"
-      }
-    ],
-    "stored": {
-      "update": {
-        "mode": "notify"
-      },
-      "sharedRecall": {
-        "enabled": false
-      }
-    }
-  },
-  "sharedRecall.live on/off/invalid/missing": {
-    "results": [
-      {
-        "argv": [
-          "set",
-          "sharedRecall.live",
-          "on"
-        ],
-        "code": 0,
-        "stdout": "✓ sharedRecall.live updated; restart the daemon and clients to apply\n",
-        "stderr": ""
+        "stderr": "error: unknown config key 'sharedRecall.enabled'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       },
       {
         "argv": [
           "get",
           "sharedRecall.live"
         ],
-        "code": 0,
-        "stdout": "true\n",
-        "stderr": ""
+        "code": 2,
+        "stdout": "",
+        "stderr": "error: unknown config key 'sharedRecall.live'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       },
       {
         "argv": [
           "set",
-          "sharedRecall.live",
-          "false"
-        ],
-        "code": 0,
-        "stdout": "✓ sharedRecall.live updated; restart the daemon and clients to apply\n",
-        "stderr": ""
-      },
-      {
-        "argv": [
-          "set",
-          "sharedRecall.live",
-          "maybe"
+          "sharedRecall.language",
+          "de"
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: invalid value for sharedRecall.live\n"
-      },
-      {
-        "argv": [
-          "set",
-          "sharedRecall.live"
-        ],
-        "code": 2,
-        "stdout": "",
-        "stderr": "error: invalid value for sharedRecall.live\n"
+        "stderr": "error: unknown config key 'sharedRecall.language'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       }
     ],
-    "stored": {
-      "update": {
-        "mode": "notify"
-      },
-      "sharedRecall": {
-        "live": false
-      }
-    }
+    "stored": null
   },
   "evidenceGate.enabled on/off/invalid/missing": {
     "results": [
@@ -2118,56 +2032,6 @@
     ],
     "stored": null
   },
-  "sharedRecall.language": {
-    "results": [
-      {
-        "argv": [
-          "get",
-          "sharedRecall.language"
-        ],
-        "code": 0,
-        "stdout": "null\n",
-        "stderr": ""
-      },
-      {
-        "argv": [
-          "set",
-          "sharedRecall.language",
-          " DE "
-        ],
-        "code": 0,
-        "stdout": "✓ sharedRecall.language updated; restart the daemon and clients to apply\n",
-        "stderr": ""
-      },
-      {
-        "argv": [
-          "set",
-          "sharedRecall.language",
-          "xx-not-supported"
-        ],
-        "code": 2,
-        "stdout": "",
-        "stderr": "error: invalid value for sharedRecall.language\n"
-      },
-      {
-        "argv": [
-          "get",
-          "sharedRecall.language"
-        ],
-        "code": 0,
-        "stdout": "de\n",
-        "stderr": ""
-      }
-    ],
-    "stored": {
-      "update": {
-        "mode": "notify"
-      },
-      "sharedRecall": {
-        "language": "de"
-      }
-    }
-  },
   "experiment keys": {
     "results": [
       {
@@ -2314,7 +2178,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'modelRecommendation.id'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'modelRecommendation.id'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       },
       {
         "argv": [
@@ -2324,7 +2188,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'modelRecommendation.answer'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'modelRecommendation.answer'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       },
       {
         "argv": [
@@ -2333,7 +2197,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'modelRecommendation.answer'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'modelRecommendation.answer'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       }
     ],
     "stored": null
@@ -2477,7 +2341,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'assistant.displayName'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'assistant.displayName'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       },
       {
         "argv": [
@@ -2487,7 +2351,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'assistant.displayName'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'assistant.displayName'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       }
     ],
     "stored": null
@@ -2767,7 +2631,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'tasks.chatConsent'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'tasks.chatConsent'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       },
       {
         "argv": [
@@ -2777,7 +2641,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'tasks.chatConsent'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'tasks.chatConsent'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       }
     ],
     "stored": null
@@ -2943,7 +2807,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'modelRecommendation.at'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'modelRecommendation.at'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       },
       {
         "argv": [
@@ -2953,7 +2817,7 @@
         ],
         "code": 2,
         "stdout": "",
-        "stderr": "error: unknown config key 'modelRecommendation.at'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, sharedRecall.enabled, sharedRecall.language, sharedRecall.live, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
+        "stderr": "error: unknown config key 'modelRecommendation.at'\nknown keys: update.mode, embedding.provider, ollama.autostart, api.token, cors.origins, evidenceGate.enabled, experiment.name, experiment.arms, experiment.registration, experiment.registration_version, docs.mode, docs.language, generation.model, ui.enabled, ui.backdrop, ui.backdropDim, ui.backdropBlur, ui.public_origin, ui.android_app, assistant.name, soul.direction, soul.text, reflex.enabled, reflex.maxPerTurn, size.guide, size.critical, size.exemptPaths, archive.retain, archive.enabled, archive.cap, archive.max-item, vault.reconcile, battery.saver, daemon.env, language.primary, code.repos, promptImpact.enabled, coverageMap.enabled, tasks.enabled, tasks.notifications, tasks.chatActiveMinutes, tasks.reportUndo, redaction.enabled, telemetry.enabled, embedding.model, ollama.url, ollama.keepAlive, recall.floor, prompt.hookMode, hint.suppress, hint.suppressAfter, scope.filterLanes, saveNotice, logs.retention, logs.path, training.capture\n"
       }
     ],
     "stored": null

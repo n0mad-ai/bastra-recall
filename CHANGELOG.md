@@ -25,9 +25,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Drafts: vector validation in the promotion and shadow passes uses a plain
   loop and is several times faster, with the same result (#1800).
+- Rule kernel: an agent gets the always-rules in full once and a short
+  reminder afterwards, also over the HTTP delivery path; the full text comes
+  back after every compaction, after a clear, when the rules change, and for
+  sub-agents after three reminders (#1810).
+- `load_memory` answers in the default level with plain text: a short header
+  (id, title, type, scope, updated, revision and the rule fields), a `---`
+  line and the body. `verbosity: "full"` and the REST route keep JSON (#1811).
+- Hints already shown are tracked per agent, so a fresh sub-agent also gets
+  the hints the main agent has seen (#1812).
+- MCP: the `save_memory` tool description is shorter (2,931 → 2,122
+  characters; the whole tool entry 12,645 → 11,047). No behaviour change
+  (#1713).
+- Telemetry: a search that carries draft hints writes a `draft_hint` row with
+  `via: "search"` (draft ids, count, size, session), and a later use in the
+  same session is attributed to it. No draft or user text is logged; the
+  answer of the search is unchanged (#1747).
+- Tooling: Knip 6.45.1 → 6.48.0 under the reviewed contract; the inventory is
+  unchanged (#1778).
+
+### Removed
+
+- **Breaking: learned bridges are gone (#1788).** The held-out check on a
+  real pool (2026-12-01) found that bridges did not help: near queries lost
+  on average and 1 of 571 bridges passed. Removed: the daily mint and the
+  shadow evaluation in the daemon and the Mac-app bridge, `bastra bridges`
+  with all subcommands (`enable`, `disable`, `status`, `language`, `live`,
+  `mint`, `harvest`, `verify`), the `sharedRecall.enabled`,
+  `sharedRecall.language` and `sharedRecall.live` settings and their web UI
+  group, the learned-bridges note in `bastra doctor` and its features row, the
+  bridge fires in `bastra doctor --replay`, and the telemetry fields
+  `bridge_expansion` (on `recall` and `hook_recall`), `bridges_fired` (on
+  `prompt_hook_call`) and the `rerank_verdict` row. Bridges never changed the
+  ranking unless `sharedRecall.live` was switched on, so recall results stay
+  the same for everyone else. Existing installs: a stored `sharedRecall`
+  block is ignored without a warning and dropped by the next settings write;
+  `bastra config set sharedRecall.…` is refused as an unknown key, and
+  `bastra bridges` is an unknown command. Recall never touches the local pool:
+  it stays in `~/.bastra/bridges` (or wherever `BASTRA_BRIDGES_PATH` pointed),
+  and you can delete that folder by hand. A pool left in the former Commons
+  folder is no longer copied over.
 
 ### Fixed
 
+- Vault roots: two processes that register different vault roots at the same
+  time no longer lose one of the entries. Reading, merging and replacing the
+  history now runs under a lock file; a lock that stays held ends the save
+  with the cause `locked` (#1659).
+- Onboarding: offer reservations nobody confirmed are dropped after seven
+  days instead of piling up in `.onboarding-offers.json` (#1755).
 - `recall`: the tool schema no longer lists `query` as required, so a batch
   call sends only `queries`; the refusal for sending both now says what to
   send (#1802).

@@ -18,6 +18,7 @@ import {
   assertKnipLock,
   assertKnipWorkflow,
   KNIP_SCRIPT,
+  KNIP_UPGRADE,
   knipPackageAllowed,
   verifyKnipContract,
 } from "../../scripts/lint-knip-contract.mjs";
@@ -70,6 +71,15 @@ function baseline(fingerprints = findings(row())) {
     source,
     fingerprints,
   };
+}
+
+// #1778 dropped the entry of the deleted bridge-transfer.ts; the #1661 mkfifo transition predates it.
+function mkfifoReviewedConfig() {
+  const current = JSON.parse(readFileSync(join(repository, "knip.json"), "utf8"));
+  const entry = current.workspaces["packages/eval"].entry;
+  assert.ok(!entry.includes("src/bridge-transfer.ts"));
+  entry.splice(entry.indexOf("src/candidate-union.ts"), 0, "src/bridge-transfer.ts");
+  return current;
 }
 
 function put(root, file, value) {
@@ -269,7 +279,7 @@ test("config entries/exclusions/project narrowing and bootstrap rewrites cannot 
 });
 
 test("#1661: the reviewed mkfifo configuration still requires a shrinking baseline", () => {
-  const reviewed = JSON.parse(readFileSync(join(repository, "knip.json"), "utf8"));
+  const reviewed = mkfifoReviewedConfig();
   const { ignoreBinaries, ...previous } = reviewed;
   assert.deepEqual(ignoreBinaries, ["mkfifo"]);
   const oldBudget = { ...baseline(), configDigest: digest(previous) };
@@ -288,7 +298,7 @@ test("#1661: the reviewed mkfifo configuration still requires a shrinking baseli
 });
 
 test("only the reviewed contract bytes can cross the mkfifo configuration change", () => {
-  const reviewed = JSON.parse(readFileSync(join(repository, "knip.json"), "utf8"));
+  const reviewed = mkfifoReviewedConfig();
   const previous = { ...reviewed };
   delete previous.ignoreBinaries;
   const file = "scripts/lint-knip-contract.mjs";
@@ -365,6 +375,68 @@ test("#1687: with an unchanged configuration only the exact reviewed contract di
       }),
     /configuration change/
   );
+});
+
+test("#1778: dropping the deleted bridge-transfer entry is the only reviewed follow-up configuration", () => {
+  const previous = mkfifoReviewedConfig();
+  const reviewed = JSON.parse(readFileSync(join(repository, "knip.json"), "utf8"));
+  const oldBudget = { ...baseline(), configDigest: digest(previous) };
+  const newBudget = { ...baseline({}), configDigest: digest(reviewed) };
+  assert.doesNotThrow(() => assertKnipBudget(newBudget, reviewed, oldBudget, previous));
+  assert.throws(
+    () => assertKnipBudget({ ...newBudget, fingerprints: findings(row("new.ts")) }, reviewed, oldBudget, previous),
+    /new\/increased/
+  );
+  const narrower = structuredClone(reviewed);
+  narrower.workspaces["packages/eval"].entry.pop();
+  assert.throws(
+    () => assertKnipBudget({ ...newBudget, configDigest: digest(narrower) }, narrower, oldBudget, previous),
+    /configuration change/
+  );
+});
+
+test("#1778: only the exact reviewed locked tools cross the Knip version upgrade", () => {
+  const { from, to } = KNIP_UPGRADE;
+  const lockOf = ({ version, integrity, resolved }) => ({
+    packages: { "": { devDependencies: { knip: version } }, "node_modules/knip": { version, integrity, resolved } },
+  });
+  const packageOf = (version) => JSON.stringify({ ...metadata, devDependencies: { knip: version } });
+  const file = "scripts/lint-knip-contract.mjs";
+  const previousFiles = {
+    "knip.json": JSON.stringify(config),
+    "knip-baseline.json": JSON.stringify({ ...baseline(), toolVersion: from.version }),
+    "package.json": packageOf(from.version),
+    "package-lock.json": JSON.stringify(lockOf(from)),
+    ".github/workflows/ci.yml": workflow,
+    [file]: "contract\n",
+  };
+  const currentFiles = {
+    ...previousFiles,
+    "knip-baseline.json": JSON.stringify(baseline()),
+    "package.json": packageOf(to.version),
+    "package-lock.json": JSON.stringify(lockOf(to)),
+  };
+  const read = (files) => (name) => files[name] ?? null;
+  const verify = (candidate, trusted = previousFiles) => verifyKnipContract(read(candidate), read(trusted));
+  assert.equal(to.version, KNIP_VERSION);
+  assert.match(to.resolved, /^https:\/\/registry\.npmjs\.org\/knip\/-\/knip-/);
+  assert.doesNotThrow(() => verify(currentFiles));
+  assert.doesNotThrow(() => verify({ ...currentFiles, "knip-baseline.json": JSON.stringify(baseline({})) }));
+  const raised = baseline(findings(row(), row("new.ts")));
+  assert.throws(() => verify({ ...currentFiles, "knip-baseline.json": JSON.stringify(raised) }), /new\/increased/);
+  for (const changed of [{ integrity: "sha512-other" }, { resolved: "https://example.test/knip-6.48.0.tgz" }]) {
+    const lock = JSON.stringify(lockOf({ ...to, ...changed }));
+    assert.throws(() => verify({ ...currentFiles, "package-lock.json": lock }), /without review/);
+  }
+  const otherBase = {
+    ...previousFiles,
+    "package-lock.json": JSON.stringify(lockOf({ ...from, integrity: "sha512-x" })),
+  };
+  assert.throws(() => verify(currentFiles, otherBase), /without review/);
+  const olderBase = { ...previousFiles, "package-lock.json": JSON.stringify(lockOf({ ...from, version: "6.44.0" })) };
+  assert.throws(() => verify(currentFiles, olderBase), /tool version|integrity/);
+  assert.ok(!knipPackageAllowed(packageOf("6.44.0"), packageOf(to.version)));
+  assert.ok(!knipPackageAllowed(packageOf(from.version), packageOf(from.version)));
 });
 
 test("#1687: the shipped reviewed pair accepts exactly the current contract file", () => {

@@ -60,7 +60,6 @@ export interface FeatureState {
   promptImpact: boolean;
   coverageMap: boolean;
   docsMode: string;
-  bridges: boolean;
   ui: boolean;
   /** #650: bastra's archiving rm + git snapshots (bash-pre-patterns.ts archiveMode). */
   archive: ArchiveMode;
@@ -214,7 +213,6 @@ function optionalLines(s: FeatureState, w: FeaturesWords): string[] {
       ? row(ON, w.productDocs, s.docsMode)
       : row(INFO, w.productDocs, w.off, "bastra config set docs.mode suggest")
   );
-  lines.push(s.bridges ? row(ON, w.bridges, w.on) : row(INFO, w.bridges, w.off, "bastra bridges enable"));
   lines.push(s.ui ? row(ON, w.vaultMap, w.on) : row(INFO, w.vaultMap, w.off, "bastra config set ui.enabled true"));
   lines.push(archiveLine(s, w));
   lines.push(documentWriteLine(s.documentWrite, w));
@@ -375,7 +373,6 @@ export async function collectFeatureState(
     promptImpact: await getPromptImpactEnabled(undefined, env),
     coverageMap: await getCoverageMapEnabled(undefined, env),
     docsMode: settings.docs?.mode ?? SETTINGS_REGISTRY.docs.mode.default,
-    bridges: settings.sharedRecall?.enabled ?? SETTINGS_REGISTRY.sharedRecall.enabled.default,
     ui: settings.ui?.enabled ?? SETTINGS_REGISTRY.ui.enabled.default,
     androidApp: androidAppOn(settings),
     // This shell's env; the daemon reads its own (a LaunchAgent may differ).

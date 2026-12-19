@@ -69,15 +69,15 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
     "#1602 German help output, not a matcher",
   "packages/daemon/src/cli/help-text.ts :: name HELP_LANGUAGES":
     "#1602 the languages the help is written in; compared with the language.primary setting, never with user text",
-  // ── #707: detection only FILES a bridge (bridges/<lang>/, else "und"); mint and fire are language-neutral ──
+  // ── #1788: detection only proposes language.primary (onboarding) and drives an advisory (save quality) ──
   "packages/daemon/src/learned-recall/language.ts :: name SUPPORTED_LANGUAGES":
-    "#707 names the filing folder and the override values; an unknown language files under und and still mints/fires",
+    "#1788 the languages detection can name; any other language abstains (null) and nothing is gated on it",
   "packages/daemon/src/learned-recall/language.ts :: name DE_STOPWORDS":
-    "#707 filing-folder detection only, never a gate",
+    "#1788 detection for a default and an advisory only, never a gate",
   "packages/daemon/src/learned-recall/language.ts :: name EN_STOPWORDS":
-    "#707 filing-folder detection only, never a gate",
+    "#1788 detection for a default and an advisory only, never a gate",
   "packages/daemon/src/learned-recall/language.ts :: latin [^a-zäöüß]":
-    "#707 filing-folder detection only (a non-Latin query abstains → und)",
+    "#1788 detection only (a non-Latin text abstains → null)",
 
   // ── #707: per-language data with a documented neutral path — allowed shape ──
   "packages/core/src/stopwords.ts :: name PHRASE_STOPWORDS":

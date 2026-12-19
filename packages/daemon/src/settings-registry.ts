@@ -18,7 +18,6 @@ import { z } from "zod";
 import { normalizeAssistantName, normalizeAssistantDisplayName } from "./assistant-address-name.js";
 import { parseRetain, parseSize } from "./rm-archive-reconcile.js";
 import { isDaemonEnvKey, type DaemonEnvKey } from "./daemon-spawn-env.js";
-import { isSupportedLanguage } from "./learned-recall/language.js";
 import { SOUL_DIRECTIONS, SOUL_TEXT_MAX } from "./soul.js";
 import { webUiOnByDefault } from "./local-account-access.js";
 import { parseReportUndo, REPORT_UNDO_DEFAULT } from "./task-report-undo-window.js";
@@ -197,23 +196,6 @@ export const SETTINGS_REGISTRY = {
       restartRequired: true,
       required: true,
     }),
-  },
-  sharedRecall: {
-    enabled: setting(bool, {
-      area: "search",
-      label: "Gelernte Brücken",
-      default: false,
-      restartRequired: true,
-    }),
-    language: setting(
-      z
-        .string()
-        .trim()
-        .toLowerCase()
-        .refine((v): boolean => isSupportedLanguage(v)),
-      { area: "search", label: "Brückensprache", default: null, restartRequired: true }
-    ),
-    live: setting(bool, { area: "search", label: "Live-Brückenerweiterung", default: false, restartRequired: true }),
   },
   evidenceGate: {
     enabled: setting(bool, {

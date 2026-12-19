@@ -71,6 +71,20 @@ test("an unanswered overdue item outlives the delivery cap at session start only
   assert.equal(capped.cards.length, 3);
   assert.equal(capped.overflow, 2);
   assert.match(taskDueText(capped, "de"), /2 weitere Erinnerungen sind überfällig\./);
+  // #1755: only reminders (action level "notify") are marked overdue, so the
+  // line counts those and not an omitted task of another kind.
+  crowded.tasks[3].action_level = "prepare";
+  const mixedKinds = taskDueProjection(
+    crowded,
+    principal,
+    taskDueInput.parse({ session: "s", channel: "session", max_bytes: 8192 }),
+    3000,
+    true
+  );
+  assert.equal(mixedKinds.overflow, 2);
+  assert.equal(mixedKinds.overdue_overflow, 1);
+  assert.match(taskDueText(mixedKinds), /One more reminder is overdue\./);
+  crowded.tasks[3].action_level = existingTask.action_level;
   const tooSmall = taskDueProjection(
     crowded,
     principal,

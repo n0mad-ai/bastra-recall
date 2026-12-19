@@ -209,7 +209,7 @@ export async function readClaudeTranscripts(
 /** The fields of the lane's telemetry row the report reads. */
 export type ReplayRow = Pick<
   PromptHookTelemetry,
-  "session_id" | "origin" | "gated" | "status" | "detected_mode" | "hinted_ids" | "latency_ms_total" | "bridges_fired"
+  "session_id" | "origin" | "gated" | "status" | "detected_mode" | "hinted_ids" | "latency_ms_total"
 >;
 
 export type ReplayPost = (turn: ReplayTurn, sessionId: string) => Promise<ReplayRow | null>;
@@ -314,7 +314,6 @@ export interface ReplayReport {
   top_notes_slots: number;
   loaded_ids: number;
   slots_on_loaded: number;
-  bridges: Array<{ id: string; fires: number }>;
   latency: { n: number; p50_ms: number | null; p95_ms: number | null };
   statuses: Record<string, number>;
   modes: Record<string, number>;
@@ -366,11 +365,6 @@ export function summarizeReplay(
     .map(([id, n]) => ({ id, slots: n }))
     .sort((a, b) => b.slots - a.slots || (a.id < b.id ? -1 : 1))
     .slice(0, TOP_NOTES);
-  const fires = new Map<string, number>();
-  for (const r of owner) for (const id of r.bridges_fired ?? []) fires.set(id, (fires.get(id) ?? 0) + 1);
-  const bridges = [...fires.entries()]
-    .map(([id, n]) => ({ id, fires: n }))
-    .sort((a, b) => b.fires - a.fires || (a.id < b.id ? -1 : 1));
   const latencies = owner
     .filter((r) => r.gated !== true)
     .map((r) => r.latency_ms_total)
@@ -393,7 +387,6 @@ export function summarizeReplay(
     top_notes_slots: topNotes.reduce((n, t) => n + t.slots, 0),
     loaded_ids: corpus.loadedIds.size,
     slots_on_loaded: slotsOnLoaded,
-    bridges,
     latency: { n: latencies.length, p50_ms: percentile(latencies, 50), p95_ms: percentile(latencies, 95) },
     statuses: countBy(owner.map((r) => r.status)),
     modes: countBy(owner.filter((r) => r.gated !== true).map((r) => r.detected_mode)),
@@ -434,9 +427,6 @@ export function formatReplayReport(r: ReplayReport): string {
   lines.push(
     `    on notes the agent loaded in the window   ${r.slots_on_loaded} slots (${pct(r.slots_on_loaded, r.slots)}; ${r.loaded_ids} notes loaded)`
   );
-  const fires = r.bridges.reduce((n, b) => n + b.fires, 0);
-  lines.push(`  bridges fired       ${r.bridges.length} bridges, ${fires} fires`);
-  for (const b of r.bridges) lines.push(`      ${String(b.fires).padStart(4)}  ${b.id}`);
   const p50 = r.latency.p50_ms === null ? "–" : `${r.latency.p50_ms} ms`;
   const p95 = r.latency.p95_ms === null ? "–" : `${r.latency.p95_ms} ms`;
   lines.push(
@@ -464,11 +454,6 @@ export function formatReplayDiff(before: ReplayReport, after: ReplayReport): str
     row("hint slots", before.slots, after.slots),
     row("slots on ten most frequent notes", before.top_notes_slots, after.top_notes_slots),
     row("slots on loaded notes", before.slots_on_loaded, after.slots_on_loaded),
-    row(
-      "bridge fires",
-      before.bridges.reduce((n, b) => n + b.fires, 0),
-      after.bridges.reduce((n, b) => n + b.fires, 0)
-    ),
     row("timeouts", before.statuses.timeout ?? 0, after.statuses.timeout ?? 0),
     row("latency p50 ms", before.latency.p50_ms, after.latency.p50_ms),
     row("latency p95 ms", before.latency.p95_ms, after.latency.p95_ms),

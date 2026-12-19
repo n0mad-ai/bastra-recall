@@ -10,6 +10,7 @@ import { type RecallStage } from "@bastra-recall/core";
 import { batchDuplicateNote, dedupeQueries, mergeBatchResults, projectRecallResult } from "./recall-batch.js";
 import { parseRecallArgs } from "./recall-args.js";
 import { withDraftBudget } from "./draft-search.js";
+import { reportHinted } from "./hook-hinted.js";
 import { clipQueryToBudget, fitRecallWithReflexToBudget } from "./recall-budget.js";
 import { projectForFilter } from "./scope-filter.js";
 import { envInt, envOff } from "./env.js";
@@ -319,6 +320,31 @@ async function callRecallBatch(
     })
   ).payload;
   return withDraftBudget(payload, draftHits ?? [], budget);
+}
+
+/** #1747: tell the daemon which drafts this `recall` answer carried. It counts
+ * them as a search delivery and registers those its /hook/recall receipts
+ * confirm for this session. Best-effort and not awaited: the answer never waits. */
+export function reportRecallDrafts(args: unknown, result: unknown): void {
+  const delivered = result as { draft_hits?: { id: string }[]; recall_id?: unknown };
+  const ids = Array.isArray(delivered?.draft_hits) ? delivered.draft_hits.map((hit) => hit.id) : [];
+  if (!ids.length) return;
+  const a = parseRecallArgs(args ?? {});
+  const chars =
+    JSON.stringify(result, null, 2).length - JSON.stringify({ ...delivered, draft_hits: undefined }, null, 2).length;
+  void reportHinted(
+    DAEMON_URL,
+    [],
+    typeof liveStatusline.cc_session_id === "string" && liveStatusline.cc_session_id
+      ? liveStatusline.cc_session_id
+      : null,
+    2000, // not awaited: a slow daemon costs the answer nothing, a lost report a count
+    {
+      ids,
+      input: a.queries ? a.queries.join(" ") : (a.query ?? ""),
+      search: { chars, ...(typeof delivered.recall_id === "string" ? { recallId: delivered.recall_id } : {}) },
+    }
+  );
 }
 
 /** The tool arguments `/hook/recall` reads unchanged. #487: `max_tokens`, the

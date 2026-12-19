@@ -6,11 +6,10 @@
  * appended 114 events per run to the real log — including two recall_episode rows
  * carrying the fixture memory id "m1", with acted_on=true.
  *
- * The log is an INPUT, not just a record. `bastra bridges mint` joins recall to
- * recall_episode and mints bridges from every acted-on reach it finds, writing them
- * into the local bridge pool; `bastra logs --stats` reports over the
- * same file. Fixture rows there mean fixture bridges and contaminated statistics,
- * and neither failure announces itself.
+ * The log is an INPUT, not just a record. The curator joins recall to
+ * recall_episode and counts every acted-on reach it finds; `bastra logs --stats`
+ * reports over the same file. Fixture rows there mean contaminated reach counts
+ * and statistics, and neither failure announces itself.
  *
  * scripts/test-env.mjs fills in a throwaway BASTRA_LOG_PATH for any test process
  * that did not pick one. This pins that guard: it asserts the property (writes land

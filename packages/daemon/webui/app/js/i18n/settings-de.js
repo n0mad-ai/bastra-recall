@@ -127,8 +127,6 @@ export default {
   "st.g.models.q": "Woher die semantische Suche kommt und welche lokalen Modelle die Arbeit machen.",
   "st.g.recall": "Recall-Verhalten",
   "st.g.recall.q": "Wie stark Recall Hinweise in eine Sitzung gibt und was es zurückhält.",
-  "st.g.sharing": "Teilen",
-  "st.g.sharing.q": "Freiwillige Quellen, die Recall über diesen Vault hinaus erweitern.",
   "st.g.code": "Code-Kenntnis",
   "st.g.code.q":
     "Repositories, für die Recall einen Code-Graphen baut. Für Ordner, die es nur zufällig sieht, entsteht nichts.",
@@ -220,16 +218,6 @@ export default {
     "Kennung der Versuchsplanung, gegen die die Ergebnisse berichtet werden. Nur für Versuche, sonst leer lassen.",
   "st.k.experiment.registration_version": "Registrierungsversion",
   "st.k.experiment.registration_version.d": "Versionsnummer dieser Versuchsplanung. Nur für Versuche.",
-  "st.k.sharedRecall.enabled": "Gelernte Brücken",
-  "st.k.sharedRecall.enabled.d":
-    "Recall ergänzt deine Suchanfragen um gelernte Wortbrücken, die per Git geteilt werden, damit du auch Treffer findest, die anders formuliert sind. Freiwillig, Standard: aus. Neustart nötig.",
-  "st.k.sharedRecall.language": "Suchsprache",
-  "st.k.sharedRecall.language.d":
-    "Sprache der Wortbrücken. Automatisch: Recall erkennt sie selbst (Standard). Wähle eine feste Sprache, wenn du fast immer nur in ihr suchst. Unterstützt: Deutsch und Englisch.",
-  "st.k.sharedRecall.language.p": "automatisch",
-  "st.k.sharedRecall.live": "Live-Brücken",
-  "st.k.sharedRecall.live.d":
-    "Experimentell: wendet die Brücken wirklich auf deine Suche an. Aus (Standard): sie werden nur im Hintergrund mitprotokolliert und ändern kein Ergebnis. Erst einschalten, wenn die Protokolle gut aussehen.",
   "st.k.code.repos": "Repositories",
   "st.k.code.repos.d":
     "Die Projektordner (vollständige Pfade), für die Recall den Code versteht und Zusammenhänge zwischen Dateien merkt. Füge nur Ordner hinzu, an denen du arbeitest, alle anderen bleiben unberührt. Gilt nur für diesen Rechner.",

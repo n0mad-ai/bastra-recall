@@ -1,6 +1,6 @@
 /**
  * #1602 (part B) — the messages of `bastra code`, `patches`,
- * `bridges`, `reconcile`, `rules`, `map`, `drafts` and `doctor --replay`
+ * `reconcile`, `rules`, `map`, `drafts` and `doctor --replay`
  * exist in English and German and follow language.primary: German for "de",
  * English when unset or for a language without its own words. The English
  * lines are pinned literally — they are the bytes these commands always
@@ -20,7 +20,6 @@ import { settingsFilePath } from "../src/settings-file.js";
 import { parseArgs } from "../src/cli/commands.js";
 import { CODE_CMD_WORDS, codeCmdWordsIn } from "../src/cli/code-cmd-words.js";
 import { PATCHES_CMD_WORDS, patchesCmdWordsIn } from "../src/cli/patches-cmd-words.js";
-import { BRIDGES_WORDS, bridgesWordsIn } from "../src/cli/bridges-words.js";
 import { RECONCILE_CMD_WORDS, reconcileCmdWordsIn } from "../src/cli/reconcile-cmd-words.js";
 import { RULES_CMD_WORDS, rulesCmdWordsIn } from "../src/cli/rules-cmd-words.js";
 import { MAP_CMD_WORDS, mapCmdWordsIn } from "../src/cli/map-cmd-words.js";
@@ -28,7 +27,6 @@ import { DRAFTS_CMD_WORDS, draftsCmdWordsIn } from "../src/cli/drafts-cmd-words.
 import { DOCTOR_REPLAY_WORDS, doctorReplayWordsIn } from "../src/cli/doctor-replay-words.js";
 import { cmdCode } from "../src/cli/code-cmd.js";
 import { cmdPatches } from "../src/cli/patches-cmd.js";
-import { cmdBridges } from "../src/cli/bridges.js";
 import { cmdReconcile, formatPlan } from "../src/cli/reconcile-cmd.js";
 import { cmdRules } from "../src/cli/rules-cmd.js";
 import { cmdMap } from "../src/cli/map-cmd.js";
@@ -50,7 +48,6 @@ function texts(words: object, prefix = ""): Map<string, string> {
 const WORD_TABLES: [string, Readonly<Record<string, object>>, (language: string | undefined) => object][] = [
   ["code", CODE_CMD_WORDS, codeCmdWordsIn],
   ["patches", PATCHES_CMD_WORDS, patchesCmdWordsIn],
-  ["bridges", BRIDGES_WORDS, bridgesWordsIn],
   ["reconcile", RECONCILE_CMD_WORDS, reconcileCmdWordsIn],
   ["rules", RULES_CMD_WORDS, rulesCmdWordsIn],
   ["map", MAP_CMD_WORDS, mapCmdWordsIn],
@@ -104,14 +101,13 @@ function settingsIn(home: string): string {
 
 /** stdout + stderr (console included) of `run` with the home (and data paths) pointed at `home`. */
 async function captured(home: string, run: (home: string) => Promise<unknown>): Promise<string> {
-  const keys = ["HOME", "USERPROFILE", "BASTRA_DRAFTS_PATH", "BASTRA_BRIDGES_PATH"] as const;
+  const keys = ["HOME", "USERPROFILE", "BASTRA_DRAFTS_PATH"] as const;
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   const writes = { out: process.stdout.write, err: process.stderr.write };
   let text = "";
   const sink = ((chunk: string) => ((text += String(chunk)), true)) as typeof process.stdout.write;
   process.env.HOME = process.env.USERPROFILE = home;
   process.env.BASTRA_DRAFTS_PATH = join(home, "drafts.json");
-  process.env.BASTRA_BRIDGES_PATH = join(home, "bridges-pool");
   process.stdout.write = sink;
   process.stderr.write = sink;
   try {
@@ -147,12 +143,6 @@ test("each part-B command follows language.primary; the English line is the one 
       () => cmdPatches(parseArgs(["patches", "add"])),
       "Fehler: bastra patches add <datei>\n",
       "error: bastra patches add <file>\n",
-    ],
-    [
-      "bridges",
-      () => cmdBridges({ sub: "bogus" }),
-      "unbekannter Brücken-Unterbefehl 'bogus' — möglich sind enable|disable|status|language|live|mint|harvest|verify\n",
-      "unknown bridges subcommand 'bogus' — use enable|disable|status|language|live|mint|harvest|verify\n",
     ],
     [
       "reconcile",

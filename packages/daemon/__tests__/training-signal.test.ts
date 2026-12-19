@@ -28,16 +28,13 @@ import { recallHandler, loadMemoryHandler, type ToolDeps } from "../src/tool-han
 import { Telemetry } from "../src/telemetry.js";
 import { telemetrySession } from "../src/telemetry-session.js";
 import { writeDraftEvent } from "../src/draft-events.js";
-import { harvestFarBridges, type MemoryInfo } from "../src/learned-recall/harvest.js";
 import {
   evalRunMark,
   loadContentKey,
   noteContentHash,
-  recordRerankVerdicts,
   telemetryCandidatePool,
   CONTENT_KEY_FILE,
   CONTENT_KEY_RECHECK_MS,
-  type RerankVerdict,
 } from "../src/training-signal.js";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -709,85 +706,10 @@ test("F — a process started as a measurement run flags every row, also those w
     await telemetry.logRecall({ ...recallRow, client: "claude-code" });
     await telemetry.logLoadMemory(loadRow);
     await writeDraftEvent({ kind: "draft_notice", count: 1 });
-    await recordRerankVerdicts(
-      [{ recall_id: "r", candidate_ids: ["a"], chosen_id: null, chosen_rank: null }],
-      "fixture-chat"
-    );
     const written = await rows(dir);
-    assert.equal(written.length, 4);
+    assert.equal(written.length, 3);
     assert.ok(
       written.every((row) => row.eval_run === true),
       JSON.stringify(written.map((row) => [row.kind, row.eval_run]))
     );
   }));
-
-// ─── G: reranker verdict ─────────────────────────────────────────────────────
-
-const info: Record<string, MemoryInfo> = {
-  wrong: { text: "Unrelated note about invoices", terms: ["invoice"] },
-  right: { text: "NSPanel closes on dialog — resignKey lesson", terms: ["resignkey", "nspanel"] },
-};
-const QUERY = "warum schließt sich mein Panel beim Dialog";
-
-test("G — every reranker judgement is reported: recall id, candidates, the pick and its rank", async () => {
-  const verdicts: RerankVerdict[] = [];
-  const pools = [
-    {
-      query: QUERY,
-      pool: [
-        { id: "wrong", score: 80 },
-        { id: "right", score: 12 },
-      ],
-      topScore: 80,
-      scoreKind: null,
-      recallId: "rec-far",
-    },
-    {
-      query: "another weak fixture question",
-      pool: [
-        { id: "wrong", score: 40 },
-        { id: "right", score: 9 },
-      ],
-      topScore: 40,
-      scoreKind: null,
-    },
-  ];
-  const answers = ["2", "0"];
-  const result = await harvestFarBridges(
-    pools,
-    (id) => info[id] ?? null,
-    async () => answers.shift()!,
-    { maxScore: 100, onVerdict: (verdict) => verdicts.push(verdict) }
-  );
-  assert.equal(result.judged, 2);
-  assert.deepEqual(verdicts, [
-    { recall_id: "rec-far", candidate_ids: ["wrong", "right"], chosen_id: "right", chosen_rank: 2 },
-    { recall_id: null, candidate_ids: ["wrong", "right"], chosen_id: null, chosen_rank: null },
-  ]);
-});
-
-test("G — the verdict row is written with the model and without any text; telemetry off writes nothing", async () => {
-  const verdicts: RerankVerdict[] = [
-    { recall_id: "rec-far", candidate_ids: ["wrong", "right"], chosen_id: "right", chosen_rank: 2 },
-  ];
-  await withEnv({}, async (dir) => {
-    await recordRerankVerdicts(verdicts, "fixture-chat");
-    const written = await rows(dir);
-    assert.equal(written.length, 1);
-    const { ts, ...row } = written[0];
-    assert.ok(!Number.isNaN(Date.parse(ts)));
-    assert.deepEqual(row, {
-      kind: "rerank_verdict",
-      session_id: null,
-      recall_id: "rec-far",
-      candidate_ids: ["wrong", "right"],
-      chosen_id: "right",
-      chosen_rank: 2,
-      model: "fixture-chat",
-    });
-  });
-  await withEnv({ BASTRA_TELEMETRY: "0" }, async (dir) => {
-    await recordRerankVerdicts(verdicts, "fixture-chat");
-    assert.deepEqual(await rows(dir), []);
-  });
-});

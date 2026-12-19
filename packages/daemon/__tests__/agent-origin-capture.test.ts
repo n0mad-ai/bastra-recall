@@ -168,29 +168,6 @@ test("line-start agent bands preserve only the human prefix, including injected 
   }
 });
 
-test("bridge teachers see only the human prefix, not appended agent mail", async () => {
-  const { bridgeTeachingEvents } = await import("../src/learned-recall/harvest.js");
-  const events = [
-    {
-      origin: "owner",
-      kind: "hook_recall",
-      ts: "2026-10-08T00:00:00Z",
-      query: human + "\n<Agent-Message>agent report",
-      dimensions: { hook_source: "prompt" },
-    },
-    {
-      origin: "owner",
-      kind: "hook_recall",
-      ts: "2026-10-08T00:00:00Z",
-      query: "<recall-hints>hook</recall-hints>\n<agent-message>agent report",
-      dimensions: { hook_source: "prompt" },
-    },
-  ];
-  const filtered = bridgeTeachingEvents(events);
-  assert.equal(filtered.length, 1);
-  assert.equal(filtered[0].query, human);
-});
-
 test("a tag quoted after backticks, in an indented code block or explained in prose stays owner text", () => {
   for (const text of [
     '`tail log` <agent-message from="x"> shows up, please explain.',

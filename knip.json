@@ -100,7 +100,6 @@
         "scripts/**/*.{ts,mts,js,mjs}",
         "src/absence-honesty.ts",
         "src/bm25-expansion.ts",
-        "src/bridge-transfer.ts",
         "src/candidate-union.ts",
         "src/doc2query-lift.ts",
         "src/evidence-windows-run.ts",

@@ -11,10 +11,10 @@
  * So: delete by age, not by size.
  *
  * The one hard constraint is that these logs are not just logs — they are
- * input. `curator-run.ts` mines the last 30 days to decide reflex promotions,
- * and `bastra bridges` mines them for trigger candidates. A retention that
- * dips under the curator's window would silently degrade recall quality while
- * looking like nothing more than tidy housekeeping. Hence RETENTION_FLOOR_DAYS:
+ * input. `curator-run.ts` mines the last 30 days to decide reflex promotions.
+ * A retention that dips under the curator's window would silently degrade
+ * recall quality while looking like nothing more than tidy housekeeping.
+ * Hence RETENTION_FLOOR_DAYS:
  * the configured value can go up, never below what the readers need.
  */
 

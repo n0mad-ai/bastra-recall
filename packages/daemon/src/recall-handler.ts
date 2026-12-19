@@ -4,6 +4,7 @@
  * re-exports everything, so the existing import paths keep working.
  */
 import { searchDrafts, withDraftBudget, type DraftHit } from "./draft-search.js";
+import { recordSearchDraftDelivery } from "./draft-delivery.js";
 import { missingVaultReason } from "./vault-presence.js";
 import { randomUUID } from "node:crypto";
 import { parseRecallArgs } from "./recall-args.js";
@@ -16,7 +17,7 @@ import {
 } from "@bastra-recall/core";
 import { envInt } from "./env.js";
 import { fireAndForget } from "./telemetry.js";
-import { telemetryCandidatePool, type TelemetryPoolCandidate } from "./training-signal.js"; // #1128-capture
+import { evalRunMark, telemetryCandidatePool, type TelemetryPoolCandidate } from "./training-signal.js"; // #1128-capture
 import { readCurrentRulebookSources } from "./convention-source.js";
 import { callerSessionStore } from "./caller-session.js"; // #1128-capture
 import type { RecallStageBuckets } from "./telemetry-events.js";
@@ -26,7 +27,6 @@ import { armsOf, currentScoreVersion } from "./score-space.js";
 export { armsOf, SCORE_VERSION, currentScoreVersion } from "./score-space.js";
 import { computeSalienceShadow } from "./salience-shadow.js";
 import { computeTrustShadow, trustRankMode, usageForShadow } from "./trust-shadow.js";
-import { expandQuery } from "./learned-recall/bridges.js";
 import { mergeBatchResults, dedupeQueries, batchDuplicateNote, withSupersession } from "./recall-batch.js";
 import { fitRecallWithReflexToBudget } from "./recall-budget.js";
 import { applyCallerScopeFilter, collectPoolReflexHits, truncateSummary } from "./recall-pipeline.js";
@@ -282,8 +282,7 @@ async function recallAgainstVault(
   const args = parseRecallArgs(rawArgs);
 
   // #351 batch mode: run each phrasing through the full single pipeline
-  // (own recall_id + telemetry — the reach-join and bridge minting key on
-  // per-query events), then merge by best original score (recall-batch.ts).
+  // (own recall_id + telemetry — the reach-join keys on per-query events), then merge by best original score (recall-batch.ts).
   if (args.queries) {
     // #487: Das Budget gilt für die GEMERGTE Antwort, nicht je Phrasierung —
     // deshalb reist `max_tokens` nicht in die Sub-Recalls mit. Drei Sub-Calls,
@@ -362,7 +361,10 @@ async function recallAgainstVault(
         return best ? [{ id: hit.id, recall_id: best.recall_id!, rank: best.rank }] : [];
       })
     );
-    return withDraftBudget(batchPayload, batchDrafts ?? [], max_tokens);
+    return deliverSearchDrafts(batchPayload, batchDrafts ?? [], max_tokens, options, {
+      query: kept.join(" "),
+      batchId: subOptions.batchId,
+    });
   }
   const query = args.query;
   if (!query) throw new Error("query or queries required");
@@ -372,13 +374,6 @@ async function recallAgainstVault(
   // #121: capture the deeper candidate pool (incl. below-floor) for the far slice.
   let candidatePool: TelemetryPoolCandidate[] = [];
   const recallOpts = {
-    // Codex-Gegenreview: Der Anker misst AUTORENABSICHT — ein hand-geschriebener
-    // Trigger trifft ein selbst getipptes Wort. Ohne `authored_query` galten die
-    // maschinell ergänzten Bridge-Terme als exakte Query-Terme und konnten
-    // `matched_recall_when`, `weak_result` und den Cross-Scope-Anker setzen,
-    // ohne dass der Benutzer den Term je geschrieben hat. Ranking bleibt auf der
-    // erweiterten Query.
-    authored_query: query,
     k: args.k,
     scope: args.scope,
     type: args.type,
@@ -393,21 +388,14 @@ async function recallAgainstVault(
       candidatePool = telemetryCandidatePool(pool, deps.vault); // #1128-capture
     },
   };
-  // Shared learned-recall (#120): widen the query with language-matched bridge
-  // expansion terms before searching. No-op when the layer is off (null pool) or
-  // the query language abstains. Telemetry below still logs the ORIGINAL query;
-  // the expansion is recorded separately so its effect is measurable.
-  const expansion = expandQuery(query, deps.learnedBridges, {
-    configuredLang: deps.sharedRecallLang ?? null,
-  });
   // #165: VOR dem Recall ausgewertet — der Flag muss den Recall beschreiben,
   // der gleich serviert wird. Post-Recall könnte ein parallel fehlschlagender
   // Backfill-Batch den Breaker öffnen und einen gesunden Hybrid-Recall
   // fälschlich als degraded loggen (bzw. ein Probe-Erfolg das Umgekehrte).
   const embeddingDegraded = deps.search.hasEmbeddings() && (deps.embeddingDegraded?.() ?? false);
   const rawHits = deps.search.hasEmbeddings()
-    ? await deps.search.recallHybrid(expansion.query, recallOpts)
-    : deps.search.recall(expansion.query, recallOpts);
+    ? await deps.search.recallHybrid(query, recallOpts)
+    : deps.search.recall(query, recallOpts);
 
   // P0: `embeddingDegraded` ist der Breaker-Zustand VOR dem Call. Er fängt
   // „Embeddings sind aus" und „Breaker offen", aber nicht den Fall, der in der
@@ -582,15 +570,11 @@ async function recallAgainstVault(
       // #249: the flag has to be recorded on every path, not only returned.
       weak_result: weakResult || undefined,
       no_home: noHome || undefined,
-      bridge_expansion:
-        expansion.lang && expansion.added.length > 0
-          ? { lang: expansion.lang, added: expansion.added, applied: expansion.applied }
-          : undefined,
       candidate_pool: candidatePool.length > 0 ? candidatePool : undefined,
       // Zweiter Gegenreview: `top_score` und `candidate_pool` sind Zahlen,
       // und eine Zahl ohne ihren Raum ist in der Auswertung wertlos. Ohne
-      // diese Felder lernte die Floor-Kalibrierung
-      // und das Bridge-Harvesting „schwache" Fälle aus rohen BM25-Werten.
+      // diese Felder lernte die Floor-Kalibrierung „schwache" Fälle aus rohen
+      // BM25-Werten.
       score_kind: scoreKind,
       score_arms: scoreArms,
       // Ohne die Version wäre eine spätere Formeländerung historisch nicht
@@ -624,12 +608,40 @@ async function recallAgainstVault(
     })
   );
 
-  return withDraftBudget(
-    result,
-    await searchDrafts(
-      query,
-      hits.map((hit) => ({ ...hit, body: deps.vault.get(hit.id)?.body }))
-    ),
-    args.max_tokens
+  const drafts = await searchDrafts(
+    query,
+    hits.map((hit) => ({ ...hit, body: deps.vault.get(hit.id)?.body }))
   );
+  return deliverSearchDrafts(result, drafts, args.max_tokens, options, {
+    query,
+    recallId,
+    phrasing: args.batch_of !== undefined,
+  });
+}
+
+/** #1747: attach the drafts as before and record what the caller received —
+ * ids, the characters they added and the session (draft-delivery.ts). One
+ * phrasing of a batch delivers nothing itself; the batch records its merged drafts. */
+function deliverSearchDrafts<T extends object>(
+  payload: T,
+  drafts: DraftHit[],
+  maxTokens: number | undefined,
+  options: { session_id?: string | null; client?: unknown },
+  delivery: { query: string; recallId?: string; batchId?: string; phrasing?: boolean }
+): T & { draft_hits?: DraftHit[] } {
+  const delivered = withDraftBudget(payload, drafts, maxTokens);
+  const ids = (delivered.draft_hits ?? []).map((hit) => hit.id);
+  if (ids.length && !delivery.phrasing)
+    recordSearchDraftDelivery({
+      ids,
+      chars: JSON.stringify(delivered, null, 2).length - JSON.stringify(payload, null, 2).length,
+      sessionId: options.session_id ?? callerSessionStore.getStore() ?? null,
+      query: delivery.query,
+      // A measurement run marks its rows but leaves the draft store as it was.
+      register: options.client !== "eval",
+      ...evalRunMark({ dimensions: options }),
+      recallId: delivery.recallId,
+      batchId: delivery.batchId,
+    });
+  return delivered;
 }

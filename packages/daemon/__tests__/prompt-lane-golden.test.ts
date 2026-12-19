@@ -85,7 +85,7 @@ const SCENARIOS: Scenario[] = [
         hit("raw-wired-weak", 30000, { recall_mode: "reflex" }),
         hit("raw-wired-strong", 20000, { recall_mode: "reflex", anchor_strength: "strong" }),
       ],
-      { unfused: true, degraded: "vector-arm-timeout", bridges_fired: ["b1"] }
+      { unfused: true, degraded: "vector-arm-timeout" }
     ),
   },
   {

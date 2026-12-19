@@ -408,8 +408,8 @@ no recall on them and emits `{}`; its `prompt_hook_call` row carries
 `origin: "system"`, so reach and prompt counts can leave it out. A
 task-boundary block parked for the owner's next prompt stays parked. Only the
 start of the turn counts: a prompt that merely quotes such a tag, or has text
-before it, is still a prompt. The Stop lane and the bridge harvest read the
-same list (`packages/daemon/src/system-turn.ts`). It also covers the harness
+before it, is still a prompt. The Stop lane and the event-log reader
+(`queryOrigin`) read the same list (`packages/daemon/src/system-turn.ts`). It also covers the harness
 context Codex writes with role "user" (#701): `<environment_context>`,
 `<recommended_plugins>`, `<codex_internal_context …>` and
 `<send_user_message_question_reply>`, and three more forms (#769): a skill
@@ -498,7 +498,7 @@ request per minute of active work for nothing. No configuration, no extra
 client call.
 
 **Where the events land:** hook and daemon telemetry — `hook_reflex`,
-`prompt_hook_call`, the reach records the bridge layer mints from — are
+`prompt_hook_call`, the reach records the curator counts — are
 written to `BASTRA_LOG_PATH` (default `~/.bastra/logs/events-YYYY-MM-DD.jsonl`),
 **not** into the vault's `.bastra/` directory. That one holds vault-bound
 state (the audit log, usage sidecar, curator state); the event log sits
@@ -1450,7 +1450,25 @@ ceiling, unmeasured on real data, is bounded by the normal lane deadline. Separa
 `draft_hint` telemetry records IDs, count, estimated tokens and band latency, no text.
 `draft_hint_registered` counts each tracked draft and session once.
 `draft_hint_used` counts subsequent successful tool calls that used novel evidence
-from a tracked draft. Both events contain a count without draft text.
+from a tracked draft. Both events carry the count, the draft IDs, the coded session
+and `via`, never draft text.
+
+Measurement of search hints (#1747): every explicit `recall` answer that carries
+drafts writes one `draft_hint` row with `via: "search"`, `draft_ids`, `draft_count`,
+`draft_chars` (characters the drafts added to the answer), the coded `session_id`
+and `recall_id` (single query) or `batch_id` (REST batch). Without a session the
+row says `unattributed: true` and nothing is registered. REST and remote MCP
+register the delivery in the daemon; the stdio forwarder reports it only over loopback HTTP to
+`/hook/hinted` (`draft_via: "search"`), which registers only drafts that its own
+`/hook/recall` answer rendered for that session. Lane rows say `via: "hook"`;
+older rows without `via` come from the lanes. Search registrations stay in daemon
+memory for the acted-on window (up to 1,000 pairs of session and draft). A restart
+loses them. They neither suppress hook hints nor provide promotion evidence.
+Count distinct pairs across both paths and exclude rows marked `eval_run`.
+A use is recognised only as before:
+a later successful Bash command in the same session within the acted-on window
+that contains novel literals or words of the draft. Edits, saved notes and other
+tools are not checked; a missing use row is no evidence of an ignored hint.
 
 **Assumption, not confirmed by the owner:** retrieval never deletes or closes
 drafts. A covering returned note suppresses only query-matching drafts in that
@@ -2434,8 +2452,8 @@ aus; ihre `prompt_hook_call`-Zeile trägt `status: "gated"`,
 können. Ein für den nächsten Owner-Prompt geparkter Aufgabengrenzen-Block
 bleibt geparkt. Es zählt nur der Anfang des Turns: Ein Prompt, der so ein Tag
 nur zitiert oder Text davor hat, bleibt ein Prompt. Dieselbe Liste
-(`packages/daemon/src/system-turn.ts`) lesen die Stop-Lane und der
-Bridge-Harvest. Sie deckt auch den Harness-Kontext ab, den Codex mit der Rolle
+(`packages/daemon/src/system-turn.ts`) lesen die Stop-Lane und der Leser des
+Ereignisprotokolls (`queryOrigin`). Sie deckt auch den Harness-Kontext ab, den Codex mit der Rolle
 „user" schreibt (#701): `<environment_context>`, `<recommended_plugins>`,
 `<codex_internal_context …>` und `<send_user_message_question_reply>`, dazu
 drei weitere Formen (#769): einen Skill-Text (`Base directory for this
@@ -2534,8 +2552,7 @@ von uns warm; Vorwärmen wäre dort pro Minute aktiver Arbeit eine ausgehende
 Anfrage für nichts. Keine Konfiguration, kein zusätzlicher Client-Aufruf.
 
 **Wo die Events landen:** Hook- und Daemon-Telemetrie — `hook_reflex`,
-`prompt_hook_call`, die Reichweitendatensätze, aus denen die Bridge-Schicht
-ihre Daten erzeugt — werden nach `BASTRA_LOG_PATH` geschrieben (Standard
+`prompt_hook_call`, die Reichweitendatensätze, die der Kurator zählt — werden nach `BASTRA_LOG_PATH` geschrieben (Standard
 `~/.bastra/logs/events-YYYY-MM-DD.jsonl`), **nicht** in das
 `.bastra/`-Verzeichnis des Vaults. Dort liegt Vault-gebundener Zustand (das
 Audit-Log, die Usage-Sidecar-Datei, der Curator-Zustand); das Event-Log liegt
@@ -3425,7 +3442,26 @@ vorher fertig, die 50-ms-Grenze bleibt innerhalb der Lane-Deadline. Telemetrie z
 IDs, Anzahl, Tokens und Bandlatenz, keinen Text. `draft_hint_registered` zählt
 jeden erfassten Entwurf je Sitzung einmal. `draft_hint_used` zählt nachfolgende
 erfolgreiche Werkzeugaufrufe, die neue Belege aus einem erfassten Entwurf
-nutzten. Beide Ereignisse enthalten nur eine Anzahl und keinen Entwurfstext.
+nutzten. Beide Ereignisse tragen Anzahl, Entwurfs-IDs, die kodierte Sitzung und
+`via`, nie Entwurfstext.
+
+Messung der Such-Hinweise (#1747): Jede `recall`-Antwort mit Entwürfen schreibt
+eine `draft_hint`-Zeile mit `via: "search"`, `draft_ids`, `draft_count`,
+`draft_chars` (Zeichen, die die Entwürfe der Antwort hinzufügten), kodierter
+`session_id` und `recall_id` (Einzelsuche) bzw. `batch_id` (REST-Batch). Ohne
+Sitzung steht `unattributed: true`, registriert wird dann nichts. REST und
+Remote-MCP registrieren im Daemon; der stdio-Forwarder meldet nur über lokales Loopback-HTTP an `/hook/hinted`
+(`draft_via: "search"`), registriert werden nur Entwürfe, die seine eigene
+`/hook/recall`-Antwort für diese Sitzung lieferte. Lane-Zeilen tragen
+`via: "hook"`, ältere Zeilen ohne `via` stammen aus den Lanes. Der Daemon hält Suchregistrierungen
+im Acted-on-Fenster nur im Arbeitsspeicher (bis zu 1.000 Paare aus Sitzung und
+Entwurf). Beim Neustart gehen sie verloren. Sie unterdrücken keine Hook-Hinweise
+und liefern keinen Beleg für eine Übernahme. Jedes Paar über beide Wege nur
+einmal zählen und Zeilen mit `eval_run` ausschließen. Eine Nutzung wird
+wie bisher nur erkannt, wenn ein späterer erfolgreicher Bash-Befehl derselben
+Sitzung im Acted-on-Fenster neue Literale oder Wörter des Entwurfs enthält.
+Bearbeitungen, gespeicherte Notizen und andere Werkzeuge werden nicht geprüft;
+fehlt eine Nutzungszeile, belegt das keinen ignorierten Hinweis.
 Suche löscht oder schließt nie;
 überdeckende Notizen unterdrücken nur passende Entwürfe dieser Antwort.
 

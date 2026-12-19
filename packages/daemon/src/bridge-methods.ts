@@ -24,8 +24,6 @@ import {
   isDocsLanguage,
   DOCS_MODES,
 } from "./settings.js";
-import { expandQuery, type BridgePool } from "./learned-recall/bridges.js";
-import type { SupportedLanguage } from "./learned-recall/language.js";
 import { isDryRun } from "./save-preview-request.js";
 import { redactSaveInput, withRedactionReceipt } from "./save-redaction.js";
 
@@ -34,8 +32,6 @@ export interface BridgeMethodDeps {
   search: SearchIndex;
   auditLog: AuditLog;
   vaultPath: string;
-  learnedBridges: BridgePool | null;
-  sharedRecallLang: SupportedLanguage | null;
 }
 
 type Params = Record<string, unknown> | undefined;
@@ -73,14 +69,8 @@ export function createBridgeMethods(d: BridgeMethodDeps): Record<string, BridgeM
         allow_private: true,
         expand_hops: (params?.expand_hops === 1 ? 1 : 0) as 0 | 1,
       };
-      const authoredQuery = String(params?.query ?? "");
-      const recallQuery = expandQuery(authoredQuery, d.learnedBridges, { configuredLang: d.sharedRecallLang }).query;
-      // Anchors and permissions come from the authored query only — the
-      // expansion may find hits but never claim intent.
-      const anchoredOpts = { ...opts, authored_query: authoredQuery };
-      return search.hasEmbeddings()
-        ? search.recallHybrid(recallQuery, anchoredOpts)
-        : search.recall(recallQuery, anchoredOpts);
+      const query = String(params?.query ?? "");
+      return search.hasEmbeddings() ? search.recallHybrid(query, opts) : search.recall(query, opts);
     },
 
     list_memorys: async (params) => {

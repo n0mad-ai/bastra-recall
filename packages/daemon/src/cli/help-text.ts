@@ -109,12 +109,6 @@ Commands:
                              edits one, and adds find_code. Off until enabled;
                              Graphify builds a local code map, sends nothing
                              anywhere (macOS/Linux)
-  bridges <enable|disable|status|language|live|mint|harvest>
-                             Shared learned-recall: opt-in vocabulary
-                             bridges that widen recall (off by default;
-                             when on, query expansion runs in shadow until 'live on').
-                             'mint' = bridges from acted-on reaches; 'harvest' =
-                             deep far-slice pass with the local reranker (Teacher 2).
   map                        Open the vault map in the browser — an interactive
                              graph of your memory (local only; offers to enable
                              it when off). Alias: ui
@@ -266,7 +260,6 @@ export function commandHelp(language: HelpLanguage): Record<string, string> {
     token: setup.token,
     oauth: setup.oauth,
     account: setup.account,
-    bridges: memory.bridges,
     map: memory.map,
     ui: memory.ui,
     import: memory.import,

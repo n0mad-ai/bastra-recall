@@ -129,8 +129,6 @@ export async function handleSessionContextPost(
       vault,
       search: toolDeps.search,
       telemetry: toolDeps.telemetry,
-      learnedBridges: toolDeps.learnedBridges,
-      sharedRecallLang: toolDeps.sharedRecallLang,
       embeddingDegraded: toolDeps.embeddingDegraded,
       evidenceGateEnabled: toolDeps.evidenceGateEnabled,
       // #491: Der Schatten gehört AUCH auf diesen Weg — die SessionStart-Lane

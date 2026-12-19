@@ -81,7 +81,6 @@ const CLI_COMMANDS = new Set([
   "models",
   "token",
   "oauth",
-  "bridges",
   "map",
   "ui",
   "import",
@@ -142,7 +141,7 @@ async function main(): Promise<void> {
   // The start-up phases (#1039), in their original order. Each module holds
   // its phase verbatim; the values that cross phases are passed explicitly.
   const { vault, search } = await openStorage({ vaultPath: VAULT_PATH! });
-  const { evidenceGateOn, learnedBridges, sharedRecallLang } = await resolveRecallOptions();
+  const { evidenceGateOn } = await resolveRecallOptions();
   const { telemetry } = await startTelemetry({ vaultPath: VAULT_PATH!, vault, search });
   const {
     latencyProfile,
@@ -182,8 +181,6 @@ async function main(): Promise<void> {
     vault,
     search,
     telemetry,
-    learnedBridges,
-    sharedRecallLang,
     evidenceGateOn,
     rawProvider,
     ollama,
@@ -251,7 +248,7 @@ async function main(): Promise<void> {
     server,
   });
 
-  // All periodic work — reconcile, forwarder sweep, mint schedule, idle
+  // All periodic work — reconcile, forwarder sweep, idle
   // watchdog, staged restart, ollama unload, curator tick, log retention —
   // lives in daemon-jobs.ts; this is the single wiring point.
   startBackgroundJobs({
@@ -261,7 +258,6 @@ async function main(): Promise<void> {
     search,
     telemetry,
     toolDeps,
-    bridgesEnabled: learnedBridges !== null,
     vaultReconcileEnabled: await getVaultReconcileEnabled(),
     launchAgentOwned: launchAgentOwnsDaemon(),
     getLastActivity: () => lastActivityMs,

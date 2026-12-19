@@ -76,8 +76,8 @@ async function makeServer(): Promise<{ port: number; telemetry: Telemetry; close
   search.start();
   // Telemetry resolves its log dir in the constructor. Without a redirect, the two
   // acted-on episodes these tests produce land in the developer's real
-  // ~/.bastra/logs as fixture rows ("m1"), where `bastra bridges mint` would later
-  // mine them into contributable bridges. Only fill in a dir when the caller has
+  // ~/.bastra/logs as fixture rows ("m1"), where the curator would later count
+  // them as real reaches. Only fill in a dir when the caller has
   // not chosen one — the session-id test below sets BASTRA_LOG_PATH itself and
   // then reads the events back out of it.
   const ownLogDir = process.env.BASTRA_LOG_PATH ? null : await mkdtemp(join(tmpdir(), "bastra-act-logs-"));

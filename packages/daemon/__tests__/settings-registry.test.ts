@@ -52,7 +52,7 @@ test("registry presentation matches the existing defaults and special environmen
   const entry = (key: string) => settingEntries().find((e) => e.key === key)!;
   const settings = parseStoredSettings({ update: { mode: "auto" }, generation: { model: "stored:4b" } });
   assert.equal(entry("update.mode").env, "BASTRA_UPDATE_CHECK");
-  assert.equal(entry("sharedRecall.enabled").env, undefined);
+  assert.equal(entry("ui.backdropBlur").env, undefined);
   assert.equal(effectiveSetting(entry("evidenceGate.enabled"), settings, {}).value, true);
   assert.equal(effectiveSetting(entry("update.mode"), settings, { BASTRA_UPDATE_CHECK: "on" }).value, "auto");
   assert.equal(effectiveSetting(entry("update.mode"), settings, { BASTRA_UPDATE_CHECK: "off" }).value, "off");
@@ -73,16 +73,13 @@ test("resetting one field keeps the other stored settings of its group, includin
   const current = parseStoredSettings({
     ui: { enabled: true, backdrop: "aurora", backdropDim: 60 },
     tasks: { enabled: false, notifications: false, chatActiveMinutes: 45, chatConsent: "accepted" },
-    sharedRecall: { enabled: true, language: "de", live: true },
   });
   const next = applySettingChanges(current, {
     "ui.enabled": null,
     "tasks.enabled": null,
-    "sharedRecall.enabled": null,
   });
   assert.deepEqual(next.ui, { backdrop: "aurora", backdropDim: 60 });
   assert.deepEqual(next.tasks, { notifications: false, chatActiveMinutes: 45, chatConsent: "accepted" });
-  assert.deepEqual(next.sharedRecall, { language: "de", live: true });
   // What is stored this way also survives the next read.
   assert.deepEqual(parseStoredSettings(JSON.parse(JSON.stringify(next))), next);
 });
@@ -91,11 +88,9 @@ test("a stored block without its switch keeps its other settings on read (#1582)
   const settings = parseStoredSettings({
     ui: { backdrop: "aurora" },
     tasks: { chatConsent: "declined" },
-    sharedRecall: { language: "de" },
   });
   assert.deepEqual(settings.ui, { backdrop: "aurora" });
   assert.deepEqual(settings.tasks, { chatConsent: "declined" });
-  assert.deepEqual(settings.sharedRecall, { language: "de" });
 });
 
 test("INV-SETTINGS-01: no reset silently drops other stored settings of the group (#1582)", () => {
@@ -128,11 +123,9 @@ test("saving another value of a group does not store the default of its switch (
   const next = applySettingChanges(current, {
     "ui.backdrop": "aurora",
     "tasks.notifications": false,
-    "sharedRecall.live": true,
   });
   assert.deepEqual(next.ui, { backdrop: "aurora" });
   assert.deepEqual(next.tasks, { notifications: false });
-  assert.deepEqual(next.sharedRecall, { live: true });
   // An explicit value keeps winning over the default.
   const explicit = applySettingChanges(current, { "ui.enabled": true, "ui.backdrop": "aurora" });
   assert.equal(explicit.ui?.enabled, true);

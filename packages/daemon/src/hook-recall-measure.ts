@@ -9,7 +9,6 @@ import type { RecallHit, RecallStage, QueryRoute, routeRetrieval } from "@bastra
 import type { Telemetry } from "./telemetry.js";
 import type { TelemetryPoolCandidate } from "./training-signal.js";
 import type { VectorArmReport } from "./deadline-shadow-row.js";
-import type { expandQuery } from "./learned-recall/bridges.js";
 import type { applyCallerScopeFilter } from "./recall-pipeline.js";
 import type { effectiveHintSuppressionMode, suppressRepeatedUnused } from "./hint-suppression.js";
 import type { measurePayload } from "./recall-budget.js";
@@ -186,7 +185,6 @@ export interface HookRecallMeasurement extends Pick<
   routerMode: string;
   routedLexical: boolean;
   shadowRoute: ReturnType<typeof routeRetrieval> | undefined;
-  expansion: ReturnType<typeof expandQuery>;
   callerScopeFilter: ReturnType<typeof applyCallerScopeFilter> | null;
   candidatePool: TelemetryPoolCandidate[];
   hybridActiveAtRecall: boolean;
@@ -229,10 +227,6 @@ export function hookRecallRow(m: HookRecallMeasurement): HookRecallRow {
     deadline_shadow: m.deadlineShadowRow,
     ...eventLoopFields(m.probe, stages.timings.bm25_search_ms, m.recallLatencyMs),
     ...routerFields(m),
-    bridge_expansion:
-      m.expansion.lang && m.expansion.added.length > 0
-        ? { lang: m.expansion.lang, added: m.expansion.added, applied: m.expansion.applied }
-        : undefined,
     // #421: nur auf Aufrufen mit `apply_scope_filter` (MCP) — Hook-Zeilen
     // behalten ihre Felder unverändert.
     ...(m.callerScopeFilter ? m.callerScopeFilter.telemetry : {}),

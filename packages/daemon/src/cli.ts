@@ -21,7 +21,6 @@ import { cmdToken } from "./cli/token.js";
 import { cmdAccount, cmdUiRemote } from "./cli/account-cmd.js";
 import { cmdOAuth } from "./cli/oauth-cmd.js";
 import { cmdCode } from "./cli/code-cmd.js";
-import { cmdBridges } from "./cli/bridges.js";
 import { cmdMap } from "./cli/map-cmd.js";
 import { cmdImport } from "./cli/import-cmd.js";
 import { cmdOnboard } from "./cli/onboard-cmd.js";
@@ -127,8 +126,6 @@ async function dispatch(args: ReturnType<typeof parseArgs>): Promise<number> {
       return cmdOAuth({ sub: args.surface, positional: args.positional, json: args.json });
     case "code":
       return cmdCode({ sub: args.surface, positional: args.positional, yes: args.yes });
-    case "bridges":
-      return cmdBridges({ sub: args.surface, positional: args.positional });
     default:
       return dispatchMore(args);
   }

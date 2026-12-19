@@ -43,16 +43,8 @@ import { envFirst, envInt, envFloat, envBool } from "./env.js";
 import { resolveDaemonEndpoint } from "./daemon-endpoint.js";
 import { embeddingStatusLine, cloudConsentNotice } from "./embedding/status.js";
 import { resolveEmbedding } from "./embedding/provider.js";
-import {
-  getSharedRecallEnabled,
-  getSharedRecallLanguage,
-  getSharedRecallLive,
-  getVaultReconcileEnabled,
-} from "./settings.js";
-import { BridgePool } from "./learned-recall/bridges.js";
+import { getVaultReconcileEnabled } from "./settings.js";
 import { createBridgeMethods, type BridgeMethod } from "./bridge-methods.js";
-import { isSupportedLanguage, type SupportedLanguage } from "./learned-recall/language.js";
-import { bridgesPath, migrateBridgesPool } from "./learned-recall/pool-path.js";
 import { startVaultReconcile } from "./daemon-jobs.js";
 import { ensureLocalTaskAgent } from "./task-auto-setup.js";
 import { startProactiveTaskJob } from "./daemon-jobs.js";
@@ -216,30 +208,6 @@ async function handleLine(line: string, vault: Vault, methods: Record<string, Br
   }
 }
 
-/**
- * Shared learned-recall (#120): the bridge pool, so the Mac-app recall surface
- * widens queries consistently with the MCP + hook paths. Same gate as index.ts —
- * off ⇒ null pool ⇒ expandQuery is a no-op. Degrades to the raw query.
- */
-async function loadSharedRecall(): Promise<{
-  learnedBridges: BridgePool | null;
-  sharedRecallLang: SupportedLanguage | null;
-}> {
-  if (!(await getSharedRecallEnabled())) return { learnedBridges: null, sharedRecallLang: null };
-  try {
-    migrateBridgesPool(); // #648: the app may start before the daemon does
-  } catch {
-    /* the daemon's own start retries and logs it */
-  }
-  try {
-    const learnedBridges = BridgePool.load(bridgesPath(), undefined, { live: await getSharedRecallLive() });
-    const lang = await getSharedRecallLanguage();
-    return { learnedBridges, sharedRecallLang: isSupportedLanguage(lang) ? lang : null };
-  } catch {
-    return { learnedBridges: null, sharedRecallLang: null };
-  }
-}
-
 async function main(): Promise<void> {
   const vault = new Vault(VAULT_PATH!);
   const { loaded, skipped } = await vault.init();
@@ -267,14 +235,11 @@ async function main(): Promise<void> {
   search.start();
   const auditLog = new AuditLog(VAULT_PATH!);
 
-  const { learnedBridges, sharedRecallLang } = await loadSharedRecall();
   const methods = createBridgeMethods({
     vault,
     search,
     auditLog,
     vaultPath: VAULT_PATH!,
-    learnedBridges,
-    sharedRecallLang,
   });
 
   // Optional: Embedding-Index für semantische Recall-Suche. Provider wird per

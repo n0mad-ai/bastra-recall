@@ -107,7 +107,6 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
   token: ["--json", "--origin"],
   oauth: ["--json"],
   account: [],
-  bridges: [],
   map: [],
   ui: [],
   import: ["--dry-run", "--vault", "--exclude"],

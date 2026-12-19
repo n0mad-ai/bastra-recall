@@ -332,8 +332,12 @@ test("band delivery and tracking telemetry record counts without draft text", ()
       assert.equal(delivery.draft_count, 1);
       assert.ok(delivery.hint_tokens_est > 0);
       assert.ok(delivery.band_latency_ms >= 0);
+      assert.equal(delivery.via, "hook");
       assert.equal(tracked.count, 1);
-      assert.equal(tracked.draft_ids, undefined);
+      // #1747: ids, coded session and delivery kind let a later use join this registration.
+      assert.deepEqual(tracked.draft_ids, [row.id]);
+      assert.equal(tracked.via, "hook");
+      assert.match(tracked.session_id, /^s1_[a-f0-9]{32}$/);
       assert.doesNotMatch(log, /Purpurdrucker|Zyanpatronen/);
     } finally {
       if (previous === undefined) delete process.env.BASTRA_LOG_PATH;

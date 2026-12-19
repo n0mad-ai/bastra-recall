@@ -696,7 +696,7 @@ test("the harvester's modules do not ship in the npm package: their script does 
       "reviewed-miss-harvest",
       "reviewed-miss-observation",
     ];
-    for (const name of [...modules, "mint-job"]) {
+    for (const name of [...modules, "harvest"]) {
       await writeFile(join(dir, "dist", "learned-recall", name + ".js"), "export {};\n");
       await writeFile(join(dir, "dist", "learned-recall", name + ".js.map"), "{}\n");
     }
@@ -705,7 +705,7 @@ test("the harvester's modules do not ship in the npm package: their script does 
       env: { ...process.env, npm_config_cache: join(dir, "cache") },
     });
     const paths = (JSON.parse(stdout) as Array<{ files: Array<{ path: string }> }>)[0].files.map((f) => f.path);
-    assert.ok(paths.includes("dist/learned-recall/mint-job.js"), "the rest of learned-recall must still ship");
+    assert.ok(paths.includes("dist/learned-recall/harvest.js"), "the rest of learned-recall must still ship");
     assert.deepEqual(
       paths.filter((path) => path.includes("reviewed-miss")),
       []

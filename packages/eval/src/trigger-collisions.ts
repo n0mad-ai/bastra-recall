@@ -51,8 +51,8 @@ import { Vault, SearchIndex } from "@bastra-recall/core";
 /** The slice of `SaveQualityResult` this harness reads. Declared rather than
  *  imported: `@bastra-recall/eval` depends on `core` only, and pulling the
  *  daemon into eval's dependency graph for one function is the larger evil —
- *  the same trade `absence-honesty.ts:49` documents. `bridge-transfer.ts:93`
- *  established the dynamic-import-from-dist shape used below. */
+ *  the same trade `absence-honesty.ts:49` documents. The dynamic import from
+ *  dist below is the shape `paraphrase-band.ts` uses as well. */
 interface TriggerCollision {
   trigger: string;
   count: number;

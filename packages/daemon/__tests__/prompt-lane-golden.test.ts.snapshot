@@ -1197,9 +1197,6 @@ exports[`#1511 golden master — unfused recall: ordinary hit dropped, wired nee
           "scope_filter_skipped": "no-project",
           "unfused": true,
           "degraded": "vector-arm-timeout",
-          "bridges_fired": [
-            "b1"
-          ],
           "suppressed": false,
           "suppressed_tokens_est": 0,
           "status": "ok",

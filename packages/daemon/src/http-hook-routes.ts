@@ -15,8 +15,6 @@ import { telemetryCandidatePool, type TelemetryPoolCandidate } from "./training-
 import { isOffValue } from "./env.js";
 import { usageForShadow } from "./trust-shadow.js";
 import { toLeanHit } from "./tool-handlers.js";
-import { expandQuery, type BridgePool } from "./learned-recall/bridges.js";
-import { type SupportedLanguage } from "./learned-recall/language.js";
 import { isWeakResult, isNoHome, decideHits, pastValidUntil } from "@bastra-recall/core";
 import { effectiveHintSuppressionMode, suppressRepeatedUnused } from "./hint-suppression.js";
 import { applyCallerScopeFilter } from "./recall-pipeline.js";
@@ -78,8 +76,6 @@ export function handleHookRecall(
   vault: Vault,
   search: SearchIndex,
   telemetry: Telemetry,
-  learnedBridges?: BridgePool | null,
-  sharedRecallLang?: SupportedLanguage | null,
   embeddingDegraded?: () => boolean,
   evidenceGateEnabled?: () => boolean,
   /** #491: das Latenzprofil im Schatten. Fehlt es, wird nichts gelernt und
@@ -127,8 +123,6 @@ export function handleHookRecall(
           vault,
           search,
           telemetry,
-          learnedBridges,
-          sharedRecallLang,
           embeddingDegraded,
           evidenceGateEnabled,
           deadlineShadow,
@@ -189,8 +183,6 @@ export interface HookRecallDeps {
   vault: Vault;
   search: SearchIndex;
   telemetry: Telemetry;
-  learnedBridges?: BridgePool | null;
-  sharedRecallLang?: SupportedLanguage | null;
   embeddingDegraded?: () => boolean;
   /**
    * #264: Ist der Evidenzentscheid scharf? Fehlt der Getter, ist er AUS — und
@@ -249,7 +241,7 @@ export async function runHookRecall(
   deps: HookRecallDeps,
   emitStage?: (s: RecallStage) => void
 ): Promise<Record<string, unknown>> {
-  const { vault, search, telemetry, learnedBridges, sharedRecallLang, embeddingDegraded } = deps;
+  const { vault, search, telemetry, embeddingDegraded } = deps;
   const {
     k,
     hookSessionId,
@@ -288,12 +280,6 @@ export async function runHookRecall(
     emitStage?.(s);
   };
 
-  // Shared learned-recall (#120): widen the hook query with language-matched
-  // bridge terms. No-op when the layer is off. This is the highest-volume
-  // recall surface, so the bridge boost must reach it too — not just MCP recall.
-  const expansion = expandQuery(query, learnedBridges, {
-    configuredLang: sharedRecallLang ?? null,
-  });
   // #121: capture the deeper candidate pool (incl. below-floor) for the far slice.
   let candidatePool: TelemetryPoolCandidate[] = [];
   const onQueryCandidatePool = (pool: RecallHit[]): void => {
@@ -307,8 +293,7 @@ export async function runHookRecall(
   const embeddingDegradedAtRecall = search.hasEmbeddings() && (embeddingDegraded?.() ?? false);
   // #362: der Query-Router. Nur wo es einen dichten Arm gibt, den er
   // abwählen könnte — ohne Embeddings, bei offenem Breaker oder bei
-  // `lexical_only` des Aufrufers gibt es nichts zu entscheiden. Beurteilt
-  // wird die URSPRÜNGLICHE Anfrage, nicht die brückenerweiterte.
+  // `lexical_only` des Aufrufers gibt es nichts zu entscheiden.
   const routerMode = queryRouterMode();
   const queryRoute = routeHookQuery(body, query, routerMode !== "off" && search.hasEmbeddings(), {
     embeddingDegradedAtRecall,
@@ -335,8 +320,7 @@ export async function runHookRecall(
     // Entscheidung des Aufrufers und keine Eigenschaft der Maschine.
     hits =
       search.hasEmbeddings() && !skipDense
-        ? await search.recallHybrid(expansion.query, {
-            authored_query: query,
+        ? await search.recallHybrid(query, {
             k,
             scope,
             type,
@@ -346,8 +330,7 @@ export async function runHookRecall(
             vector_deadline_ms: vectorDeadlineMs,
             onVectorLateSettle,
           })
-        : search.recall(expansion.query, {
-            authored_query: query,
+        : search.recall(query, {
             k,
             scope,
             type,
@@ -398,11 +381,11 @@ export async function runHookRecall(
   // #491/#493: `budgetMs` ist die Wanduhr, die der AUFRUF mitbringt
   // (SessionStart 500, Prompt-Lane 200, MCP sein eigenes seit #493); `0`
   // heißt „kein Budget" und deckelt nicht. Die Query-Länge ist die, die der
-  // DICHTE Arm bekommen hat: brückenerweitert, ungekappt (#362 kappt nur den
+  // DICHTE Arm bekommen hat: ungekappt (#362 kappt nur den
   // lexikalischen Arm).
   deadlineShadow.observe({
     stages,
-    queryChars: expansion.query.length,
+    queryChars: query.length,
     spentBeforeRecallMs: tRecall0 - t0,
     budgetMs,
     budgetSource,
@@ -540,7 +523,6 @@ export async function runHookRecall(
     vault,
     maxTokens,
     hookSessionId,
-    bridgesFired: expansion.fired,
   });
   fireAndForget(
     telemetry.logHookRecall(
@@ -569,7 +551,6 @@ export async function runHookRecall(
         routerMode,
         routedLexical,
         shadowRoute,
-        expansion,
         callerScopeFilter,
         candidatePool,
         hybridActiveAtRecall,

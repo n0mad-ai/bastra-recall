@@ -299,7 +299,7 @@ test("#506: the legacy TodoWrite payload still produces hints", async () => {
   // by scripts/test-env.mjs, which the root `npm test` wires via --import. Run
   // this file directly (`npx tsx --test …`) and that import is absent, so the
   // row lands in the developer's REAL ~/.bastra/logs — which `bastra logs
-  // --stats` reports from and `bastra bridges mint` mines. Isolating here costs
+  // --stats` reports from. Isolating here costs
   // one wrapper and does not depend on how the file was invoked.
   await withIsolatedLogs(async () => {
     await withDaemon(async (url) => {

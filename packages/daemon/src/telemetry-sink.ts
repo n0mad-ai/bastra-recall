@@ -9,7 +9,7 @@ import { telemetrySession } from "./telemetry-session.js";
  * The event log sink of `Telemetry`: one `events-YYYY-MM-DD.jsonl` per UTC day
  * under the log dir, one JSON object per line. Split out of telemetry.ts
  * (#1039) unchanged — the row bytes are pinned by telemetry-log-format.test.ts,
- * because `bastra logs --stats` and `bastra bridges mint` read this file.
+ * because `bastra logs --stats` reads this file.
  */
 /**
  * #702: where a row goes. Live rows fill `events-YYYY-MM-DD.jsonl`; a row a
@@ -17,7 +17,7 @@ import { telemetrySession } from "./telemetry-session.js";
  * or a `replay-` session id for a writer that carries no dimensions) goes to
  * `replay-YYYY-MM-DD.jsonl` instead. Every reader of the event log selects
  * `events-*.jsonl`, so a replay can never move a live number — not through
- * `bastra logs --stats`, not through the UI report, not through `bridges mint`.
+ * `bastra logs --stats`, not through the UI report.
  */
 export function eventLogFile(
   logDir: string,
@@ -37,9 +37,6 @@ function redactEventContent(event: TelemetryEvent): TelemetryEvent {
     ...event,
     query: clean(event.query),
     ...(event.kind === "hook_recall" && event.topics ? { topics: event.topics.map(clean) } : {}),
-    ...(event.bridge_expansion
-      ? { bridge_expansion: { ...event.bridge_expansion, added: event.bridge_expansion.added.map(clean) } }
-      : {}),
   };
 }
 

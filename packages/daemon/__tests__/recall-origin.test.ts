@@ -17,7 +17,7 @@ import { join } from "node:path";
 
 import { Telemetry } from "../src/telemetry.js";
 import { recallOrigin } from "../src/telemetry-dimensions.js";
-import { queryOrigin, teachesBridges, type TelemetryEvent } from "../src/learned-recall/harvest.js";
+import { queryOrigin, type TelemetryEvent } from "../src/learned-recall/harvest.js";
 
 type Row = Record<string, unknown>;
 
@@ -96,7 +96,7 @@ test("#704 recallOrigin: every tool lane maps to tool, an unnamed hook lane has 
   assert.equal(recallOrigin("recall", "unknown", "x"), "agent");
 });
 
-test("#704 a prompt-lane row without the field is not the owner and teaches no bridge", () => {
+test("#704 a prompt-lane row without the field is not the owner", () => {
   const ev = (fields: Record<string, unknown>): TelemetryEvent => ({
     kind: "hook_recall",
     ts: "2026-09-20T10:00:00.000Z",
@@ -109,11 +109,10 @@ test("#704 a prompt-lane row without the field is not the owner and teaches no b
     ev({ query: persona, tool_name: "UserPromptSubmit", dimensions: { hook_source: "prompt" } }),
   ]) {
     assert.equal(queryOrigin(legacy), "unknown");
-    assert.equal(teachesBridges(legacy), false);
   }
   assert.equal(
-    teachesBridges(ev({ query: "why does the panel close", origin: "owner", dimensions: { hook_source: "prompt" } })),
-    true
+    queryOrigin(ev({ query: "why does the panel close", origin: "owner", dimensions: { hook_source: "prompt" } })),
+    "owner"
   );
 });
 
@@ -125,7 +124,6 @@ test("#1266: a pre-#704 recall row from a tool lane is the tool's, not an agent 
     dimensions,
   });
   assert.equal(queryOrigin(row({ hook_source: "session-context", experiment_session: "s1" })), "tool");
-  assert.equal(teachesBridges(row({ hook_source: "session-context" })), false);
   // Without a tool lane, a kind=recall row stays the model's own call.
   assert.equal(queryOrigin(row({})), "agent");
   assert.equal(queryOrigin(row({ hook_source: "mcp" })), "agent");

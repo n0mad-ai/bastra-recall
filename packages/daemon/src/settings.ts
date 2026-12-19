@@ -283,12 +283,12 @@ export async function addCorsOrigin(url: string, path: string = settingsFilePath
   });
 }
 
-/** Web UI (#207) enabled? A stored value wins; otherwise on where the account binding runs (macOS), off elsewhere. */
 /** The filesystem watcher's periodic fallback is on unless the user turns it off. */
 export async function getVaultReconcileEnabled(path?: string): Promise<boolean> {
   return storedOrDefault("vault", "reconcile", path);
 }
 
+/** Web UI (#207) enabled? A stored value wins; otherwise on where the account binding runs (macOS), off elsewhere. */
 export async function getUiEnabled(path?: string): Promise<boolean> {
   return storedOrDefault("ui", "enabled", path);
 }
@@ -306,27 +306,6 @@ export async function getUiAndroidApp(path?: string): Promise<boolean> {
 export async function setUiEnabled(on: boolean, path: string = settingsFilePath()): Promise<void> {
   // Keep the other ui.* keys (background image) when the switch flips.
   await store("ui", "enabled", on, path);
-}
-
-/** Shared learned-recall bridges enabled? Default false (opt-in, privacy-respecting). */
-export async function getSharedRecallEnabled(path?: string): Promise<boolean> {
-  return storedOrDefault("sharedRecall", "enabled", path);
-}
-
-/**
- * Do bridges widen the recall query, or only get logged? Default false
- * (shadow), owner decision 2026-09-29: on the maintainer's log (28.09.) the
- * pooled bridges pushed 100 of 495 near hits out of the top 5, and 0 of 47
- * pass `bastra bridges verify`. In shadow a firing bridge is still recorded
- * (`bridge_expansion` with `applied: false`) and the ranking is unchanged.
- * Whoever has a bridge that passes verify can switch it on here.
- */
-export async function getSharedRecallLive(path?: string): Promise<boolean> {
-  return storedOrDefault("sharedRecall", "live", path);
-}
-
-export async function setSharedRecallLive(on: boolean, path: string = settingsFilePath()): Promise<void> {
-  await store("sharedRecall", "live", on, path);
 }
 
 /**
@@ -395,29 +374,6 @@ export async function getExperimentConfig(path?: string): Promise<{
     registration: cfg.registration,
     registration_version: cfg.registration_version,
   };
-}
-
-export async function setSharedRecallEnabled(on: boolean, path: string = settingsFilePath()): Promise<void> {
-  await store("sharedRecall", "enabled", on, path);
-}
-
-/** Optional override for the auto-detected query language (e.g. "de"). undefined = auto-detect per query. */
-export async function getSharedRecallLanguage(path?: string): Promise<string | undefined> {
-  return stored("sharedRecall", "language", path);
-}
-
-export async function setSharedRecallLanguage(language: string, path: string = settingsFilePath()): Promise<void> {
-  await store("sharedRecall", "language", language.trim().toLowerCase(), path);
-}
-
-/** Clears the query-language override, restoring per-query auto-detection. Writes
- *  the sharedRecall block WITHOUT a `language` key (a plain spread would preserve it). */
-export async function clearSharedRecallLanguage(path: string = settingsFilePath()): Promise<void> {
-  await mutateSettings(path, (current) => {
-    const next = { ...current, sharedRecall: { ...current.sharedRecall } };
-    delete next.sharedRecall.language;
-    return next;
-  });
 }
 
 /** Product-docs capture mode. Default "off" (opt-in). */

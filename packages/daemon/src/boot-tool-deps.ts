@@ -8,8 +8,6 @@
 import type { Vault, SearchIndex, EmbeddingProvider } from "@bastra-recall/core";
 import type { Telemetry } from "./telemetry.js";
 import { getPrimaryLanguage } from "./settings.js";
-import type { BridgePool } from "./learned-recall/bridges.js";
-import type { SupportedLanguage } from "./learned-recall/language.js";
 import type { ToolDeps } from "./tool-handlers.js";
 import type { EmbeddingBreaker } from "./embedding/breaker.js";
 import { createEmbeddingPrewarmer } from "./embedding/prewarm.js";
@@ -23,8 +21,6 @@ export async function buildToolDeps(opts: {
   vault: Vault;
   search: SearchIndex;
   telemetry: Telemetry;
-  learnedBridges: BridgePool | null;
-  sharedRecallLang: SupportedLanguage | null;
   evidenceGateOn: boolean;
   rawProvider: EmbeddingProvider | null;
   ollama: OllamaInfo | undefined;
@@ -37,8 +33,6 @@ export async function buildToolDeps(opts: {
     vault,
     search,
     telemetry,
-    learnedBridges,
-    sharedRecallLang,
     evidenceGateOn,
     rawProvider,
     ollama,
@@ -51,8 +45,7 @@ export async function buildToolDeps(opts: {
   // HTTP-REST-Routes konsumiert. Damit teilen beide Pfade Tool-Logik und
   // Telemetry; kein Drift.
   // #231 (language-first recall): the user's primary authoring language,
-  // resolved once here like sharedRecallLang (boot-recall-options.ts);
-  // scoreSaveQuality uses it for the save-time language-mismatch advisory.
+  // resolved once here; scoreSaveQuality uses it for the save-time language-mismatch advisory.
   // Absent = feature dormant.
   const primaryLanguage = await getPrimaryLanguage();
 
@@ -121,8 +114,6 @@ export async function buildToolDeps(opts: {
     search,
     telemetry,
     vaultPath: vaultPath,
-    learnedBridges,
-    sharedRecallLang,
     primaryLanguage,
     // #165: Recall-Telemetrie flaggt Events als embedding_degraded, wenn der
     // Breaker gerade offen ist (Vector-Leg geskippt, BM25-only serviert).

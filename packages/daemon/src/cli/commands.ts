@@ -29,7 +29,7 @@ import { runInstallWizard, shouldRunWizard } from "./wizard.js";
 import { cmdInstallExtension } from "./extension-install.js";
 import { ensureHookStub } from "./stub-install.js";
 import { confirm, isInteractive } from "./prompt.js";
-import { getEmbeddingProvider, getSharedRecallEnabled, getSharedRecallLive, readSettings } from "../settings.js";
+import { getEmbeddingProvider, readSettings } from "../settings.js";
 import { addressWords } from "../assistant-address-words.js";
 import { installWords, installWordsIn, type InstallWords } from "./install-words.js";
 import { doctorWordsIn, type DoctorWords } from "./doctor-words.js";
@@ -37,11 +37,7 @@ import { taskCliLanguage } from "./task-cli-words.js";
 import { adapterDetailLabel, adapterDisplayLanguage } from "./adapter-words.js";
 import { autostartWordsIn } from "./autostart-words.js";
 import { canAutoSpawnAt } from "../forwarder-daemon-client.js";
-import { bridgeLearningLines, readMintRuns } from "./bridges-note.js";
 import { printGraphifySetupNote } from "./graphify-setup-note.js";
-import { bridgesPath } from "../learned-recall/pool-path.js";
-import { readLastMint } from "../learned-recall/mint-job.js";
-import { defaultLogDir } from "../learned-recall/harvest.js";
 import { showHelp } from "./help-text.js";
 import { validateArgs } from "./flag-spec.js";
 import { describeStale } from "../code-staleness.js";
@@ -581,7 +577,6 @@ export async function cmdDoctor(args: ParsedArgs): Promise<number> {
   await printDerivedClaimsNote(resolveVaultPath(args.vaultPath), w, language);
   await printCodeGraphNote(w, language);
   await printGraphifySetupNote(scriptOutputLanguage(language, args.json));
-  await printBridgeLearningNote(w, language);
   await printClientMemoryNote(resolveVaultPath(args.vaultPath), w, language);
   const rulebookVault = await resolveVault({ dryRun: true, vaultPath: resolveVaultPath(args.vaultPath) });
   if (!("error" in rulebookVault)) {
@@ -736,27 +731,6 @@ async function printCodeGraphNote(w: DoctorWords, language: string): Promise<voi
         }
       }
     }
-    process.stdout.write("\n");
-  } catch {
-    /* a diagnostics NOTE must never break doctor */
-  }
-}
-
-/**
- * Learned bridges (#672): is the opt-in bridge layer still learning? Wording
- * and reading live in `bridges-note.ts`; silent when shared recall is off, and
- * like every global note never a failure.
- */
-async function printBridgeLearningNote(w: DoctorWords, language: string): Promise<void> {
-  try {
-    const enabled = await getSharedRecallEnabled();
-    if (!enabled) return;
-    const now = new Date();
-    const runs = await readMintRuns(defaultLogDir(), await readLastMint(bridgesPath()), now);
-    const lines = bridgeLearningLines({ enabled, live: await getSharedRecallLive(), runs, now, language });
-    if (lines.length === 0) return;
-    process.stdout.write(w.learnedBridges);
-    for (const line of lines) process.stdout.write(`  ${line}\n`);
     process.stdout.write("\n");
   } catch {
     /* a diagnostics NOTE must never break doctor */

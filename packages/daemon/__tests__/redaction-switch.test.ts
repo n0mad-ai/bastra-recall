@@ -175,8 +175,6 @@ test("Mac bridge saves follow the switch while audit reasons and snapshots stay 
       search: deps.search,
       auditLog: new AuditLog(vaultRoot),
       vaultPath: vaultRoot,
-      learnedBridges: null,
-      sharedRecallLang: null,
     });
     const result = (await bridge.save_memory(
       memory({ summary: TEXT, body: TEXT, body_ends_with: TEXT, audit_context: { actor: "user", reason: TEXT } })

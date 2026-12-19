@@ -191,7 +191,7 @@ export function assembleHookRecallPayload(input: HookRecallPayloadInput) {
   return budgeted;
 }
 
-/** Complete the wire payload before telemetry measures the final draft/bridge shape. */
+/** Complete the wire payload before telemetry measures the final draft shape. */
 export async function completeHookRecallPayload(input: {
   budgeted: ReturnType<typeof assembleHookRecallPayload>;
   hits: RecallHit[];
@@ -199,20 +199,15 @@ export async function completeHookRecallPayload(input: {
   maxTokens: number;
   query: string;
   hookSessionId: string | null;
-  bridgesFired: string[];
 }) {
-  const { budgeted, hits, vault, query, hookSessionId, maxTokens, bridgesFired } = input;
+  const { budgeted, hits, vault, query, hookSessionId, maxTokens } = input;
   const draftHits = await searchDrafts(
     query,
     hits.map((hit) => ({ ...hit, body: vault.get(hit.id)?.body })),
     2,
     hookSessionId ?? undefined
   );
-  // #702: the replay report counts bridge fires; absent when none fired.
-  const payload = {
-    ...withDraftBudget(budgeted.payload, draftHits, maxTokens),
-    ...(bridgesFired.length > 0 ? { bridges_fired: bridgesFired } : {}),
-  };
+  const payload = withDraftBudget(budgeted.payload, draftHits, maxTokens);
   // #487: serialize only when this call supplied a budget.
   const budgetSize = maxTokens > 0 ? measurePayload(payload) : null;
   return { payload, budgetSize, budgetDropped: budgeted.dropped };

@@ -2159,7 +2159,7 @@
       "post": {
         "operationId": "save_memory",
         "summary": "save memory",
-        "description": "Persist a new memory (markdown + YAML frontmatter). This is YOUR long-term memory — save autonomously when a memory-worthy moment occurs, do not wait to be asked.\n\nSTRONG SIGNALS — save without confirmation, then a 1-line ack. Match the situation in whatever language the user writes, no...",
+        "description": "Persist a new memory (markdown + YAML frontmatter). This is YOUR long-term memory: save autonomously, do not wait to be asked, then ack in one line `→ saved: <title> (id: <id>)`.\n\nSAVE WITHOUT CONFIRMATION when the situation fits, in whatever language the user writes: frustration about ...",
         "requestBody": {
           "required": true,
           "content": {

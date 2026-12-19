@@ -17,7 +17,7 @@
 
 Nothing about stored text. Recall's local event log
 (`~/.bastra/logs/events-<date>.jsonl`) stays free of note text and draft text.
-Four rows in it carry a little more than before, and all of it is ids, keyed
+Three rows in it carry a little more than before, and all of it is ids, keyed
 hashes, ranks and a flag. One small file is new beside the log: the key for
 those hashes (see below). `BASTRA_TELEMETRY=off` switches all of this off
 together with the rest of the log.
@@ -27,7 +27,6 @@ together with the rest of the log.
 | `recall`, `hook_recall` | Each entry of `candidate_pool` also has `content_hash` (16 hex digits, see "The content hash and its key") and, when keyword and vector search both ran, `rank_bm25` and `rank_vector` (the note's place in each; `null` when that search did not return it). | To recognise later which version of a note was ranked. A private note gets no hash. |
 | `load_memory` | `from_recall` and `recall_rank`: the id of the `recall` call that delivered this note to the same caller, and the note's place in its result. `null` when that cannot be said for certain (see "The recall link"). | Until now a load was linked only to whichever recall was newest in a five-minute window (`follows_recall`). That link is unchanged and remains the fallback. |
 | rows of a measurement run | `eval_run: true` | To keep benchmark traffic apart from real use. |
-| `rerank_verdict` (new) | Written by `bastra bridges harvest`, one row per judged question: `recall_id`, `candidate_ids`, `chosen_id`, `chosen_rank`, `model`. | The reranker's choice was not recorded anywhere. |
 
 **The content hash and its key.** `content_hash` is an HMAC-SHA-256 over the
 note's title, summary, `recall_when` and body, shortened to 16 hex digits and
@@ -73,7 +72,7 @@ that declares neither is written as real use. The rows stay in the same log
 directory: a separate directory would hide them from the tools that read the
 log, while a flag lets each reader decide. Existing reports do not filter on
 `eval_run` yet. `bastra logs --stats` and the map telemetry view leave out rows with `client: "eval"`
-only; the curator, the bridge mint and every other reader count flagged rows
+only; the curator and every other reader count flagged rows
 like any other until they are taught to skip them.
 
 ### The label store — off by default
@@ -177,7 +176,7 @@ and its key"); stop it before deleting if that matters.
 
 Nichts an gespeichertem Text. Recalls lokales Ereignisprotokoll
 (`~/.bastra/logs/events-<Datum>.jsonl`) bleibt frei von Notiz- und
-Entwurfstext. Vier Zeilenarten darin tragen etwas mehr als bisher, und das sind
+Entwurfstext. Drei Zeilenarten darin tragen etwas mehr als bisher, und das sind
 ausschließlich Kennungen, Hashes mit Schlüssel, Ränge und ein Kennzeichen. Neu
 ist außerdem eine kleine Datei neben dem Protokoll: der Schlüssel für diese
 Hashes (siehe unten). `BASTRA_TELEMETRY=off` schaltet all das zusammen mit dem
@@ -188,7 +187,6 @@ Hashes (siehe unten). `BASTRA_TELEMETRY=off` schaltet all das zusammen mit dem
 | `recall`, `hook_recall` | Jeder Eintrag von `candidate_pool` hat zusätzlich `content_hash` (16 Hex-Stellen, siehe „Der Inhalts-Hash und sein Schlüssel“) und, wenn Stichwort- und Vektorsuche beide liefen, `rank_bm25` und `rank_vector` (der Platz der Notiz in der jeweiligen Suche; `null`, wenn diese Suche sie nicht geliefert hat). | Damit sich später wiedererkennen lässt, welche Fassung einer Notiz bewertet wurde. Eine private Notiz bekommt keinen Hash. |
 | `load_memory` | `from_recall` und `recall_rank`: die Kennung des `recall`-Aufrufs, der diese Notiz an denselben Aufrufer ausgeliefert hat, und ihr Platz in dessen Ergebnis. `null`, wenn sich das nicht sicher sagen lässt (siehe „Die Recall-Verknüpfung“). | Bisher war ein Ladevorgang nur mit dem jeweils neuesten Recall eines Fünf-Minuten-Fensters verknüpft (`follows_recall`). Diese Verknüpfung ist unverändert und bleibt der Rückfall. |
 | Zeilen eines Messlaufs | `eval_run: true` | Damit sich Benchmark-Verkehr von echter Nutzung trennen lässt. |
-| `rerank_verdict` (neu) | Geschrieben von `bastra bridges harvest`, eine Zeile je beurteilter Frage: `recall_id`, `candidate_ids`, `chosen_id`, `chosen_rank`, `model`. | Die Wahl der Nachsortierung wurde bisher nirgends festgehalten. |
 
 **Der Inhalts-Hash und sein Schlüssel.** `content_hash` ist ein HMAC-SHA-256
 über Titel, Zusammenfassung, `recall_when` und Text der Notiz, gekürzt auf 16
@@ -243,7 +241,7 @@ Nutzung geschrieben. Die Zeilen bleiben im selben Protokollverzeichnis: Ein
 eigenes Verzeichnis würde sie vor den Werkzeugen verstecken, die das Protokoll
 lesen, während ein Kennzeichen jedem Leser die Entscheidung lässt. Bestehende
 Auswertungen filtern noch nicht nach `eval_run`. `bastra logs --stats` und die Telemetrieansicht der Map lassen
-nur Zeilen mit `client: "eval"` weg; der Kurator, die Bridge-Erzeugung und
+nur Zeilen mit `client: "eval"` weg; der Kurator und
 jeder andere Leser zählen gekennzeichnete Zeilen wie alle anderen, bis man
 ihnen beibringt, sie zu überspringen.
 

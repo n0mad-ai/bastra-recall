@@ -126,8 +126,6 @@ export default {
   "st.g.models.q": "Where semantic recall comes from and which local models do the work.",
   "st.g.recall": "Recall behaviour",
   "st.g.recall.q": "How hard recall pushes hints into a session, and what it holds back.",
-  "st.g.sharing": "Sharing",
-  "st.g.sharing.q": "Opt-in pools that widen recall beyond this vault.",
   "st.g.code": "Code awareness",
   "st.g.code.q": "Repositories recall builds a code graph for. Nothing is built for a folder it only happens to see.",
   "st.g.writing": "Writing & docs",
@@ -218,16 +216,6 @@ export default {
     "Identifier of the experiment plan the results are reported against. Experiments only, otherwise leave empty.",
   "st.k.experiment.registration_version": "Registration version",
   "st.k.experiment.registration_version.d": "Version number of that experiment plan. Experiments only.",
-  "st.k.sharedRecall.enabled": "Shared bridges",
-  "st.k.sharedRecall.enabled.d":
-    "Recall adds learned word bridges, shared via Git, to your search queries so you also find results worded differently. Optional, default: off. Restart required.",
-  "st.k.sharedRecall.language": "Query language",
-  "st.k.sharedRecall.language.d":
-    "Language of the word bridges. Automatic: Recall detects it itself (default). Pick a fixed language if you almost always search in it. Supported: German and English.",
-  "st.k.sharedRecall.language.p": "auto-detect",
-  "st.k.sharedRecall.live": "Live bridges",
-  "st.k.sharedRecall.live.d":
-    "Experimental: actually applies the bridges to your search. Off (default): they are only logged in the background and change no result. Turn on only once the logs look good.",
   "st.k.code.repos": "Repositories",
   "st.k.code.repos.d":
     "The project folders (full paths) for which Recall understands the code and remembers how files relate. Add only folders you work in, all others stay untouched. Applies to this computer only.",

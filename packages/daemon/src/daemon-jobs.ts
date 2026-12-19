@@ -15,9 +15,6 @@ import { envInt } from "./env.js";
 import type { Telemetry } from "./telemetry.js";
 import type { ToolDeps } from "./tool-deps.js";
 import { reapStaleForwarderProcesses } from "./reap-forwarders.js";
-import { MINT_INTERVAL_MS, nextMintDelay, readLastMint, runInBandMint } from "./learned-recall/mint-job.js";
-import { BridgePool } from "./learned-recall/bridges.js";
-import { bridgesPath } from "./learned-recall/pool-path.js";
 import { unloadOllamaModel } from "./ollama-lifecycle.js";
 import { BATTERY_UNLOAD_MS, type PowerMonitor } from "./power-source.js";
 import { runCuratorPass } from "./curator-run.js";
@@ -44,8 +41,6 @@ export interface BackgroundJobDeps {
   search: SearchIndex;
   telemetry: Telemetry;
   toolDeps: ToolDeps;
-  /** learnedBridges loaded at boot — the opt-in gate for the mint schedule. */
-  bridgesEnabled: boolean;
   launchAgentOwned: boolean;
   getLastActivity: () => number;
   shutdown: () => Promise<void>;
@@ -88,7 +83,6 @@ export function startBackgroundJobs(deps: BackgroundJobDeps): void {
   if (tasksEnabled() && deps.taskAccountAllowed) startProactiveTaskJob(defaultTaskContext(deps.toolDeps, true));
   startVaultReconcile(deps.vault, deps.vaultReconcileEnabled);
   startForwarderSweep();
-  startMintSchedule(deps);
   startIdleWatchdog(deps);
   startStagedRestart(deps);
   startOllamaUnload(deps);
@@ -268,37 +262,6 @@ function startForwarderSweep(): void {
   const sweep = timedJob("forwarder sweep", reapStaleForwarderProcesses);
   setTimeout(sweep, 5_000).unref();
   setInterval(sweep, 15 * 60_000).unref();
-}
-
-// #353, #1683: the free mint runs daily, outside startup and without a
-// model. After a write the pool reloads in place. Its opt-in gate is the
-// same as the pool's: no shared recall, no scheduled mint.
-function startMintSchedule(deps: BackgroundJobDeps): void {
-  if (!deps.bridgesEnabled) return;
-  const runScheduledMint = async (): Promise<void> => {
-    const trigger = "daemon-interval";
-    try {
-      const outcome = await runInBandMint({ vault: deps.vault, bridgesRoot: bridgesPath(), trigger });
-      const retired = (outcome.archived ?? 0) + (outcome.demoted ?? 0) + (outcome.restored ?? 0);
-      if (outcome.written > 0 || outcome.pruned > 0 || retired > 0) {
-        deps.toolDeps.learnedBridges = BridgePool.load(bridgesPath(), undefined, {
-          live: deps.toolDeps.learnedBridges?.live ?? false,
-        });
-        console.error(
-          `[bastra-recall] in-band mint (${trigger}): ${outcome.minted} bridge(s) from ${outcome.reaches} acted-on reach(es), ${outcome.pruned} expired, ${outcome.demoted ?? 0} demoted, ${outcome.archived ?? 0} archived — pool reloaded (${deps.toolDeps.learnedBridges.size()} bridges)`
-        );
-      }
-    } catch (err) {
-      console.error(`[bastra-recall] in-band mint failed (non-fatal): ${err}`);
-    }
-  };
-  const tick = timedJob("in-band mint (daemon-interval)", runScheduledMint);
-  void readLastMint(bridgesPath()).then((last) => {
-    setTimeout(() => {
-      void tick();
-      setInterval(tick, MINT_INTERVAL_MS).unref();
-    }, nextMintDelay(last)).unref();
-  });
 }
 
 // Idle watchdog — terminate after BASTRA_DAEMON_IDLE_SHUTDOWN_MS without
