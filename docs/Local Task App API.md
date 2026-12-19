@@ -13,6 +13,7 @@ Use a mapped task credential in `Authorization: Bearer …`. The existing local 
 | Read acknowledgement | `POST /tasks/{id}/acknowledge` | Body: `expected_revision`, `occurrence_id`. Records explicit acknowledgement; does not complete a task. |
 | Read execution result | `GET /tasks/{id}/result` | Attributed executor report, whether its generation is current, and local execution intent/receipt outcomes. |
 | Report executor result | `POST /tasks/{id}/result` | Body: `expected_revision`, `run_id`, `status`, `summary`, optional `occurrence_id`. |
+| Image or clip for a report | `POST /task_report_media` | Raw file body with its `Content-Type`: PNG, JPEG, WebP, GIF up to 8 MB, MP4 up to 64 MB. Answers `id`, `url` and the `markdown` line for the report body ([Task reports](./Proactive%20Tasks.md#task-reports)). |
 
 `task_result_get` and `task_result_report` provide the same result operations through MCP and tool-style HTTP. Reporting is a task revision compare-and-swap: fetch the current revision first; stale revisions return 409. The server supplies actor, timestamp and generation, checks an optional occurrence belongs to the current task generation, scrubs report text and appends an audit entry. Status is `succeeded`, `failed` or `unknown`. The bounded `executor_report` is the latest report, not an unbounded run history. It remains readable after task changes, with `executor_report_current: false` when its generation is old.
 
@@ -43,6 +44,7 @@ Ein zugeordnetes Aufgaben-Zugangstoken gehört in `Authorization: Bearer …`. D
 | Lesebestätigung | `POST /tasks/{id}/acknowledge` | Inhalt: `expected_revision`, `occurrence_id`. Speichert ausdrückliche Bestätigung; erledigt keine Aufgabe. |
 | Ausführungsergebnis lesen | `GET /tasks/{id}/result` | Zugeordneter Ausführerbericht, Aktualität seiner Generation und lokale Ausführungsabsichten/-quittungen. |
 | Ausführergebnis melden | `POST /tasks/{id}/result` | Inhalt: `expected_revision`, `run_id`, `status`, `summary`, optional `occurrence_id`. |
+| Bild oder Clip für einen Bericht | `POST /task_report_media` | Rohe Datei als Inhalt mit ihrem `Content-Type`: PNG, JPEG, WebP, GIF bis 8 MB, MP4 bis 64 MB. Antwortet mit `id`, `url` und der `markdown`-Zeile für den Berichtstext ([Aufgabenberichte](./Proaktive%20Aufgaben.md#aufgabenberichte)). |
 
 `task_result_get` und `task_result_report` bieten dieselben Ergebnisvorgänge über MCP und HTTP mit Werkzeugnamen. Melden verwendet die Aufgabenrevision als Vergleichsbedingung: zuerst den aktuellen Revisionswert laden; veraltete Werte ergeben 409. Der Server setzt Akteur, Zeitpunkt und Generation, prüft bei angegebener Vorkommnis-ID deren Zugehörigkeit zur aktuellen Aufgabengeneration, bereinigt den Berichtstext und ergänzt einen Audit-Eintrag. Status ist `succeeded`, `failed` oder `unknown`. Das begrenzte Feld `executor_report` enthält den neuesten Bericht, keine unbegrenzte Laufhistorie. Nach Aufgabenänderungen bleibt es lesbar; bei alter Generation steht `executor_report_current: false`.
 

@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   automatic promotion is off. On a large vault that pass re-read every note
   after each change. The default is unchanged (#1800, contributed by
   @zzallirog).
+- Task reports: images and video clips. An agent uploads a PNG, JPEG, WebP
+  or GIF (up to 8 MB) or an MP4 clip (up to 64 MB; 1 GB for all media) with
+  its task credential to `POST /api/v1/task_report_media` and puts the
+  answered `![caption](/ui/report-media/…)` on a line of its own; the
+  reports reader shows the image (a click opens it at full size) or the clip
+  with its caption. Files stay on this machine, never in the vault, and go
+  with their report once it is deleted for good. See
+  [Proactive Tasks](docs/Proactive%20Tasks.md#task-reports).
 
 ### Changed
 
