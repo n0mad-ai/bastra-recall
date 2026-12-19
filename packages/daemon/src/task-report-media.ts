@@ -10,15 +10,17 @@
  * Files stay on this machine next to the report store: <data dir>/report-media/<id>, never in the
  * vault. The id is the file name and comes only from the server ("rm-", 16 random hex digits, the
  * type's extension); nothing else resolves. Fixed limits: an image 8 MB, a clip 64 MB, all media
- * together 1 GB. A medium no report and no undoable delete names any more leaves the disk at the next
+ * together 1 GB (room is promised before a body is read), four uploads at a time. Served no-store. A medium no report and no undoable delete names any more leaves the disk at the next
  * delete or expired undo (task-reports.ts); a fresh upload waits a day for the report that names it. */
 import { randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, open, readdir, rename, stat, unlink } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { sendJson } from "./http-util.js";
 import { sniffMediaType } from "./media-type-sniff.js";
+import { withPathLock } from "./path-lock.js";
 import { getUiEnabled } from "./settings.js";
 import { tasksEnabled } from "./tasks-enabled.js";
 import { MEDIA_NAME } from "../webui/app/js/sections/tasks-reports-model.js";
@@ -89,13 +91,31 @@ async function firstBytes(file: string): Promise<Buffer> {
 }
 
 /** Why a received file is refused, or null when it may stay. */
-async function refusal(dir: string, part: string, size: number, declared: string) {
+async function refusal(part: string, size: number, declared: string) {
   if (size === 0) return [400, "validation", "empty body"] as const;
   if (sniffMediaType(await firstBytes(part)) !== declared)
     return [415, "unsupported_media_type", `the bytes are not ${declared}`] as const;
-  if ((await usedBytes(dir)) + size > REPORT_MEDIA_TOTAL_BYTES)
-    return [503, "capacity", "report media store full; deleting reports frees their media"] as const;
   return null;
+}
+
+/** Uploads received at once; more wait for a retry (503, retryable). */
+export const REPORT_MEDIA_PARALLEL = 4;
+/** Bytes promised to the uploads still being received, and how many run: the check against the
+ *  total and the promise happen in one step under the folder's lock, so uploads side by side
+ *  cannot pass the total together (the daemon is the only process that receives uploads). */
+let reserved = 0;
+let receiving = 0;
+
+/** Promises `bytes` of the total before the body is read; why not, or null when promised. */
+function reserve(dir: string, bytes: number): Promise<string | null> {
+  return withPathLock(dir, async () => {
+    if (receiving >= REPORT_MEDIA_PARALLEL) return "too many uploads at once; try again shortly";
+    if ((await usedBytes(dir)) + reserved + bytes > REPORT_MEDIA_TOTAL_BYTES)
+      return "report media store full; deleting reports frees their media";
+    reserved += bytes;
+    receiving++;
+    return null;
+  });
 }
 
 /** POST /api/v1/task_report_media — call only after the task credential was checked. */
@@ -107,21 +127,31 @@ export async function uploadReportMedia(req: IncomingMessage, res: ServerRespons
     res.setHeader("Connection", "close");
     fail(res, 413, "too_large", `at most ${kind.max / MB} MB for ${declared}`);
   };
-  if (Number(req.headers["content-length"]) > kind.max) return tooLarge();
+  const length = Number(req.headers["content-length"] ?? NaN);
+  if (length > kind.max) return tooLarge();
   const dir = reportMediaDir(taskPath);
   await mkdir(dir, { recursive: true, mode: 0o700 });
+  // a declared length is all the body can be (Node holds the client to it); a chunked body may be the maximum
+  const promised = Number.isInteger(length) && length >= 0 ? length : kind.max;
+  const full = await reserve(dir, promised);
+  if (full) {
+    res.setHeader("Connection", "close");
+    return fail(res, 503, "capacity", full);
+  }
   const id = `rm-${randomBytes(8).toString("hex")}.${kind.ext}`;
   const part = join(dir, `.${id}.part`);
   try {
     const size = await receive(req, part, kind.max);
     if (size === null) return tooLarge();
-    const refused = await refusal(dir, part, size, declared);
+    const refused = await refusal(part, size, declared);
     if (refused) return fail(res, refused[0], refused[1], refused[2]);
     await rename(part, join(dir, id));
     const url = REPORT_MEDIA_URL + id;
     sendJson(res, 200, { id, url, markdown: `![](${url})`, type: declared, bytes: size });
   } finally {
     await unlink(part).catch(() => undefined);
+    reserved -= promised;
+    receiving--;
   }
 }
 
@@ -155,11 +185,12 @@ export async function serveReportMedia(
   );
   if (size === null) return fail(res, 404, "not_found", "not found");
   const range = byteRange(req.headers.range, size);
-  // Ids are random and never reused: the bytes behind one never change.
+  // no-store as everywhere behind the sign-in: nothing stays readable in the browser cache after a
+  // sign-out. Seeking in a clip asks for ranges anew and does not need a cache.
   const headers = {
     "Content-Type": TYPE_OF_EXT[id.slice(id.lastIndexOf(".") + 1)]!,
     "Accept-Ranges": "bytes",
-    "Cache-Control": "private, max-age=31536000, immutable",
+    "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   };
   if (range === "unsatisfiable") {
@@ -177,9 +208,8 @@ export async function serveReportMedia(
     res.end();
     return;
   }
-  createReadStream(file, { start, end })
-    .on("error", () => res.destroy())
-    .pipe(res);
+  // pipeline closes the file when the client goes away mid-clip (seeking cancels ranges all the time)
+  await pipeline(createReadStream(file, { start, end }), res).catch(() => undefined);
 }
 
 /** Returns true when the request belongs to /ui/report-media/ (with the web UI and tasks on). */

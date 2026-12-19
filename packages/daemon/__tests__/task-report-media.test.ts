@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request, type IncomingHttpHeaders } from "node:http";
 import { once } from "node:events";
+import { readdirSync } from "node:fs";
 import { mkdir, mkdtemp, open, readdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -21,6 +22,7 @@ import {
   reportMediaDir,
   REPORT_IMAGE_MAX_BYTES,
   REPORT_MEDIA_GRACE_MS,
+  REPORT_MEDIA_PARALLEL,
   REPORT_MEDIA_TOTAL_BYTES,
 } from "../src/task-report-media.js";
 
@@ -88,7 +90,7 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, undo = "
   const get = (path: string, headers: Record<string, string> = {}, method = "GET") => send(base, method, path, headers);
   const call = (op: string, input: unknown) => callTaskCrud(ctx, auth, op as never, input) as Promise<Saved>;
   const files = async () => (await readdir(reportMediaDir(ctx.path)).catch(() => [] as string[])).sort();
-  return { root, ctx, base, upload, get, call, files, setNow: (v: number) => (now = v), now: () => now };
+  return { root, ctx, base, auth, upload, get, call, files, setNow: (v: number) => (now = v), now: () => now };
 }
 
 test("upload needs the task credential, like task_report_save; nothing is stored without it", async (t) => {
@@ -132,7 +134,7 @@ test("an image uploads, answers its id, url and Markdown line, and is served wit
   assert.equal(got.headers["content-type"], "image/png");
   assert.equal(got.headers["x-content-type-options"], "nosniff");
   assert.equal(got.headers["accept-ranges"], "bytes");
-  assert.match(String(got.headers["cache-control"]), /^private/);
+  assert.equal(got.headers["cache-control"], "no-store", "nothing stays in the browser cache after sign-out");
 
   for (const [type, bytes, ext] of [
     ["image/jpeg", JPEG, "jpg"],
@@ -376,4 +378,81 @@ test("through the daemon's HTTP server: upload under /api/v1, read under /ui wit
     if (previous === undefined) delete process.env.BASTRA_TASKS_PATH;
     else process.env.BASTRA_TASKS_PATH = previous;
   }
+});
+
+/** An upload whose body is still coming: headers and a first piece are sent, `finish` sends the rest. */
+function slowUpload(base: string, headers: Record<string, string>, first: Buffer) {
+  const { hostname, port } = new URL(base);
+  const req = request({ hostname, port, path: "/api/v1/task_report_media", method: "POST", headers });
+  const answer = new Promise<Answer>((resolve, reject) => {
+    req.on("response", (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode!, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on("error", reject);
+  });
+  req.write(first);
+  return { answer, finish: (rest: Buffer) => req.end(rest) };
+}
+
+test("uploads side by side cannot pass the total together: room is promised before the body is read", async (t) => {
+  const f = await fixture(t);
+  const auth = { authorization: f.auth };
+  await mkdir(reportMediaDir(f.ctx.path), { recursive: true });
+  // room for one image at its maximum, not for two
+  const fh = await open(join(reportMediaDir(f.ctx.path), "rm-00000000000000ff.mp4"), "w");
+  await fh.truncate(REPORT_MEDIA_TOTAL_BYTES - REPORT_IMAGE_MAX_BYTES - 1024);
+  await fh.close();
+  const chunked = { ...auth, "content-type": "image/png", "transfer-encoding": "chunked" };
+  const first = slowUpload(f.base, chunked, PNG);
+  await new Promise((r) => setTimeout(r, 100)); // the first one holds its promise while it streams
+  const second = await f.upload("image/png", PNG, { "transfer-encoding": "chunked" });
+  assert.equal(second.status, 503);
+  assert.equal(json(second).code, "capacity");
+  first.finish(Buffer.from("rest"));
+  assert.equal((await first.answer).status, 200);
+  // the promise is given back: a small upload with its length fits again
+  assert.equal((await f.upload("image/png", PNG)).status, 200);
+});
+
+test("at most a few uploads run at once; the next one is told to retry", async (t) => {
+  const f = await fixture(t);
+  const auth = f.auth;
+  const headers = { authorization: auth, "content-type": "image/png", "content-length": String(PNG.length + 4) };
+  const running = Array.from({ length: REPORT_MEDIA_PARALLEL }, () => slowUpload(f.base, headers, PNG));
+  await new Promise((r) => setTimeout(r, 150));
+  const extra = await f.upload("image/png", PNG);
+  assert.equal(extra.status, 503);
+  assert.equal(json(extra).retryable, true);
+  for (const r of running) r.finish(Buffer.from("tail"));
+  for (const r of running) assert.equal((await r.answer).status, 200);
+  assert.equal((await f.upload("image/png", PNG)).status, 200, "free again once they are done");
+});
+
+test("a client that breaks off a clip mid-range leaves no open file behind", async (t) => {
+  const f = await fixture(t);
+  const { id } = json(await f.upload("video/mp4", MP4));
+  // a clip far larger than the socket buffers, so every answer is cut off mid-stream
+  const fh = await open(join(reportMediaDir(f.ctx.path), id), "a");
+  await fh.truncate(32 * 1024 * 1024);
+  await fh.close();
+  const before = readdirSync("/dev/fd").length;
+  const { hostname, port } = new URL(f.base);
+  for (let i = 0; i < 20; i++)
+    await new Promise<void>((resolve) => {
+      const req = request({ hostname, port, path: `/ui/report-media/${id}`, headers: { range: "bytes=0-" } }, (res) => {
+        assert.equal(res.statusCode, 206);
+        res.once("data", () => {
+          req.destroy();
+          resolve();
+        });
+      });
+      req.end();
+    });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(
+    readdirSync("/dev/fd").length <= before + 2,
+    `open descriptors ${before} → ${readdirSync("/dev/fd").length}`
+  );
 });
