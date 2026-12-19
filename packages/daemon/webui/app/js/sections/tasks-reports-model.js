@@ -162,6 +162,24 @@ export function reportBlocks(md) {
   return out;
 }
 
+// ── Images and video clips (the daemon's task-report-media.ts): an agent uploads the file and puts
+// `![caption](/ui/report-media/<name>)` on a line of its own. The name is the server's: "rm-", 16 hex
+// digits and the type's extension. Nothing else is a medium; every other line reads as before.
+const NAME = "rm-[0-9a-f]{16}\\.(?:png|jpg|webp|gif|mp4)";
+const MEDIA_PATH = "/ui/report-media/";
+/** A medium's file name as the daemon gives it out. */
+export const MEDIA_NAME = new RegExp(`^${NAME}$`);
+const MEDIA_LINE = new RegExp(`^!\\[([^\\]]*)\\]\\(${MEDIA_PATH}(${NAME})\\)$`);
+/** A line that is one medium and nothing else → { caption, name, url, video }, else null. */
+export function mediaOf(line) {
+  const m = MEDIA_LINE.exec(String(line ?? "").trim());
+  if (!m) return null;
+  return { caption: m[1].trim(), name: m[2], url: MEDIA_PATH + m[2], video: m[2].endsWith(".mp4") };
+}
+/** Every medium a text names anywhere, on a line of its own or not (the daemon keeps these files). */
+export const mediaNamesIn = (text) =>
+  new Set([...String(text ?? "").matchAll(new RegExp(`${MEDIA_PATH}(${NAME})`, "g"))].map((m) => m[1]));
+
 // ── Notes on single places of a report (task_report_note_*). The anchor names
 // the block: its kind, its 1-based number among the annotatable blocks of the
 // rendered report and a short excerpt for an agent reading without the UI.

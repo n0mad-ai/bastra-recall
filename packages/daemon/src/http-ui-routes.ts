@@ -36,6 +36,8 @@ import { handleSessionContext, handleSessionContextPost } from "./session-contex
 import { sendJson } from "./http-util.js";
 import { getUiEnabled } from "./settings.js";
 import { dispatchUiBackdrop } from "./ui-backdrop.js";
+import { dispatchReportMedia } from "./task-report-media.js";
+import { tasksPath } from "./task-store.js";
 import { dispatchUiGraph, type GraphReadCtx } from "./http-graph-reads.js";
 import { hiddenFromCaller } from "./private-access.js";
 import { IMPORT_WEBUI_WRITER, writeCallerStore } from "./caller-session.js";
@@ -58,6 +60,8 @@ const PREFIX_UI: readonly PrefixUiRoute[] = [
   dispatchChatHistory,
   // Background image of the web UI: local uploads + current settings.
   (req, res, method, url) => dispatchUiBackdrop(req, res, method, url),
+  // Images and video clips in task reports (task-report-media.ts).
+  (req, res, method, url) => dispatchReportMedia(req, res, method, url, tasksPath()),
 ];
 
 export function dispatchUiRoutes(

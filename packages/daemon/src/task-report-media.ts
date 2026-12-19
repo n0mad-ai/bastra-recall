@@ -1,0 +1,227 @@
+/** Images and video clips in task reports (Daniel 19.12.2026). An agent uploads the file's bytes
+ * itself, so they never pass through a model or an MCP tool, and puts the answer's `markdown` on a
+ * line of its own in the report body; the owner's reader shows it (webui tasks-report-media.js).
+ *
+ *   POST /api/v1/task_report_media   raw body, Content-Type png | jpeg | webp | gif | mp4,
+ *                                    same credential as /api/v1/task_report_save (task-transport.ts)
+ *                                    → { id, url, markdown, type, bytes }
+ *   GET  /ui/report-media/<id>       the file for the UI session (Range for video, 206)
+ *
+ * Files stay on this machine next to the report store: <data dir>/report-media/<id>, never in the
+ * vault. The id is the file name and comes only from the server ("rm-", 16 random hex digits, the
+ * type's extension); nothing else resolves. Fixed limits: an image 8 MB, a clip 64 MB, all media
+ * together 1 GB. A medium no report and no undoable delete names any more leaves the disk at the next
+ * delete or expired undo (task-reports.ts); a fresh upload waits a day for the report that names it. */
+import { randomBytes } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { mkdir, open, readdir, rename, stat, unlink } from "node:fs/promises";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { dirname, join } from "node:path";
+import { sendJson } from "./http-util.js";
+import { sniffMediaType } from "./media-type-sniff.js";
+import { getUiEnabled } from "./settings.js";
+import { tasksEnabled } from "./tasks-enabled.js";
+import { MEDIA_NAME } from "../webui/app/js/sections/tasks-reports-model.js";
+
+export const REPORT_MEDIA_UPLOAD = "/api/v1/task_report_media";
+export const REPORT_MEDIA_URL = "/ui/report-media/";
+const MB = 1024 * 1024;
+export const REPORT_IMAGE_MAX_BYTES = 8 * MB;
+export const REPORT_VIDEO_MAX_BYTES = 64 * MB;
+export const REPORT_MEDIA_TOTAL_BYTES = 1024 * MB;
+/** How long an upload no report names yet is kept: the agent files the report after uploading. */
+export const REPORT_MEDIA_GRACE_MS = 24 * 60 * 60 * 1000;
+
+const KINDS: Record<string, { ext: string; max: number }> = {
+  "image/png": { ext: "png", max: REPORT_IMAGE_MAX_BYTES },
+  "image/jpeg": { ext: "jpg", max: REPORT_IMAGE_MAX_BYTES },
+  "image/webp": { ext: "webp", max: REPORT_IMAGE_MAX_BYTES },
+  "image/gif": { ext: "gif", max: REPORT_IMAGE_MAX_BYTES },
+  "video/mp4": { ext: "mp4", max: REPORT_VIDEO_MAX_BYTES },
+};
+const TYPE_OF_EXT = Object.fromEntries(Object.entries(KINDS).map(([type, k]) => [k.ext, type]));
+/** An upload still being received; a crashed one is swept like an unnamed medium. */
+const PART = /^\.rm-[0-9a-f]{16}\.[a-z0-9]+\.part$/;
+
+/** The media folder beside the task and report stores (ReportContext.path is the task store). */
+export const reportMediaDir = (taskPath: string) => join(dirname(taskPath), "report-media");
+
+const fail = (res: ServerResponse, status: number, code: string, error: string) =>
+  sendJson(res, status, { error, code, retryable: status === 503, status });
+
+/** Bytes held by finished media. */
+async function usedBytes(dir: string): Promise<number> {
+  let total = 0;
+  for (const name of await readdir(dir)) {
+    if (!MEDIA_NAME.test(name)) continue;
+    total += await stat(join(dir, name)).then(
+      (s) => s.size,
+      () => 0
+    );
+  }
+  return total;
+}
+
+/** Writes the body to `file` as it arrives; null once it passes `max` (nothing more is read). */
+async function receive(req: IncomingMessage, file: string, max: number): Promise<number | null> {
+  const fh = await open(file, "wx", 0o600);
+  let size = 0;
+  try {
+    for await (const chunk of req as AsyncIterable<Buffer>) {
+      size += chunk.length;
+      if (size > max) return null;
+      await fh.write(chunk);
+    }
+  } finally {
+    await fh.close();
+  }
+  return size;
+}
+
+async function firstBytes(file: string): Promise<Buffer> {
+  const fh = await open(file, "r");
+  try {
+    const { buffer, bytesRead } = await fh.read(Buffer.alloc(16), 0, 16, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await fh.close();
+  }
+}
+
+/** Why a received file is refused, or null when it may stay. */
+async function refusal(dir: string, part: string, size: number, declared: string) {
+  if (size === 0) return [400, "validation", "empty body"] as const;
+  if (sniffMediaType(await firstBytes(part)) !== declared)
+    return [415, "unsupported_media_type", `the bytes are not ${declared}`] as const;
+  if ((await usedBytes(dir)) + size > REPORT_MEDIA_TOTAL_BYTES)
+    return [503, "capacity", "report media store full; deleting reports frees their media"] as const;
+  return null;
+}
+
+/** POST /api/v1/task_report_media — call only after the task credential was checked. */
+export async function uploadReportMedia(req: IncomingMessage, res: ServerResponse, taskPath: string): Promise<void> {
+  const declared = (req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
+  const kind = KINDS[declared];
+  if (!kind) return fail(res, 415, "unsupported_media_type", `Content-Type one of ${Object.keys(KINDS).join(", ")}`);
+  const tooLarge = () => {
+    res.setHeader("Connection", "close");
+    fail(res, 413, "too_large", `at most ${kind.max / MB} MB for ${declared}`);
+  };
+  if (Number(req.headers["content-length"]) > kind.max) return tooLarge();
+  const dir = reportMediaDir(taskPath);
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const id = `rm-${randomBytes(8).toString("hex")}.${kind.ext}`;
+  const part = join(dir, `.${id}.part`);
+  try {
+    const size = await receive(req, part, kind.max);
+    if (size === null) return tooLarge();
+    const refused = await refusal(dir, part, size, declared);
+    if (refused) return fail(res, refused[0], refused[1], refused[2]);
+    await rename(part, join(dir, id));
+    const url = REPORT_MEDIA_URL + id;
+    sendJson(res, 200, { id, url, markdown: `![](${url})`, type: declared, bytes: size });
+  } finally {
+    await unlink(part).catch(() => undefined);
+  }
+}
+
+/** One `bytes=` range of a file of `size` bytes (RFC 9110 §14): [start, end] inclusive,
+ *  "unsatisfiable", or null to answer with the whole file (no range, an invalid one, or several). */
+export function byteRange(header: string | undefined, size: number): [number, number] | "unsatisfiable" | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (!m || (m[1] === "" && m[2] === "")) return null;
+  if (m[1] !== "" && Number(m[1]) >= size) return "unsatisfiable";
+  // "-n" is the last n bytes; "-0" asks for none
+  const [start, end] =
+    m[1] === "" ? [size - Number(m[2]), size - 1] : [Number(m[1]), m[2] === "" ? size - 1 : Number(m[2])];
+  if (start > end) return m[1] === "" ? "unsatisfiable" : null;
+  return [Math.max(0, start), Math.min(end, size - 1)];
+}
+
+/** GET|HEAD /ui/report-media/<id> — call only after the UI session gate. */
+export async function serveReportMedia(
+  req: IncomingMessage,
+  res: ServerResponse,
+  method: string,
+  pathname: string,
+  taskPath: string
+): Promise<void> {
+  const id = pathname.slice(REPORT_MEDIA_URL.length);
+  if ((method !== "GET" && method !== "HEAD") || !MEDIA_NAME.test(id)) return fail(res, 404, "not_found", "not found");
+  const file = join(reportMediaDir(taskPath), id);
+  const size = await stat(file).then(
+    (s) => (s.isFile() ? s.size : null),
+    () => null
+  );
+  if (size === null) return fail(res, 404, "not_found", "not found");
+  const range = byteRange(req.headers.range, size);
+  // Ids are random and never reused: the bytes behind one never change.
+  const headers = {
+    "Content-Type": TYPE_OF_EXT[id.slice(id.lastIndexOf(".") + 1)]!,
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "private, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (range === "unsatisfiable") {
+    res.writeHead(416, { ...headers, "Content-Range": `bytes */${size}` });
+    res.end();
+    return;
+  }
+  const [start, end] = range ?? [0, size - 1];
+  res.writeHead(range ? 206 : 200, {
+    ...headers,
+    "Content-Length": end - start + 1,
+    ...(range ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
+  });
+  if (method === "HEAD") {
+    res.end();
+    return;
+  }
+  createReadStream(file, { start, end })
+    .on("error", () => res.destroy())
+    .pipe(res);
+}
+
+/** Returns true when the request belongs to /ui/report-media/ (with the web UI and tasks on). */
+export function dispatchReportMedia(
+  req: IncomingMessage,
+  res: ServerResponse,
+  method: string,
+  url: string,
+  taskPath: string,
+  settingsPath?: string
+): boolean {
+  const pathname = url.split("?", 1)[0]!;
+  if (!pathname.startsWith(REPORT_MEDIA_URL)) return false;
+  (async () => {
+    if (!tasksEnabled() || !(await getUiEnabled(settingsPath))) return fail(res, 404, "not_found", "not found");
+    await serveReportMedia(req, res, method, pathname, taskPath);
+  })().catch(() => {
+    if (!res.headersSent) fail(res, 500, "unavailable", "report media error");
+    else res.destroy();
+  });
+  return true;
+}
+
+/** Removes every medium `inUse` does not hold: at once when `released` names it (its last report is
+ *  gone for good), otherwise once it is older than the grace period. Leftover partial uploads go the
+ *  same way. Never fails: what stays is tried again next time. */
+export async function sweepReportMedia(
+  taskPath: string,
+  inUse: ReadonlySet<string>,
+  released: ReadonlySet<string>,
+  now: number
+): Promise<void> {
+  const dir = reportMediaDir(taskPath);
+  const names = await readdir(dir).catch(() => [] as string[]);
+  for (const name of names) {
+    const medium = MEDIA_NAME.test(name);
+    if ((!medium && !PART.test(name)) || inUse.has(name)) continue;
+    const file = join(dir, name);
+    const old = await stat(file).then(
+      (s) => now - s.mtimeMs > REPORT_MEDIA_GRACE_MS,
+      () => false
+    );
+    if (old || (medium && released.has(name))) await unlink(file).catch(() => undefined);
+  }
+}

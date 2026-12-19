@@ -43,6 +43,7 @@ export async function view(notes: unknown[] = [], stored = new Map<string, strin
       [
         "views/code-lines.js",
         "sections/tasks-reports-model.js",
+        "sections/tasks-report-media.js",
         "sections/tasks-reports-state.js",
         "sections/tasks-reports-search.js",
         "sections/tasks-reports-undo.js",

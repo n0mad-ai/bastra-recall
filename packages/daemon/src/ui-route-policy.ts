@@ -91,6 +91,7 @@ export const UI_ROUTE_POLICY: readonly UiRoutePolicy[] = [
   { path: "/ui/memory/archive", access: "session" },
   { path: "/ui/memory/restore", access: "session" },
   { path: "/ui/backdrop", prefix: true, access: "session" },
+  { path: "/ui/report-media/", prefix: true, access: "session" },
   { path: "/ui/vault-image", access: "session" },
   // The web UI page itself (index.html).
   { path: "/ui", access: "session" },

@@ -19,7 +19,7 @@
 // finds next to its code as it finds the rest of the web UI (webui.ts).
 import { inlineMatches } from "../webui/app/js/views/inline-scan.js";
 import { codeLines } from "../webui/app/js/views/code-lines.js";
-import { OPTION_MAX, askOf, reportBlocks } from "../webui/app/js/sections/tasks-reports-model.js";
+import { OPTION_MAX, askOf, mediaOf, reportBlocks } from "../webui/app/js/sections/tasks-reports-model.js";
 
 export type ReportStatus = "new" | "read" | "in_progress" | "handed" | "question" | "done" | "outdated";
 
@@ -71,10 +71,11 @@ function renderedText(text: string): string {
   return out + text.slice(last);
 }
 
-/** Line `i` is no prose the reader could show answer options in: code, a heading or a free rule. */
+/** Line `i` is no prose the reader could show answer options in: code, a heading, a free rule, or an
+ *  image or video line (the reader shows a medium there, tasks-reports-model.js mediaOf). */
 function apart(lines: readonly string[], i: number, code: boolean): boolean {
   const line = lines[i]!.trimEnd();
-  return code || HEADING.test(line) || ((!i || !lines[i - 1]?.trim()) && RULE.test(line));
+  return code || HEADING.test(line) || ((!i || !lines[i - 1]?.trim()) && RULE.test(line)) || mediaOf(line) !== null;
 }
 
 /** The lines of one markdown() call outside code and whether the reader shows answer options. */

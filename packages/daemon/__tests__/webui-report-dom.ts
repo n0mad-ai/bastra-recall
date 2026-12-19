@@ -80,6 +80,12 @@ export class Node_ {
       this.children.push(node);
     }
   }
+  replaceWith(node: Node_) {
+    const siblings = this.parent!.children;
+    siblings.splice(siblings.indexOf(this), 1, node);
+    node.parent = this.parent;
+    this.parent = null;
+  }
   after(node: Node_) {
     const siblings = this.parent!.children;
     siblings.splice(siblings.indexOf(this) + 1, 0, node);

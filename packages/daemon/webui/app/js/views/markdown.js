@@ -52,12 +52,14 @@ function inline(text, onLink) {
   return out;
 }
 
-/** A line of running text. */
-function paragraph(line, onLink) {
-  return h("p", null, inline(line, onLink));
+/** A line of running text: a paragraph, or the block opts.media makes of it. */
+function paragraph(line, onLink, opts) {
+  return opts?.media?.(line) ?? h("p", null, inline(line, onLink));
 }
 
-export function markdown(md, onLink) {
+/** opts.media(line): a block for a line that would be a paragraph, or null to keep the paragraph; only
+ *  the task reports pass it (an image or video line, tasks-report-media.js), every other reader not. */
+export function markdown(md, onLink, opts) {
   const out = [];
   let list = null,
     code = null,
@@ -105,7 +107,7 @@ export function markdown(md, onLink) {
     } else if (!line.trim()) list = null;
     else {
       list = null;
-      out.push(paragraph(line, onLink));
+      out.push(paragraph(line, onLink, opts));
     }
   }
   flush();

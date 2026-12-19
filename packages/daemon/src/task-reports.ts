@@ -12,7 +12,8 @@
  * read. Any report can be marked outdated (#1678): it then no longer counts as unread, sorts last
  * and shows only that state; handed-over notes on it still reach the agents.
  * List and read carry one derived state (task-report-status.ts); a report
- * may name the report it asks about (follow_up_of, a follow-up with questions).
+ * may name the report it asks about (follow_up_of, a follow-up with questions). Images and video clips
+ * the body names live beside the store (task-report-media.ts) and go once their report is gone for good.
  * Not bound to a task
  * run (executor reports are, see task-app-api.ts) and no action authority.
  * One app record next to the task snapshot; visibility follows the task
@@ -30,6 +31,8 @@ import { MAX_BODY_BYTES } from "./http-util.js";
 import { readSettings } from "./settings-file.js";
 import { parseReportUndo, REPORT_UNDO_DEFAULT } from "./task-report-undo-window.js";
 import { followUpOf, OPTION_MAX, questionCheck, reportStatus } from "./task-report-status.js";
+import { sweepReportMedia } from "./task-report-media.js";
+import { mediaNamesIn } from "../webui/app/js/sections/tasks-reports-model.js";
 
 /** Nothing piles up silently: past this the agent is told, nothing is dropped. */
 export const TASK_REPORT_LIMIT = 200;
@@ -305,16 +308,42 @@ function hasExpired(path: string, at: Clock): boolean {
 async function pruneTrash(ctx: ReportContext, at: Clock): Promise<void> {
   const path = trashPath(ctx);
   if (!hasExpired(path, at)) return;
+  let expired: TaskReport[] = [];
   try {
     await withPathLock(
       storePath(ctx),
       async () => {
-        if (hasExpired(path, at)) writeTrash(path, readTrash(path, at));
+        if (!hasExpired(path, at)) return;
+        expired = readTrashRecord(path)
+          .filter((d) => !live(d, at))
+          .map((d) => d.report);
+        writeTrash(path, readTrash(path, at));
       },
       { crossProcess: true, requireLock: true }
     );
   } catch {
     /* the next list, delete or restore tries again */
+    return;
+  }
+  await sweepMedia(ctx, expired, at);
+}
+
+/** Images and clips (task-report-media.ts) of reports gone for good leave the disk unless a report
+ * in the store or the undo trash still names them. Under the store's lock, so a report saved meanwhile
+ * is seen; an unreadable store or trash keeps every file. Never fails the call it runs in. */
+async function sweepMedia(ctx: ReportContext, released: readonly TaskReport[], at: Clock): Promise<void> {
+  const bodies = (reports: readonly TaskReport[]) => mediaNamesIn(reports.map((r) => r.body).join("\n"));
+  try {
+    await withPathLock(
+      storePath(ctx),
+      async () => {
+        const kept = [...readReports(storePath(ctx)), ...readTrashRecord(trashPath(ctx)).map((d) => d.report)];
+        await sweepReportMedia(ctx.path, bodies(kept), bodies(released), at.now);
+      },
+      { crossProcess: true, requireLock: true }
+    );
+  } catch {
+    /* the next delete or expiry tries again */
   }
 }
 
@@ -494,13 +523,18 @@ function markReport(ctx: ReportContext, principal: TaskPrincipal, raw: unknown) 
  * also when tasks.reportUndo is "off" and the report is gone at once). */
 async function deleteReport(ctx: ReportContext, principal: TaskPrincipal, id: string) {
   const at = await clock(ctx);
-  return changeReports(storePath(ctx), (reports) => {
+  // a report without undo is gone for good at once, and so are its media
+  let released: TaskReport[] = [];
+  const result = await changeReports(storePath(ctx), (reports) => {
     const index = reports.findIndex((r) => r.id === id && visible(r, principal));
     if (index < 0) throw notFound();
     const [gone] = reports.splice(index, 1);
     const kept = at.window > 0 && keepDeleted(trashPath(ctx), gone!, at);
+    if (!kept) released = [gone!];
     return { deleted: true, id, ...(kept ? { restorable_until: at.now + at.window } : {}) };
   });
+  await sweepMedia(ctx, released, at);
+  return result;
 }
 
 /** Undo a delete within its window: the report returns as it was. The report limit holds here

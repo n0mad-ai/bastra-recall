@@ -381,6 +381,7 @@ export default {
   "tk.rep.pick": "Pick a report on the left.",
   "tk.rep.new": "NEW",
   "tk.rep.toList": "← LIST",
+  "tk.rep.mediaMissing": "Media file not found",
   "tk.rep.kicker": "REPORT",
   "tk.rep.origin": "Origin",
   "tk.rep.project": "Project",

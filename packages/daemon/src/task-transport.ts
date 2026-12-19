@@ -20,6 +20,7 @@ import {
 import { MAX_BODY_BYTES, readJsonBody, sendJson } from "./http-util.js";
 import { PathLockUnavailableError } from "./path-lock.js";
 import { OWNER_UI_REPORT_OPERATIONS } from "./task-reports.js";
+import { REPORT_MEDIA_UPLOAD, uploadReportMedia } from "./task-report-media.js";
 
 const TASK_HELP: Partial<Record<TaskCrudOperation, string>> = {
   task_source_register:
@@ -234,6 +235,17 @@ async function authorizeTaskRequest(req: IncomingMessage, ctx: TaskServiceContex
   // Authenticate even invalid routes before reading a body. Loopback is no exemption.
   await authenticateTask(req.headers.authorization, ctx.authPath);
 }
+/** An image or clip for a report (task-report-media.ts): raw bytes, not JSON, behind the same checks. */
+async function uploadMedia(req: IncomingMessage, res: ServerResponse, ctx: TaskServiceContext): Promise<void> {
+  try {
+    await authorizeTaskRequest(req, ctx);
+    await uploadReportMedia(req, res, ctx.path);
+  } catch (error) {
+    if (res.headersSent) return void res.destroy();
+    const failure = taskFailure(error);
+    sendJson(res, failure.status, failure.body);
+  }
+}
 /** Matches both canonical REST and the established /api/v1/<MCP tool> route. */
 export function dispatchTaskHttp(
   req: IncomingMessage,
@@ -253,6 +265,10 @@ export function dispatchTaskHttp(
   }
   if (pathname === "/api/v1/tasks/stream") {
     void dispatchTaskStream(req, res, ctx);
+    return true;
+  }
+  if (pathname === REPORT_MEDIA_UPLOAD && method === "POST") {
+    void uploadMedia(req, res, ctx);
     return true;
   }
   void (async () => {

@@ -403,6 +403,7 @@ export default {
   "tk.rep.pick": "Links einen Bericht auswählen.",
   "tk.rep.new": "NEU",
   "tk.rep.toList": "← LISTE",
+  "tk.rep.mediaMissing": "Medium nicht gefunden",
   "tk.rep.kicker": "BERICHT",
   "tk.rep.origin": "Herkunft",
   "tk.rep.project": "Projekt",

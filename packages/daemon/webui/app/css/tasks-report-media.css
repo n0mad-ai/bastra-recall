@@ -1,0 +1,36 @@
+/* Task reports — an image or video clip on a line of its own (js/sections/tasks-report-media.js):
+ * square, framed like the reader's code block (--line-14 on --surface-tile), never wider than the
+ * text, its own height; the caption in muted text below. Same size at every text size step; the
+ * 12 px gap below matches the shell's spacing. No hover or animation of its own. */
+.tk-rep__media {
+  margin: 0 0 12px;
+}
+.tk-rep__media a {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.tk-rep__media img,
+.tk-rep__media video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line-14);
+  border-radius: 0;
+  background: var(--surface-tile);
+}
+.tk-rep__media figcaption {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+/* the file is gone: a note in the frame's place */
+.tk-rep__miss {
+  display: block;
+  padding: 12px;
+  border: 1px solid var(--line-14);
+  background: var(--surface-tile);
+  font: 12px var(--mono);
+  color: var(--muted);
+}

@@ -41,6 +41,7 @@ import { state, setState } from "../state.js";
 import { data, onData, loadReports } from "../data.js";
 import { openMemoryBrowser } from "../views/memory-browser.js";
 import { markdown } from "../views/markdown.js";
+import { mediaPass } from "./tasks-report-media.js";
 import { ago } from "../views/vault-data.js";
 import { S, emit, say, act } from "./tasks-store.js";
 import { api, fmtAt } from "./tasks-api.js";
@@ -475,8 +476,11 @@ function table(b) {
 }
 
 const follow = (id) => openMemoryBrowser("all", id);
-const bodyNodes = (text) =>
-  reportBlocks(text).flatMap((b) => (b.kind === "table" ? [table(b)] : markdown(b.text, follow)));
+const bodyNodes = (text) => {
+  // images and video clips on lines of their own (tasks-report-media.js)
+  const media = mediaPass();
+  return reportBlocks(text).flatMap((b) => (b.kind === "table" ? [table(b)] : markdown(b.text, follow, { media })));
+};
 /** Set while the reader is built: puts the cursor into the open note field. */
 let focusNote = null;
 
