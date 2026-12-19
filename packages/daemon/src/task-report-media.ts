@@ -26,10 +26,10 @@ import { tasksEnabled } from "./tasks-enabled.js";
 import { MEDIA_NAME } from "../webui/app/js/sections/tasks-reports-model.js";
 
 export const REPORT_MEDIA_UPLOAD = "/api/v1/task_report_media";
-export const REPORT_MEDIA_URL = "/ui/report-media/";
+const REPORT_MEDIA_URL = "/ui/report-media/";
 const MB = 1024 * 1024;
 export const REPORT_IMAGE_MAX_BYTES = 8 * MB;
-export const REPORT_VIDEO_MAX_BYTES = 64 * MB;
+const REPORT_VIDEO_MAX_BYTES = 64 * MB;
 export const REPORT_MEDIA_TOTAL_BYTES = 1024 * MB;
 /** How long an upload no report names yet is kept: the agent files the report after uploading. */
 export const REPORT_MEDIA_GRACE_MS = 24 * 60 * 60 * 1000;
@@ -185,7 +185,7 @@ export function byteRange(header: string | undefined, size: number): [number, nu
 }
 
 /** GET|HEAD /ui/report-media/<id> — call only after the UI session gate. */
-export async function serveReportMedia(
+async function serveReportMedia(
   req: IncomingMessage,
   res: ServerResponse,
   method: string,
