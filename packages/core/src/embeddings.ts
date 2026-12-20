@@ -102,12 +102,23 @@ export interface EmbeddingRuntimeHealth {
  *  Suche zu triggern und `related_via` zu pflegen. */
 export type EmbedListener = (id: string) => void;
 
+/** Quiet period before the first queued write of the vector file. */
+const PERSIST_QUIET_MS = 1_000;
+
+/** Minimum gap between two writes of the vector file. Override with BASTRA_EMBED_PERSIST_MIN_MS. */
+function persistMinIntervalMs(): number {
+  const raw = process.env.BASTRA_EMBED_PERSIST_MIN_MS;
+  const n = raw === undefined || raw.trim() === "" ? Number.NaN : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 300_000;
+}
+
 export class EmbeddingIndex {
   private vectors = new Map<string, Float32Array>();
   private detach?: () => void;
   private pendingQueue: Set<string> = new Set();
   private processing = false;
   private persistTimer: NodeJS.Timeout | null = null;
+  private lastPersistAt = 0;
   private embedListeners = new Set<EmbedListener>();
   /** Anzahl gerade laufender Provider-Calls (Semaphore-Counter). */
   private inFlight = 0;
@@ -354,13 +365,20 @@ export class EmbeddingIndex {
     }
   }
 
-  /** Debounced persist — viele Add-Events in Folge schreiben nur einmal raus. */
+  /**
+   * Throttled persist. The file holds every vector, so each write copies the
+   * whole index: the first change after a quiet spell goes out after a short
+   * quiet period, changes that arrive while a write is queued ride along, and
+   * the next write waits until the minimum gap since the previous one passed.
+   */
   private schedulePersist(): void {
-    if (this.persistTimer) clearTimeout(this.persistTimer);
+    if (this.persistTimer) return;
+    const gap = persistMinIntervalMs() - (Date.now() - this.lastPersistAt);
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null;
+      this.lastPersistAt = Date.now();
       void this.persist();
-    }, 1000);
+    }, Math.max(PERSIST_QUIET_MS, gap));
   }
 
   private async persist(): Promise<void> {
@@ -382,6 +400,8 @@ export class EmbeddingIndex {
       const tmp = `${this.persistPath}.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`;
       await fs.writeFile(tmp, JSON.stringify(data));
       await fs.rename(tmp, this.persistPath);
+      // The cache goes out with the vectors: both change on the same throttle.
+      await this.cache.save();
     } catch (err) {
       console.error("[bastra.embeddings] persist error:", err);
     }
@@ -397,7 +417,7 @@ export class EmbeddingIndex {
       // Cache-Eintrag löschen, damit ein späteres Re-Add tatsächlich
       // wieder embedded wird (Cache würde sonst als „fresh" einschätzen).
       if (this.cache.delete(e.id)) {
-        void this.cache.save();
+        this.schedulePersist();
       }
       return;
     }
@@ -546,7 +566,6 @@ export class EmbeddingIndex {
               this.cache.set(toEmbed[i].id, toEmbed[i].hash);
             }
             this.schedulePersist();
-            void this.cache.save();
             for (const { id } of toEmbed) {
               for (const listener of this.embedListeners) {
                 try {
