@@ -164,7 +164,7 @@ function fakeVault(notes: Array<{ id: string; title: string; summary: string; bo
   return { vault, search };
 }
 
-test("vault check: the same words match, a new fact does not, function words weigh nothing in any language", () => {
+test("vault check: the same words match, a new fact does not, function words weigh nothing in any language", async () => {
   // Filler notes that make function words common — as in any vault of that language.
   const filler = Array.from({ length: 20 }, (_, i) => ({
     id: `filler-${i}`,
@@ -181,10 +181,13 @@ test("vault check: the same words match, a new fact does not, function words wei
     },
   ]);
   const match = storedQuoteMatcher(vault, search);
-  assert.equal(match("No — staging always gets its own database, we never share it with production."), "staging-db");
-  assert.equal(match("Releases are cut from the main branch after the tracker issue is closed."), null);
+  assert.equal(
+    await match("No — staging always gets its own database, we never share it with production."),
+    "staging-db"
+  );
+  assert.equal(await match("Releases are cut from the main branch after the tracker issue is closed."), null);
   // Shares only function words with the filler notes: not stored.
-  assert.equal(match("Das ist die Regel und der Server läuft auf Port 8080"), null);
+  assert.equal(await match("Das ist die Regel und der Server läuft auf Port 8080"), null);
 });
 
 test("weightedContainment: weights decide, not the raw share of words", () => {

@@ -2,7 +2,7 @@
 import { afterFailureForTurn, situationForTurn } from "./draft-situation.js";
 import { isSystemInjectedTurn, textBeforeDraftBand } from "./system-turn.js";
 import { captureDrafts, draftFingerprint, draftId, type Draft, type DraftAfterUpdate } from "./draft-store.js";
-import type { HarvestCandidate, HarvestTurn } from "./session-harvest.js";
+import type { HarvestCandidate, HarvestTurn, StoredQuoteCheck } from "./session-harvest.js";
 import { normalizeOwnerTurn } from "./stop-transcript.js";
 
 /** Existing harvest paste and interruption boundaries, shared with the relay. */
@@ -19,7 +19,7 @@ export async function captureTypedDrafts(
   entry: { session_id: string; client?: string; harvested_upto?: number },
   now: number,
   candidates: HarvestCandidate[],
-  storedIn?: (quote: string) => string | null,
+  storedIn?: StoredQuoteCheck,
   vaultId?: string
 ): Promise<{
   count: number;
@@ -55,7 +55,7 @@ export async function captureTypedDrafts(
     const turn = turns[i];
     const text = textBeforeDraftBand(turn.content).trim();
     if (!typed(turn) || (text.match(/\p{L}/gu) ?? []).length < DRAFT_MIN_LETTERS) continue;
-    if (storedIn?.(text) != null) {
+    if ((await storedIn?.(text)) != null) {
       stored++;
       continue;
     }
