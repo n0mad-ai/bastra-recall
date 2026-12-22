@@ -18,6 +18,7 @@
  * matched — the check only drops quotes the vault already says in the same
  * words, and relaying one duplicate costs less than dropping a new fact.
  */
+import { setImmediate } from "node:timers/promises";
 import type { SearchIndex, Vault } from "@bastra-recall/core";
 import { tokens } from "./save-similarity.js";
 
@@ -26,6 +27,8 @@ export const STORED_CONTAINMENT_MIN = 0.7;
 const CANDIDATES_K = 8;
 /** Long bodies are compared on their head, like the other similarity paths. */
 const BODY_COMPARE_CHARS = 4000;
+/** Notes tokenized between two turns of the event loop, as in draft promotion. */
+const YIELD_EVERY = 32;
 
 type MemoryLike = ReturnType<Vault["list"]>[number];
 
@@ -57,15 +60,20 @@ export function weightedContainment(quote: Set<string>, inside: Set<string>, idf
  * A matcher over the vault as it is now: returns the id of a memory that
  * already holds `quote`, or null. Token sets and document frequencies are
  * built on the first call and reused for the rest of the pass.
+ *
+ * Every call searches the whole vault, and a pass makes up to two per typed turn
+ * (candidate and draft). It yields before each search, so requests wait for one
+ * search, not for the pass.
  */
-export function storedQuoteMatcher(vault: Vault, search: SearchIndex): (quote: string) => string | null {
-  let words: ReturnType<typeof vaultWords> | null = null;
-  return (quote: string): string | null => {
+export function storedQuoteMatcher(vault: Vault, search: SearchIndex): (quote: string) => Promise<string | null> {
+  let words: VaultWords | null = null;
+  return async (quote: string): Promise<string | null> => {
     const q = new Set(tokens(quote));
     if (q.size === 0) return null;
+    await setImmediate();
     const hits = search.recall([...q].join(" "), { k: CANDIDATES_K, allow_private: true });
     if (hits.length === 0) return null;
-    words ??= vaultWords(vault);
+    words ??= await vaultWordsYielding(vault);
     for (const hit of hits) {
       const inside = words.sets.get(hit.id);
       if (inside && weightedContainment(q, inside, words.idf) >= STORED_CONTAINMENT_MIN) return hit.id;
@@ -74,24 +82,44 @@ export function storedQuoteMatcher(vault: Vault, search: SearchIndex): (quote: s
   };
 }
 
-export function vaultWords(vault: Vault): {
+interface VaultWords {
   sets: Map<string, Set<string>>;
   df: Map<string, number>;
   idf: (token: string) => number;
-} {
+}
+
+function emptyWords(): VaultWords {
   const sets = new Map<string, Set<string>>();
   const df = new Map<string, number>();
-  for (const memory of vault.list()) {
-    const words = new Set(tokens(memoryText(memory)));
-    sets.set(memory.fm.id, words);
-    for (const word of words) df.set(word, (df.get(word) ?? 0) + 1);
-  }
   return { sets, df, idf: (token) => Math.log((sets.size + 1) / ((df.get(token) ?? 0) + 1)) };
 }
 
+function addWords({ sets, df }: VaultWords, memory: MemoryLike): void {
+  const words = new Set(tokens(memoryText(memory)));
+  sets.set(memory.fm.id, words);
+  for (const word of words) df.set(word, (df.get(word) ?? 0) + 1);
+}
+
+export function vaultWords(vault: Vault): VaultWords {
+  const words = emptyWords();
+  for (const memory of vault.list()) addWords(words, memory);
+  return words;
+}
+
+/** The same table for the harvest job, which shares the thread with requests. */
+async function vaultWordsYielding(vault: Vault): Promise<VaultWords> {
+  const words = emptyWords();
+  let n = 0;
+  for (const memory of vault.list()) {
+    addWords(words, memory);
+    if (++n % YIELD_EVERY === 0) await setImmediate();
+  }
+  return words;
+}
+
 /** The existing word measure for a specific note, beside semantic shadow scores. */
-export function storedQuoteScorer(vault: Vault): (quote: string, id: string) => number {
-  const words = vaultWords(vault);
+export async function storedQuoteScorer(vault: Vault): Promise<(quote: string, id: string) => number> {
+  const words = await vaultWordsYielding(vault);
   return (quote, id) => {
     const inside = words.sets.get(id);
     return inside ? weightedContainment(new Set(tokens(quote)), inside, words.idf) : 0;

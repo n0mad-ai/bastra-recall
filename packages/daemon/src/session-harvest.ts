@@ -67,6 +67,9 @@ const QUESTION_END_RE = /[?？؟]\s*$/u;
 
 export type HarvestTurn = TranscriptTurn;
 
+/** The id of a memory that already holds the quote, or null. */
+export type StoredQuoteCheck = (quote: string) => string | null | Promise<string | null>;
+
 type HarvestKind = "restated" | "correction" | "answer";
 
 export interface HarvestCandidate {
@@ -298,6 +301,21 @@ function draftHarvestProgress(entry: QueueEntry, retryTurn: number | undefined, 
   return { upto: length, at: now };
 }
 
+/** The candidates the vault does not hold yet; the ids of the others go to `storedIds`. */
+async function notStored(
+  candidates: HarvestCandidate[],
+  storedIn: StoredQuoteCheck,
+  storedIds: string[]
+): Promise<HarvestCandidate[]> {
+  const fresh: HarvestCandidate[] = [];
+  for (const c of candidates) {
+    const id = await storedIn(c.quote);
+    if (id === null) fresh.push(c);
+    else storedIds.push(id);
+  }
+  return fresh;
+}
+
 /**
  * The daemon job: harvest every booked session that has been quiet for
  * {@link HARVEST_IDLE_MS}. `loadTurns` reads and normalizes a transcript
@@ -307,7 +325,7 @@ export async function runSessionHarvest(opts: {
   loadTurns: (transcriptPath: string) => Promise<HarvestTurn[]>;
   /** The id of a memory that already holds this quote, or null (#675).
    *  Absent = no vault check. */
-  storedIn?: () => (quote: string) => string | null;
+  storedIn?: () => StoredQuoteCheck;
   vaultId?: string;
   now?: number;
 }): Promise<HarvestPassResult> {
@@ -326,7 +344,7 @@ export async function runSessionHarvest(opts: {
       );
     });
     const progress = new Map<string, { upto: number; at?: number }>();
-    let storedIn: ((quote: string) => string | null) | null = null;
+    let storedIn: StoredQuoteCheck | null = null;
     for (const e of due) {
       const previousTurn = e.harvested_upto ?? 0;
       const trigger = dueNow(e) ?? "idle";
@@ -360,13 +378,7 @@ export async function runSessionHarvest(opts: {
       const storedMemoryIds: string[] = [];
       if (candidates.length > 0 && opts.storedIn) {
         storedIn ??= opts.storedIn();
-        const matcher = storedIn;
-        const fresh = candidates.filter((c) => {
-          const id = matcher(c.quote);
-          if (id === null) return true;
-          storedMemoryIds.push(id);
-          return false;
-        });
+        const fresh = await notStored(candidates, storedIn, storedMemoryIds);
         stored = candidates.length - fresh.length;
         candidates = fresh;
       }
