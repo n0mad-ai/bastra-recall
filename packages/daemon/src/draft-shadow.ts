@@ -336,7 +336,7 @@ export async function runDraftShadow(opts: DraftShadowOptions): Promise<DraftSha
               .map(([id, vector]) => [id, new Float32Array(vector)])
           );
           const notes = new Map(opts.vault.list().map((memory) => [memory.fm.id, memory]));
-          const score = storedQuoteScorer(opts.vault);
+          const score = await storedQuoteScorer(opts.vault);
           for (const id of pendingVault) {
             const draft = byId.get(id),
               entry = cache.entries.get(id);
