@@ -374,11 +374,14 @@ export class EmbeddingIndex {
   private schedulePersist(): void {
     if (this.persistTimer) return;
     const gap = persistMinIntervalMs() - (Date.now() - this.lastPersistAt);
-    this.persistTimer = setTimeout(() => {
-      this.persistTimer = null;
-      this.lastPersistAt = Date.now();
-      void this.persist();
-    }, Math.max(PERSIST_QUIET_MS, gap));
+    this.persistTimer = setTimeout(
+      () => {
+        this.persistTimer = null;
+        this.lastPersistAt = Date.now();
+        void this.persist();
+      },
+      Math.max(PERSIST_QUIET_MS, gap)
+    );
   }
 
   private async persist(): Promise<void> {
