@@ -628,6 +628,28 @@ All three work without a terminal.
 
 **Switching it off.** `BASTRA_UPDATE_CHECK=off` silences the notice at the session start, after CLI commands (the catch-up question and the dim line) and at the end of `bastra update`; so does `bastra config set update.mode off`. `bastra models dismiss <recommendation>` silences one recommendation. `bastra models` always shows it, whatever is switched off.
 
+### Which device Ollama computes on
+
+The Ollama server picks the device, not Bastra: the variables below belong to the environment of the Ollama server, and Bastra has no setting for this.
+
+| I want | Set on the Ollama server |
+|---|---|
+| the processor only | `CUDA_VISIBLE_DEVICES=-1`, `ROCR_VISIBLE_DEVICES=-1` (Windows: `HIP_VISIBLE_DEVICES=-1`) and `OLLAMA_VULKAN=0` |
+| a discrete NVIDIA card | `CUDA_VISIBLE_DEVICES=<UUID>`, the UUID from `nvidia-smi -L`; with an integrated GPU beside it also `OLLAMA_VULKAN=0` |
+| a discrete AMD card | with ROCm `ROCR_VISIBLE_DEVICES=<UUID>`, from `rocminfo` (Windows: `HIP_VISIBLE_DEVICES=<number>`); a card that runs through Vulkan `GGML_VK_VISIBLE_DEVICES=<number>` |
+| the integrated GPU | `GGML_VK_VISIBLE_DEVICES=<its number>`, and hide the discrete card: `CUDA_VISIBLE_DEVICES=-1` (NVIDIA), `ROCR_VISIBLE_DEVICES=-1` (AMD) or on Windows `HIP_VISIBLE_DEVICES=-1` (AMD) |
+| the discrete card, because the integrated GPU is unstable under Vulkan | `GGML_VK_VISIBLE_DEVICES=<number of the discrete card>`, for example `1` when it is `Vulkan1` |
+
+`CUDA_VISIBLE_DEVICES` is for NVIDIA, `ROCR_VISIBLE_DEVICES` for AMD with ROCm on Linux, `HIP_VISIBLE_DEVICES` for AMD with ROCm on Windows, `GGML_VK_VISIBLE_DEVICES` for any card that runs through Vulkan. `-1` removes that kind of device; `OLLAMA_VULKAN=0` turns Vulkan off. The numbers of cards can change, so a UUID is the safer choice where there is one. Details: [Ollama, hardware support](https://docs.ollama.com/gpu).
+
+Where to set them ([Ollama FAQ](https://docs.ollama.com/faq)):
+
+- **Linux with systemd:** `systemctl edit ollama.service`, then under `[Service]` one line per variable, such as `Environment="CUDA_VISIBLE_DEVICES=-1"`; afterwards `systemctl daemon-reload` and `systemctl restart ollama`.
+- **macOS:** `launchctl setenv NAME value`, then restart the Ollama app. Macs compute through Metal, so the table above is for Linux and Windows.
+- **Windows:** quit Ollama from the taskbar, add the variable under *Edit environment variables for your account*, then start Ollama again.
+
+To check, run a search and then `ollama ps`: the PROCESSOR column says `100% GPU`, `100% CPU` or how the model is split.
+
 ### Battery mode — keep background Ollama work off the battery (macOS)
 
 Opt-in, off by default: `bastra config set battery.saver on` (or
@@ -1342,6 +1364,28 @@ Alle drei funktionieren ohne Terminal.
 **Mit gesetztem `BASTRA_EXPAND_MODEL` oder `BASTRA_RERANK_MODEL`.** Du bekommst den Hinweis ebenfalls. Er nennt die Variable und sagt, dass sie die gespeicherte Wahl überstimmt: ein Wechsel speichert das neue Modell, aber die Variable gewinnt weiter, bis du sie entfernst und den Daemon neu startest. Nennt die Variable bereits ein Modell der aktiven Empfehlung, gibt es keinen Hinweis. Der Hinweis beim Sitzungsstart des Agenten zeigt dein aktuelles Modell nur, wenn es ein schlichter Modell-Tag ist (Buchstaben, Ziffern und `. _ - : /`); alles andere erscheint als „a custom model“, und die Variable wird ohne ihren Wert genannt.
 
 **Abschalten.** `BASTRA_UPDATE_CHECK=off` lässt den Hinweis beim Sitzungsstart, nach CLI-Befehlen (Nachhol-Abfrage und gedimmte Zeile) und am Ende von `bastra update` verstummen; `bastra config set update.mode off` ebenso. `bastra models dismiss <empfehlung>` stellt eine einzelne Empfehlung ab. `bastra models` zeigt sie immer, egal was abgeschaltet ist.
+
+### Auf welchem Gerät Ollama rechnet
+
+Das Gerät wählt der Ollama-Server, nicht Bastra: Die folgenden Variablen gehören in die Umgebung des Ollama-Servers, eine Bastra-Einstellung gibt es dafür nicht.
+
+| Ich möchte | Am Ollama-Server setzen |
+|---|---|
+| nur den Prozessor | `CUDA_VISIBLE_DEVICES=-1`, `ROCR_VISIBLE_DEVICES=-1` (Windows: `HIP_VISIBLE_DEVICES=-1`) und `OLLAMA_VULKAN=0` |
+| eine separate NVIDIA-Karte | `CUDA_VISIBLE_DEVICES=<UUID>`, die UUID aus `nvidia-smi -L`; mit einer integrierten GPU daneben zusätzlich `OLLAMA_VULKAN=0` |
+| eine separate AMD-Karte | mit ROCm `ROCR_VISIBLE_DEVICES=<UUID>`, aus `rocminfo` (Windows: `HIP_VISIBLE_DEVICES=<Nummer>`); eine Karte, die über Vulkan läuft, `GGML_VK_VISIBLE_DEVICES=<Nummer>` |
+| die integrierte GPU | `GGML_VK_VISIBLE_DEVICES=<ihre Nummer>`, und die separate Karte ausblenden: `CUDA_VISIBLE_DEVICES=-1` (NVIDIA), `ROCR_VISIBLE_DEVICES=-1` (AMD) oder unter Windows `HIP_VISIBLE_DEVICES=-1` (AMD) |
+| die separate Karte, weil die integrierte GPU unter Vulkan instabil ist | `GGML_VK_VISIBLE_DEVICES=<Nummer der separaten Karte>`, zum Beispiel `1`, wenn sie `Vulkan1` ist |
+
+`CUDA_VISIBLE_DEVICES` gilt für NVIDIA, `ROCR_VISIBLE_DEVICES` für AMD mit ROCm unter Linux, `HIP_VISIBLE_DEVICES` für AMD mit ROCm unter Windows, `GGML_VK_VISIBLE_DEVICES` für jede Karte, die über Vulkan läuft. `-1` nimmt diese Art von Gerät heraus; `OLLAMA_VULKAN=0` schaltet Vulkan ab. Die Nummern der Karten können sich ändern, eine UUID ist deshalb die sicherere Wahl, wo es sie gibt. Einzelheiten: [Ollama, Hardware-Unterstützung](https://docs.ollama.com/gpu).
+
+Wo sie gesetzt werden ([Ollama-FAQ](https://docs.ollama.com/faq)):
+
+- **Linux mit systemd:** `systemctl edit ollama.service`, dann unter `[Service]` eine Zeile je Variable, etwa `Environment="CUDA_VISIBLE_DEVICES=-1"`; danach `systemctl daemon-reload` und `systemctl restart ollama`.
+- **macOS:** `launchctl setenv NAME Wert`, dann die Ollama-App neu starten. Macs rechnen über Metal, die Tabelle oben gilt also für Linux und Windows.
+- **Windows:** Ollama über die Taskleiste beenden, die Variable unter *Umgebungsvariablen für dieses Konto bearbeiten* anlegen, dann Ollama wieder starten.
+
+Zum Prüfen eine Suche ausführen und danach `ollama ps`: Die Spalte PROCESSOR nennt `100% GPU`, `100% CPU` oder die Aufteilung des Modells.
 
 ### Akkumodus — Ollama-Hintergrundarbeit nicht auf dem Akku (macOS)
 
