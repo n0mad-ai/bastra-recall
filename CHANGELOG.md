@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Embeddings: `BASTRA_VECTOR_DB=1` keeps the vectors as rows of
+  `<vault>/.bastra/vectors.db`. A changed memory writes its own row instead of
+  both JSON files. `/health` has a new field `vector_store`. Off by default.
 - Drafts: `BASTRA_DRAFT_PROMOTE_PROBE=0` skips the dry-run promotion pass while
   automatic promotion is off. On a large vault that pass re-read every note
   after each change. The default is unchanged (#1800, contributed by

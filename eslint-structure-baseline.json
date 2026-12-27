@@ -444,7 +444,7 @@
     "[\"packages/eval/code-roi/v2/test-runner.mjs\",\"[\\\"function:detectRunner\\\"]\",\"complexity\"]": 22,
     "[\"packages/eval/code-roi/v2/test-runner.mjs\",\"[\\\"function:parseJsonReport\\\"]\",\"complexity\"]": 24,
     "[\"packages/eval/src/absence-honesty.ts\",\"[\\\"function:main\\\"]\",\"complexity\"]": 29,
-    "[\"packages/eval/src/band-occupancy.ts\",\"[\\\"function:main\\\"]\",\"complexity\"]": 40,
+    "[\"packages/eval/src/band-occupancy.ts\",\"[\\\"function:main\\\"]\",\"complexity\"]": 39,
     "[\"packages/eval/src/bm25-expansion.ts\",\"[\\\"function:collectPrompts\\\"]\",\"complexity\"]": 18,
     "[\"packages/eval/src/bm25-expansion.ts\",\"[\\\"function:main\\\"]\",\"complexity\"]": 18,
     "[\"packages/eval/src/candidate-union.ts\",\"[\\\"function:collectPrompts\\\"]\",\"complexity\"]": 22,

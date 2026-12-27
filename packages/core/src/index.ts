@@ -264,6 +264,7 @@ export type {
 } from "./embeddings.js";
 export { PROVIDER_COLD_LOAD_MS } from "./embeddings.js";
 
+export { copyVectors } from "./vector-store.js";
 export { EmbedCache, embedBody, hashEmbedContent } from "./embed-cache.js";
 export type { EmbedCacheEntry, EmbedCacheFile } from "./embed-cache.js";
 

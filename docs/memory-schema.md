@@ -34,7 +34,7 @@ Current write routing:
 
 Legacy flat vaults still load because scanning is recursive and does not require files to be under those folders.
 
-The active text index is in-memory MiniSearch/BM25. Optional embeddings are stored at `<vault>/.bastra/embeddings.json`. Audit logs and trash are stored under `<vault>/.bastra/`.
+The active text index is in-memory MiniSearch/BM25. Optional embeddings are stored at `<vault>/.bastra/embeddings.json`, or in `vectors.db` beside it with `BASTRA_VECTOR_DB=1`. Audit logs and trash are stored under `<vault>/.bastra/`.
 
 ### Rulebook metadata (additive)
 
@@ -738,7 +738,7 @@ Aktuelles Schreib-Routing:
 
 Alte flache Vaults werden weiterhin geladen, weil der Scan rekursiv ist und nicht verlangt, dass Dateien in diesen Ordnern liegen.
 
-Der aktive Textindex ist MiniSearch/BM25 im Arbeitsspeicher. Optionale Embeddings liegen unter `<vault>/.bastra/embeddings.json`. Audit-Logs und Papierkorb liegen unter `<vault>/.bastra/`.
+Der aktive Textindex ist MiniSearch/BM25 im Arbeitsspeicher. Optionale Embeddings liegen unter `<vault>/.bastra/embeddings.json`, mit `BASTRA_VECTOR_DB=1` daneben in `vectors.db`. Audit-Logs und Papierkorb liegen unter `<vault>/.bastra/`.
 
 ### Minimales Frontmatter
 

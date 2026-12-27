@@ -29,7 +29,7 @@
  *   BASTRA_CUE_OVERWRITE=1       vorhandene Zieldatei ersetzen
  *   BASTRA_CUE_DRY_RUN=1         nichts schreiben, nur berichten
  */
-import { appendFile, access, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -43,6 +43,7 @@ import {
   CUE_GENERATOR_VERSION,
   CUE_PROMPT_VERSION,
   type CueSelfTest,
+  copyVectors,
 } from "@bastra-recall/core";
 import { ollamaChat } from "../src/learned-recall/reranker.js";
 import { resolveGenerationModel } from "../src/settings.js";
@@ -113,8 +114,7 @@ async function attachVectors(vault: Vault, search: SearchIndex): Promise<{ clean
   const persistPath = join(tmpRoot, "embeddings.json");
   const removeTmp = (): Promise<void> => rm(tmpRoot, { recursive: true, force: true });
 
-  const production = join(vault.root, ".bastra", "embeddings.json");
-  if (await exists(production)) await copyFile(production, persistPath);
+  await copyVectors(vault.root, persistPath);
 
   // EmbeddingIndex.start() schluckt Provider-Fehler und versucht es weiter;
   // ein unerreichbarer Provider zeigte sich sonst erst als Timeout.

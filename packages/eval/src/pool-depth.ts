@@ -19,7 +19,7 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { Vault, SearchIndex, EmbeddingIndex, OllamaEmbeddingProvider } from "@bastra-recall/core";
+import { copyVectors, Vault, SearchIndex, EmbeddingIndex, OllamaEmbeddingProvider } from "@bastra-recall/core";
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
@@ -33,14 +33,6 @@ async function main(): Promise<void> {
   const outPath = arg("--out", "");
   if (!vaultRoot || !casesPath) {
     console.error("FATAL: set BASTRA_VAULT_PATH (or --vault) and --cases <file>");
-    process.exit(2);
-  }
-  const embSrc = path.join(vaultRoot, ".bastra", "embeddings.json");
-  if (!(await fs.stat(embSrc).catch(() => null))) {
-    console.error(
-      `FATAL: ${embSrc} not found — this harness reads the vectors a daemon already built. ` +
-        "Run the daemon once on this vault, or use absence-honesty.ts, which seeds them itself."
-    );
     process.exit(2);
   }
   const cases = JSON.parse(await fs.readFile(casesPath, "utf8")) as { gold: string; query: string }[];
@@ -58,7 +50,13 @@ async function main(): Promise<void> {
   // backfills, both of which persist. The vault is an input here, not a target.
   const work = await fs.mkdtemp(path.join(os.tmpdir(), "pool-depth-"));
   const embWork = path.join(work, "embeddings.json");
-  await fs.copyFile(embSrc, embWork);
+  if (!(await copyVectors(vaultRoot, embWork))) {
+    console.error(
+      `FATAL: no vectors in ${vaultRoot} — this harness reads the ones a daemon already built. ` +
+        "Run the daemon once on this vault, or use absence-honesty.ts, which seeds them itself."
+    );
+    process.exit(2);
+  }
   const emb = new EmbeddingIndex(vault, provider, embWork, path.join(work, "cache.json"));
   await emb.start();
   search.useEmbeddings(emb);

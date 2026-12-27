@@ -39,7 +39,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -57,6 +57,7 @@ import {
   type RecallDecisionHit,
   type RecallHit,
   type StageListener,
+  copyVectors,
 } from "@bastra-recall/core";
 import { datasetHash, loadGoldFiles, unknownGoldIds } from "./goldset-dataset.js";
 import {
@@ -308,13 +309,10 @@ export async function attachHybrid(
   // production store, never the store itself.
   let hadStore = false;
   try {
-    await copyFile(join(vaultPath, ".bastra", "embeddings.json"), persistPath);
-    hadStore = true;
+    hadStore = await copyVectors(vaultPath, persistPath);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
-      await cleanup();
-      throw e;
-    }
+    await cleanup();
+    throw e;
   }
   // Probe first: EmbeddingIndex.start() swallows provider failures and retries,
   // so an unreachable provider would surface as a fifteen-minute hang.

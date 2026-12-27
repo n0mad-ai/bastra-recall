@@ -23,7 +23,15 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { Vault, SearchIndex, EmbeddingIndex, OllamaEmbeddingProvider, RRF_K, RRF_SCALE } from "@bastra-recall/core";
+import {
+  copyVectors,
+  Vault,
+  SearchIndex,
+  EmbeddingIndex,
+  OllamaEmbeddingProvider,
+  RRF_K,
+  RRF_SCALE,
+} from "@bastra-recall/core";
 
 /** Same semantics as `daemon/src/env.ts`, replicated because `@bastra-recall/eval`
  *  depends on `core` only — pulling in `daemon` for two numbers is the larger
@@ -85,7 +93,7 @@ async function main(): Promise<void> {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), "band-occupancy-"));
 
   let vaultRoot = (process.env.BASTRA_VAULT_PATH ?? arg("--vault", "")).replace(/^~/, os.homedir());
-  let embSeed: string | null = null;
+  const embWork = path.join(work, "embeddings.json");
   if (corpusDir) {
     // Vault build copied from rrf-k-beir.ts, so both harnesses measure the same
     // documents the same way. No recall_when: a public corpus has no
@@ -117,9 +125,9 @@ async function main(): Promise<void> {
       console.error("FATAL: set BASTRA_VAULT_PATH (or --vault), or pass --corpus <beir dir>");
       process.exit(2);
     }
-    embSeed = path.join(vaultRoot, ".bastra", "embeddings.json");
-    if (!(await fs.stat(embSeed).catch(() => null))) {
-      console.error(`FATAL: ${embSeed} not found — run the daemon once on this vault first.`);
+    // Same discipline as pool-depth.ts: work off a COPY, the vault is an input.
+    if (!(await copyVectors(vaultRoot, embWork))) {
+      console.error(`FATAL: no vectors in ${vaultRoot} — run the daemon once on this vault first.`);
       process.exit(2);
     }
   }
@@ -133,9 +141,6 @@ async function main(): Promise<void> {
     model: process.env.BASTRA_EMBEDDING_MODEL ?? "embeddinggemma",
     keepAlive: "10m",
   });
-  // Same discipline as pool-depth.ts: work off a COPY, the vault is an input.
-  const embWork = path.join(work, "embeddings.json");
-  if (embSeed) await fs.copyFile(embSeed, embWork);
   const emb = new EmbeddingIndex(vault, provider, embWork, path.join(work, "cache.json"));
   await emb.start();
   // start() kicks the backfill off without awaiting it (same trap rrf-k-beir.ts
