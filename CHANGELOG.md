@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Search: `BASTRA_EMBED_BYTE_SCAN=1` compares one byte per number in WebAssembly
+  SIMD first and scores only the best vectors exactly. Off by default.
 - Drafts: `BASTRA_DRAFT_PROMOTE_PROBE=0` skips the dry-run promotion pass while
   automatic promotion is off. On a large vault that pass re-read every note
   after each change. The default is unchanged (#1800, contributed by
