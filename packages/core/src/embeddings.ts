@@ -27,6 +27,7 @@ import type { EmbeddingProvider } from "./embedding-providers.js";
 import { PROVIDER_COLD_LOAD_MS } from "./embedding-providers.js";
 export { OpenAIEmbeddingProvider, OllamaEmbeddingProvider, PROVIDER_COLD_LOAD_MS } from "./embedding-providers.js";
 import { ensureVaultDir } from "./vault-root-guard.js";
+import { ByteScan, byteScanEnabled } from "./byte-scan.js";
 export type { EmbeddingProvider, EmbedWithMeta } from "./embedding-providers.js";
 
 // ─── Tunables (env-overridable für load-tests / large-vault-bursts) ──
@@ -114,6 +115,8 @@ function persistMinIntervalMs(): number {
 
 export class EmbeddingIndex {
   private vectors = new Map<string, Float32Array>();
+  /** Set by BASTRA_EMBED_BYTE_SCAN. */
+  private readonly byteScan = byteScanEnabled() ? new ByteScan() : null;
   private detach?: () => void;
   private pendingQueue: Set<string> = new Set();
   private processing = false;
@@ -290,7 +293,7 @@ export class EmbeddingIndex {
       return { outcome: "error", hits: [], providerLoadMs: null, coldStartObserved: false };
     }
     const hits: EmbeddingHit[] = [];
-    for (const [id, v] of this.vectors) {
+    for (const [id, v] of this.byteScan?.candidates(q, k, this.vectors) ?? this.vectors) {
       hits.push({ id, score: cosine(q, v) });
     }
     hits.sort((a, b) => b.score - a.score);
