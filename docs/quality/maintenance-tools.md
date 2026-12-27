@@ -24,6 +24,7 @@ These scripts are retained as manual entry points for maintainers. Use a dedicat
 | `BASTRA_STOP_HOOK_TIMEOUT_MS` | 1,000 | Stop-hook time budget in milliseconds. |
 | `BASTRA_EMBED_MAX_CONCURRENT` | 2 | Maximum number of concurrent embedding batches. |
 | `BASTRA_EMBED_BYTE_SCAN` | off | Compares one byte per number first and scores only the best vectors exactly. |
+| `BASTRA_VECTOR_DB` | off | Keeps the vectors as rows of `<vault>/.bastra/vectors.db`; a changed memory writes its own row. Not for a cloud-synced vault. When it is unset, a `vectors.db` without `embeddings.json` beside it stays in use; `0` goes back to `embeddings.json`. |
 | `BASTRA_RELATED_TOP_N` | 5 | Number of candidates for automatic related-note links. |
 | `BASTRA_RELATED_THRESHOLD` | 0.7 | Minimum similarity for automatic related-note links. |
 | `BASTRA_AUTO_RELATED` | enabled | Controls automatic related-note linking. |
@@ -51,7 +52,7 @@ Diese Skripte bleiben als manuell aufrufbare Wartungswerkzeuge erhalten. Verwend
 
 ### Erweiterte Umgebungsvariablen
 
-Für die Standardwerte gilt die Tabelle oben. `BASTRA_ACTED_ON_WINDOW_MS` setzt das Messfenster zwischen einem Hinweis und seiner späteren Nutzung. `BASTRA_REANNOUNCE_MS` begrenzt, wie schnell derselbe Hinweis erneut erscheint. `BASTRA_MCP_VECTOR_DEADLINE_MS` und `BASTRA_STOP_HOOK_TIMEOUT_MS` legen die Wartezeit für semantische Treffer im MCP-Forwarder und für den Stop-Hook in Millisekunden fest. `BASTRA_EMBED_MAX_CONCURRENT` begrenzt gleichzeitig laufende Embedding-Pakete. `BASTRA_EMBED_BYTE_SCAN` vergleicht zuerst ein Byte je Zahl und bewertet nur die besten Vektoren exakt.
+Für die Standardwerte gilt die Tabelle oben. `BASTRA_ACTED_ON_WINDOW_MS` setzt das Messfenster zwischen einem Hinweis und seiner späteren Nutzung. `BASTRA_REANNOUNCE_MS` begrenzt, wie schnell derselbe Hinweis erneut erscheint. `BASTRA_MCP_VECTOR_DEADLINE_MS` und `BASTRA_STOP_HOOK_TIMEOUT_MS` legen die Wartezeit für semantische Treffer im MCP-Forwarder und für den Stop-Hook in Millisekunden fest. `BASTRA_EMBED_MAX_CONCURRENT` begrenzt gleichzeitig laufende Embedding-Pakete. `BASTRA_EMBED_BYTE_SCAN` vergleicht zuerst ein Byte je Zahl und bewertet nur die besten Vektoren exakt. `BASTRA_VECTOR_DB` hält die Vektoren als Zeilen in `<vault>/.bastra/vectors.db`, ein geändertes Memory schreibt nur seine Zeile; nicht für einen Vault im Cloud-Ordner. Ohne die Variable bleibt eine `vectors.db` ohne `embeddings.json` daneben in Gebrauch, `0` führt zu `embeddings.json` zurück.
 
 `BASTRA_RELATED_TOP_N`, `BASTRA_RELATED_THRESHOLD` und `BASTRA_AUTO_RELATED` steuern Anzahl, Mindestähnlichkeit und Aktivierung automatischer Querverweise. `BASTRA_CLAIMED_TWICE_LIMIT` begrenzt die Zahl der im Vault-Bericht angezeigten doppelten Ansprüche. `BASTRA_BANTER_LANG` stellt Hinweistexte mit `de` auf Deutsch. `BASTRA_CHAT_SESSIONS_PATH` setzt das Verzeichnis für lokale Chat-Registrierungen.
 

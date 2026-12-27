@@ -170,6 +170,11 @@ export class EmbedCache {
     });
   }
 
+  /** Puts back an entry that is stored elsewhere (vector-store.ts). */
+  restore(id: string, entry: EmbedCacheEntry): void {
+    this.entries.set(id, entry);
+  }
+
   /** Eintrag löschen — z.B. wenn ein Memory aus dem Vault entfernt wird. */
   delete(id: string): boolean {
     return this.entries.delete(id);

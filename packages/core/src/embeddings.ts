@@ -4,7 +4,8 @@
  *
  * Provider: aktuell OpenAI text-embedding-3-small (1536 Dim, ~$0.02/1M tok).
  * Vector-Storage: Map<id, Float32Array> in memory + JSON-Persistenz auf Disk
- * (base64-encoded bytes, vault-relativer Pfad `<vault>/.bastra/embeddings.json`).
+ * (base64-encoded bytes, vault-relativer Pfad `<vault>/.bastra/embeddings.json`),
+ * or with BASTRA_VECTOR_DB one SQLite row per memory (vector-store.ts).
  *
  * Lifecycle:
  * - start(): load() persisted vectors, subscribe to vault events, queue
@@ -28,6 +29,7 @@ import { PROVIDER_COLD_LOAD_MS } from "./embedding-providers.js";
 export { OpenAIEmbeddingProvider, OllamaEmbeddingProvider, PROVIDER_COLD_LOAD_MS } from "./embedding-providers.js";
 import { ensureVaultDir } from "./vault-root-guard.js";
 import { ByteScan, byteScanEnabled } from "./byte-scan.js";
+import { moveAside, vectorDbPath, VectorStore } from "./vector-store.js";
 export type { EmbeddingProvider, EmbedWithMeta } from "./embedding-providers.js";
 
 // ─── Tunables (env-overridable für load-tests / large-vault-bursts) ──
@@ -94,6 +96,8 @@ export interface EmbeddingRuntimeHealth {
    *  sieht seinen eigenen Fehler als „schon vorher da". Der Zähler ist die
    *  Kante, der Timestamp bleibt die Anzeige. */
   errorCount: number;
+  /** Where the vectors are kept, and why the last write did not get there (null = it did). */
+  store?: { kind: "json" | "sqlite"; rows: number; last_error: string | null; last_error_at: string | null };
 }
 
 // ─── Embedding Index ─────────────────────────────────────────────
@@ -103,25 +107,33 @@ export interface EmbeddingRuntimeHealth {
  *  Suche zu triggern und `related_via` zu pflegen. */
 export type EmbedListener = (id: string) => void;
 
-/** Quiet period before the first queued write of the vector file. */
+/** Quiet period before the vectors are written. */
 const PERSIST_QUIET_MS = 1_000;
 
-/** Minimum gap between two writes of the vector file. Override with BASTRA_EMBED_PERSIST_MIN_MS. */
+/** Minimum gap between two writes of the JSON files. Override with BASTRA_EMBED_PERSIST_MIN_MS. */
 function persistMinIntervalMs(): number {
   const raw = process.env.BASTRA_EMBED_PERSIST_MIN_MS;
   const n = raw === undefined || raw.trim() === "" ? Number.NaN : Number(raw);
   return Number.isFinite(n) && n >= 0 ? n : 300_000;
 }
 
+/** Pause before a failed write to the vector database is tried again. */
+const PERSIST_RETRY_MS = 5_000;
+
 export class EmbeddingIndex {
   private vectors = new Map<string, Float32Array>();
   /** Set by BASTRA_EMBED_BYTE_SCAN. */
   private readonly byteScan = byteScanEnabled() ? new ByteScan() : null;
+  /** Set by BASTRA_VECTOR_DB: holds the vectors and their hashes instead of persistPath and the cache file. */
+  private readonly store: VectorStore | null;
   private detach?: () => void;
   private pendingQueue: Set<string> = new Set();
   private processing = false;
   private persistTimer: NodeJS.Timeout | null = null;
   private lastPersistAt = 0;
+  /** Vectors in the JSON file after the last load or write; the database counts its own rows. */
+  private jsonRows = 0;
+  private storeError: { message: string; at: string } | null = null;
   private embedListeners = new Set<EmbedListener>();
   /** Anzahl gerade laufender Provider-Calls (Semaphore-Counter). */
   private inFlight = 0;
@@ -144,17 +156,22 @@ export class EmbeddingIndex {
     private readonly vault: Vault,
     private readonly provider: EmbeddingProvider,
     private readonly persistPath: string,
-    cachePath?: string
-  ) {
     // Cache liegt neben persistPath: `<vault>/.bastra/embed-cache.json`
-    const resolvedCachePath = cachePath ?? path.join(path.dirname(persistPath), "embed-cache.json");
-    this.cache = new EmbedCache(vault.root, resolvedCachePath, provider.id, provider.dim);
+    private readonly cachePath: string = path.join(path.dirname(persistPath), "embed-cache.json")
+  ) {
+    this.cache = new EmbedCache(vault.root, cachePath, provider.id, provider.dim);
+    const dbPath = vectorDbPath(persistPath);
+    this.store = dbPath ? new VectorStore(vault.root, dbPath, provider) : null;
   }
 
   /** Lädt persistierte Vectors, subscribed an vault.on, backfillt fehlende. */
   async start(): Promise<void> {
-    await this.load();
-    await this.cache.load();
+    if (this.store) {
+      await this.loadStore(this.store);
+    } else {
+      await this.load();
+      await this.cache.load();
+    }
     // #240/A8: prune vectors whose memory no longer exists. Only the LIVE
     // remove-event drops a vector, so everything deleted while the daemon was
     // down stayed in the index forever. Orphans are ranked before the
@@ -210,6 +227,9 @@ export class EmbeddingIndex {
         console.error(`[bastra.embeddings] final persist failed: ${(err as Error).message}`);
       }
     }
+    await this.store
+      ?.close()
+      .catch((err: unknown) => console.error("[bastra.embeddings] vector database close error:", err));
   }
 
   /** Subscribe für post-embed events. Liefert eine `unsubscribe`-Funktion. */
@@ -358,6 +378,7 @@ export class EmbeddingIndex {
         const f32 = new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
         this.vectors.set(id, f32);
       }
+      this.jsonRows = this.vectors.size;
       console.error(`[bastra.embeddings] loaded ${this.vectors.size} vectors`);
     } catch (err) {
       // file existiert nicht oder defekt — start fresh
@@ -368,26 +389,56 @@ export class EmbeddingIndex {
     }
   }
 
+  /** The vectors from the store. An empty one takes over the files used before it; those are then moved aside. */
+  private async loadStore(store: VectorStore): Promise<void> {
+    try {
+      this.vectors = await store.load(this.cache);
+      if (this.vectors.size === 0) {
+        await this.load();
+        await this.cache.load();
+        if (this.vectors.size === 0) return;
+        await store.save(this.vectors, this.cache);
+      }
+      console.error(`[bastra.embeddings] ${this.vectors.size} vectors in the vector database`);
+      for (const file of [this.persistPath, this.cachePath]) await moveAside(file, "pre-db");
+    } catch (err) {
+      this.noteStoreError(err);
+    }
+  }
+
   /**
-   * Throttled persist. The file holds every vector, so each write copies the
-   * whole index: the first change after a quiet spell goes out after a short
+   * Throttled persist. The JSON files hold every vector, so each write copies
+   * the whole index: the first change after a quiet spell goes out after a short
    * quiet period, changes that arrive while a write is queued ride along, and
    * the next write waits until the minimum gap since the previous one passed.
+   * The store writes changed rows only and needs no gap; `wait` is longer after a failure.
    */
-  private schedulePersist(): void {
+  private schedulePersist(wait = PERSIST_QUIET_MS): void {
     if (this.persistTimer) return;
-    const gap = persistMinIntervalMs() - (Date.now() - this.lastPersistAt);
+    const gap = this.store ? 0 : persistMinIntervalMs() - (Date.now() - this.lastPersistAt);
     this.persistTimer = setTimeout(
       () => {
         this.persistTimer = null;
         this.lastPersistAt = Date.now();
         void this.persist();
       },
-      Math.max(PERSIST_QUIET_MS, gap)
+      Math.max(wait, gap)
     );
   }
 
   private async persist(): Promise<void> {
+    if (this.store) {
+      try {
+        await this.store.save(this.vectors, this.cache);
+        this.storeError = null;
+      } catch (err) {
+        this.noteStoreError(err);
+        if (this.detach) this.schedulePersist(PERSIST_RETRY_MS);
+      }
+      // A batch that ended after stop() opened the store again.
+      if (!this.detach) await this.store.close();
+      return;
+    }
     const vectors: Record<string, string> = {};
     for (const [id, v] of this.vectors) {
       const buf = Buffer.from(v.buffer, v.byteOffset, v.byteLength);
@@ -406,11 +457,20 @@ export class EmbeddingIndex {
       const tmp = `${this.persistPath}.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`;
       await fs.writeFile(tmp, JSON.stringify(data));
       await fs.rename(tmp, this.persistPath);
+      this.jsonRows = Object.keys(vectors).length;
+      this.storeError = null;
       // The cache goes out with the vectors: both change on the same throttle.
       await this.cache.save();
     } catch (err) {
-      console.error("[bastra.embeddings] persist error:", err);
+      this.noteStoreError(err);
     }
+  }
+
+  /** Keeps the failure for /health and logs it once, not on every retry. */
+  private noteStoreError(err: unknown): void {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message !== this.storeError?.message) console.error("[bastra.embeddings] persist error:", err);
+    this.storeError = { message, at: new Date().toISOString() };
   }
 
   // ─── event handler ───────────────────────────────────────────
@@ -477,6 +537,12 @@ export class EmbeddingIndex {
       lastErrorAt: this.lastErrorAt,
       lastOkAt: this.lastOkAt,
       errorCount: this.errorCount,
+      store: {
+        kind: this.store ? "sqlite" : "json",
+        rows: this.store?.rows() ?? this.jsonRows,
+        last_error: this.storeError?.message ?? null,
+        last_error_at: this.storeError?.at ?? null,
+      },
     };
   }
 

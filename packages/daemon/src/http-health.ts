@@ -64,6 +64,11 @@ export interface HealthDeps {
   proPreview?: boolean;
 }
 
+/** Which store holds the vectors, how many, and the last failed write. */
+function vectorStore(rt: EmbeddingRuntimeHealth | null): Record<string, unknown> {
+  return rt?.store ? { vector_store: rt.store } : {};
+}
+
 export function buildHealthPayload(deps: HealthDeps): Record<string, unknown> {
   const updateState = deps.updateState();
   // Runtime-degradation (#92): boot config said ON, but the last provider call
@@ -109,6 +114,7 @@ export function buildHealthPayload(deps: HealthDeps): Record<string, unknown> {
     embedding_source: deps.embedding.source,
     ...(degraded ? { embedding_error: rt.lastError } : {}),
     ...(breaker ? { embedding_breaker: breaker } : {}),
+    ...vectorStore(rt),
     // A background model the user never switched on by name: turning on
     // Ollama embeddings starts it. doctor reads this to say so.
     ...(deps.triggerExpand ? { trigger_expand: deps.triggerExpand() } : {}),

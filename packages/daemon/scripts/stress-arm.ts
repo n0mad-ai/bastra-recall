@@ -6,10 +6,10 @@
  * silent arm fallback". Everything about which engine legs are live lives
  * here; the harness only asks for a `Recaller`.
  */
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Vault, SearchIndex, EmbeddingIndex, OllamaEmbeddingProvider } from "@bastra-recall/core";
+import { copyVectors, Vault, SearchIndex, EmbeddingIndex, OllamaEmbeddingProvider } from "@bastra-recall/core";
 import type { RecallHit, RecallOptions } from "@bastra-recall/core";
 
 // ── Search wrapper (sync BM25 by default, async hybrid optional) ───
@@ -67,16 +67,12 @@ export async function attachHybrid(vault: Vault, search: SearchIndex, vaultPath:
 
   // Work on a copy of the production store when there is one; otherwise the
   // index embeds from scratch and we say so in the report.
-  const source = join(vaultPath, ".bastra", "embeddings.json");
   let hadStore = false;
   try {
-    await copyFile(source, persistPath);
-    hadStore = true;
+    hadStore = await copyVectors(vaultPath, persistPath);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
-      await cleanup();
-      throw new Error(`--hybrid: cannot read the vector store at ${source}: ${(e as Error).message}`);
-    }
+    await cleanup();
+    throw new Error(`--hybrid: cannot read the vectors of ${vaultPath}: ${(e as Error).message}`);
   }
 
   // Probe FIRST. EmbeddingIndex.start() swallows a provider failure — it logs

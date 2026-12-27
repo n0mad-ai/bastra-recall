@@ -44,6 +44,7 @@ import {
   OllamaEmbeddingProvider,
   isWeakResult,
   isNoHome,
+  copyVectors,
 } from "@bastra-recall/core";
 
 // The two predicates under test used to be copied in here, because they lived
@@ -289,10 +290,9 @@ async function main(): Promise<void> {
   // vault nobody has served yet (the bundled fixture, a fresh clone) has none,
   // and staging "memories that have a vector" would then stage nothing — so
   // build them once into a scratch file instead of failing.
-  let embSrc = path.join(vaultRoot, ".bastra", "embeddings.json");
-  if (!(await fs.stat(embSrc).catch(() => null))) {
-    const seedDir = await fs.mkdtemp(path.join(os.tmpdir(), "absence-honesty-seed-"));
-    embSrc = path.join(seedDir, "embeddings.json");
+  const seedDir = await fs.mkdtemp(path.join(os.tmpdir(), "absence-honesty-seed-"));
+  const embSrc = path.join(seedDir, "embeddings.json");
+  if (!(await copyVectors(vaultRoot, embSrc))) {
     console.error(`no persisted vectors in ${vaultRoot} — embedding it once into ${embSrc}`);
     const seedVault = new Vault(vaultRoot);
     const { loaded } = await seedVault.init();
@@ -530,6 +530,7 @@ async function main(): Promise<void> {
     console.log(`\nwrote ${outPath}`);
   }
   await fs.rm(workRoot, { recursive: true, force: true });
+  await fs.rm(seedDir, { recursive: true, force: true });
 }
 
 async function findFile(root: string, id: string): Promise<string | null> {
