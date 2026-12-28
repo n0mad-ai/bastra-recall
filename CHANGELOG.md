@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Embeddings: `BASTRA_VECTOR_DB=1` keeps the vectors as rows of
   `<vault>/.bastra/vectors.db`. A changed memory writes its own row instead of
   both JSON files. `/health` has a new field `vector_store`. Off by default.
+  Not for a vault in a cloud-synced folder. Both contributed by @zzallirog
+  (#1841, #1842).
+- Docs: which device Ollama computes on, for machines with two GPUs (#1840,
+  contributed by @zzallirog).
 - Drafts: `BASTRA_DRAFT_PROMOTE_PROBE=0` skips the dry-run promotion pass while
   automatic promotion is off. On a large vault that pass re-read every note
   after each change. The default is unchanged (#1800, contributed by
@@ -28,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Embeddings: `embeddings.json` and `embed-cache.json` are written at most every
+  five minutes instead of after every batch, and at a clean stop.
+  `BASTRA_EMBED_PERSIST_MIN_MS` changes the gap (#1835, contributed by
+  @zzallirog). The app bridge now writes pending vectors before it exits.
 - Drafts: vector validation in the promotion and shadow passes uses a plain
   loop and is several times faster, with the same result (#1800).
 - Rule kernel: an agent gets the always-rules in full once and a short
@@ -73,6 +81,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Session harvest: the vault check hands the event loop back between searches,
+  so hooks and `recall` no longer wait for the whole pass (#1837, #1838,
+  contributed by @zzallirog).
 - Vault roots: two processes that register different vault roots at the same
   time no longer lose one of the entries. Reading, merging and replacing the
   history now runs under a lock file; a lock that stays held ends the save

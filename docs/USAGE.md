@@ -637,7 +637,7 @@ The Ollama server picks the device, not Bastra: the variables below belong to th
 | the processor only | `CUDA_VISIBLE_DEVICES=-1`, `ROCR_VISIBLE_DEVICES=-1` (Windows: `HIP_VISIBLE_DEVICES=-1`) and `OLLAMA_VULKAN=0` |
 | a discrete NVIDIA card | `CUDA_VISIBLE_DEVICES=<UUID>`, the UUID from `nvidia-smi -L`; with an integrated GPU beside it also `OLLAMA_VULKAN=0` |
 | a discrete AMD card | with ROCm `ROCR_VISIBLE_DEVICES=<UUID>`, from `rocminfo` (Windows: `HIP_VISIBLE_DEVICES=<number>`); a card that runs through Vulkan `GGML_VK_VISIBLE_DEVICES=<number>` |
-| the integrated GPU | `GGML_VK_VISIBLE_DEVICES=<its number>`, and hide the discrete card: `CUDA_VISIBLE_DEVICES=-1` (NVIDIA), `ROCR_VISIBLE_DEVICES=-1` (AMD) or on Windows `HIP_VISIBLE_DEVICES=-1` (AMD) |
+| the integrated GPU | `OLLAMA_IGPU_ENABLE=1` (Ollama leaves most integrated GPUs out by default), `GGML_VK_VISIBLE_DEVICES=<its number>`, and hide the discrete card: `CUDA_VISIBLE_DEVICES=-1` (NVIDIA), `ROCR_VISIBLE_DEVICES=-1` (AMD) or on Windows `HIP_VISIBLE_DEVICES=-1` (AMD) |
 | the discrete card, because the integrated GPU is unstable under Vulkan | `GGML_VK_VISIBLE_DEVICES=<number of the discrete card>`, for example `1` when it is `Vulkan1` |
 
 `CUDA_VISIBLE_DEVICES` is for NVIDIA, `ROCR_VISIBLE_DEVICES` for AMD with ROCm on Linux, `HIP_VISIBLE_DEVICES` for AMD with ROCm on Windows, `GGML_VK_VISIBLE_DEVICES` for any card that runs through Vulkan. `-1` removes that kind of device; `OLLAMA_VULKAN=0` turns Vulkan off. The numbers of cards can change, so a UUID is the safer choice where there is one. Details: [Ollama, hardware support](https://docs.ollama.com/gpu).
@@ -1374,7 +1374,7 @@ Das Gerät wählt der Ollama-Server, nicht Bastra: Die folgenden Variablen gehö
 | nur den Prozessor | `CUDA_VISIBLE_DEVICES=-1`, `ROCR_VISIBLE_DEVICES=-1` (Windows: `HIP_VISIBLE_DEVICES=-1`) und `OLLAMA_VULKAN=0` |
 | eine separate NVIDIA-Karte | `CUDA_VISIBLE_DEVICES=<UUID>`, die UUID aus `nvidia-smi -L`; mit einer integrierten GPU daneben zusätzlich `OLLAMA_VULKAN=0` |
 | eine separate AMD-Karte | mit ROCm `ROCR_VISIBLE_DEVICES=<UUID>`, aus `rocminfo` (Windows: `HIP_VISIBLE_DEVICES=<Nummer>`); eine Karte, die über Vulkan läuft, `GGML_VK_VISIBLE_DEVICES=<Nummer>` |
-| die integrierte GPU | `GGML_VK_VISIBLE_DEVICES=<ihre Nummer>`, und die separate Karte ausblenden: `CUDA_VISIBLE_DEVICES=-1` (NVIDIA), `ROCR_VISIBLE_DEVICES=-1` (AMD) oder unter Windows `HIP_VISIBLE_DEVICES=-1` (AMD) |
+| die integrierte GPU | `OLLAMA_IGPU_ENABLE=1` (die meisten integrierten GPUs lässt Ollama sonst weg), `GGML_VK_VISIBLE_DEVICES=<ihre Nummer>`, und die separate Karte ausblenden: `CUDA_VISIBLE_DEVICES=-1` (NVIDIA), `ROCR_VISIBLE_DEVICES=-1` (AMD) oder unter Windows `HIP_VISIBLE_DEVICES=-1` (AMD) |
 | die separate Karte, weil die integrierte GPU unter Vulkan instabil ist | `GGML_VK_VISIBLE_DEVICES=<Nummer der separaten Karte>`, zum Beispiel `1`, wenn sie `Vulkan1` ist |
 
 `CUDA_VISIBLE_DEVICES` gilt für NVIDIA, `ROCR_VISIBLE_DEVICES` für AMD mit ROCm unter Linux, `HIP_VISIBLE_DEVICES` für AMD mit ROCm unter Windows, `GGML_VK_VISIBLE_DEVICES` für jede Karte, die über Vulkan läuft. `-1` nimmt diese Art von Gerät heraus; `OLLAMA_VULKAN=0` schaltet Vulkan ab. Die Nummern der Karten können sich ändern, eine UUID ist deshalb die sicherere Wahl, wo es sie gibt. Einzelheiten: [Ollama, Hardware-Unterstützung](https://docs.ollama.com/gpu).

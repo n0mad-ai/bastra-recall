@@ -51,6 +51,9 @@ import { startProactiveTaskJob } from "./daemon-jobs.js";
 import readline from "node:readline";
 import * as path from "node:path";
 
+/** Kept for the shutdown: a queued write of the vectors can be minutes away. */
+let embeddingIndex: EmbeddingIndex | null = null;
+
 /**
  * Aktiviert Embeddings über die EINE geteilte Auflösung (settings.ts,
  * resolveEmbeddingChoice — dieselbe wie index.ts und die CLI, #79):
@@ -81,6 +84,7 @@ async function attachEmbeddings(search: SearchIndex, vault: Vault): Promise<void
   if (!provider) return;
   const persistPath = path.join(VAULT_PATH!, ".bastra", "embeddings.json");
   const idx = new EmbeddingIndex(vault, provider, persistPath);
+  embeddingIndex = idx;
   await idx.start();
   search.useEmbeddings(idx);
   process.stderr.write(
@@ -267,7 +271,7 @@ async function main(): Promise<void> {
 
   rl.on("line", (line) => void handleLine(line, vault, methods));
 
-  rl.on("close", () => {
+  rl.on("close", async () => {
     // Stop the reconcile loop explicitly on the bridge's one shutdown path
     // (the parent closing stdin) — process.exit() below would take it with
     // it regardless since it's unref'd, but a live handle left dangling past
@@ -275,6 +279,7 @@ async function main(): Promise<void> {
     // reader of this file.
     if (reconcileTimer) clearInterval(reconcileTimer);
     proactiveJob?.stop();
+    await embeddingIndex?.stop().catch(() => {});
     process.stderr.write("[bastra-recall.bridge] stdin closed, exiting\n");
     process.exit(0);
   });

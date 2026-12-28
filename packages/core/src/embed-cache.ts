@@ -118,16 +118,15 @@ export class EmbedCache {
     }
   }
 
-  /** Speichert Cache auf Disk. Idempotent — kann debounced aufgerufen werden. */
-  async save(): Promise<void> {
+  /** The file as it would be written now; later changes do not reach it. */
+  snapshot(): EmbedCacheFile {
     const entries: Record<string, EmbedCacheEntry> = {};
     for (const [id, e] of this.entries) entries[id] = e;
-    const data: EmbedCacheFile = {
-      version: 1,
-      provider: this.providerId,
-      dim: this.dim,
-      entries,
-    };
+    return { version: 1, provider: this.providerId, dim: this.dim, entries };
+  }
+
+  /** Speichert Cache auf Disk. Idempotent — kann debounced aufgerufen werden. */
+  async save(data: EmbedCacheFile = this.snapshot()): Promise<void> {
     try {
       await ensureVaultDir(this.vaultRoot, path.dirname(this.cachePath));
       // tmp + rename — kein Torn-Write bei Prozess-Kill mitten im Save.

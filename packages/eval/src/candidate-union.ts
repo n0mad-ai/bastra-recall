@@ -597,7 +597,7 @@ async function main(): Promise<void> {
   }
 
   search.stop();
-  emb.stop();
+  await emb.stop();
   await vault.stop();
   process.exit(0);
 }

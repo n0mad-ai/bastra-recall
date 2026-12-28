@@ -110,11 +110,14 @@ export type EmbedListener = (id: string) => void;
 /** Quiet period before the vectors are written. */
 const PERSIST_QUIET_MS = 1_000;
 
+/** setTimeout fires at once beyond this. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /** Minimum gap between two writes of the JSON files. Override with BASTRA_EMBED_PERSIST_MIN_MS. */
 function persistMinIntervalMs(): number {
   const raw = process.env.BASTRA_EMBED_PERSIST_MIN_MS;
   const n = raw === undefined || raw.trim() === "" ? Number.NaN : Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : 300_000;
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, MAX_TIMER_MS) : 300_000;
 }
 
 /** Pause before a failed write to the vector database is tried again. */
@@ -130,7 +133,10 @@ export class EmbeddingIndex {
   private pendingQueue: Set<string> = new Set();
   private processing = false;
   private persistTimer: NodeJS.Timeout | null = null;
-  private lastPersistAt = 0;
+  /** Monotonic, so a clock set back does not hold the next write. */
+  private lastPersistAt = -Infinity;
+  /** Writes run one after the other; stop() waits for the last. */
+  private writing: Promise<void> = Promise.resolve();
   /** Vectors in the JSON file after the last load or write; the database counts its own rows. */
   private jsonRows = 0;
   private storeError: { message: string; at: string } | null = null;
@@ -220,12 +226,11 @@ export class EmbeddingIndex {
       clearTimeout(this.persistTimer);
       this.persistTimer = null;
     }
-    if (hadPending) {
-      try {
-        await this.persist();
-      } catch (err) {
-        console.error(`[bastra.embeddings] final persist failed: ${(err as Error).message}`);
-      }
+    try {
+      // A write whose timer has fired may still be running.
+      await (hadPending ? this.persist() : this.writing);
+    } catch (err) {
+      console.error(`[bastra.embeddings] final persist failed: ${(err as Error).message}`);
     }
     await this.store
       ?.close()
@@ -411,22 +416,27 @@ export class EmbeddingIndex {
    * the whole index: the first change after a quiet spell goes out after a short
    * quiet period, changes that arrive while a write is queued ride along, and
    * the next write waits until the minimum gap since the previous one passed.
-   * The store writes changed rows only and needs no gap; `wait` is longer after a failure.
+   * The store writes changed rows only and needs no gap, nor does a batch
+   * that ends after stop(); `wait` is longer after a failure.
    */
   private schedulePersist(wait = PERSIST_QUIET_MS): void {
     if (this.persistTimer) return;
-    const gap = this.store ? 0 : persistMinIntervalMs() - (Date.now() - this.lastPersistAt);
+    const gap = this.store || !this.detach ? 0 : persistMinIntervalMs() - (performance.now() - this.lastPersistAt);
     this.persistTimer = setTimeout(
       () => {
         this.persistTimer = null;
-        this.lastPersistAt = Date.now();
+        this.lastPersistAt = performance.now();
         void this.persist();
       },
       Math.max(wait, gap)
     );
   }
 
-  private async persist(): Promise<void> {
+  private persist(): Promise<void> {
+    return (this.writing = this.writing.then(() => this.write()));
+  }
+
+  private async write(): Promise<void> {
     if (this.store) {
       try {
         await this.store.save(this.vectors, this.cache);
@@ -444,6 +454,8 @@ export class EmbeddingIndex {
       const buf = Buffer.from(v.buffer, v.byteOffset, v.byteLength);
       vectors[id] = buf.toString("base64");
     }
+    // Taken with the vectors: a newer hash beside an older vector would pass as current after a crash.
+    const hashes = this.cache.snapshot();
     const data = {
       dim: this.provider.dim,
       provider: this.provider.id,
@@ -460,7 +472,7 @@ export class EmbeddingIndex {
       this.jsonRows = Object.keys(vectors).length;
       this.storeError = null;
       // The cache goes out with the vectors: both change on the same throttle.
-      await this.cache.save();
+      await this.cache.save(hashes);
     } catch (err) {
       this.noteStoreError(err);
     }

@@ -131,7 +131,7 @@ async function main(): Promise<void> {
       `[bastra-recall.backfill] Pass B: nur ${embIdx.size()}/${want} Memories tragen einen Vektor nach dem Warten — abort, ` +
         "ein Teil-Index würde bestehende related_via-Kanten löschen. Später erneut starten."
     );
-    embIdx.stop();
+    await embIdx.stop();
     await vault.stop();
     process.exit(1);
   }
@@ -172,7 +172,7 @@ async function main(): Promise<void> {
   }
   console.error(`[bastra-recall.backfill] Pass B: ${updatedB} files updated`);
 
-  embIdx.stop();
+  await embIdx.stop();
   await vault.stop();
   process.exit(0);
 }
