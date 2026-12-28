@@ -174,8 +174,8 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
   "packages/daemon/src/bash-fail-lane.ts :: words /exit(?:ed)?(?:\\s+with)?(?:\\s+(?:non-zero\\s+)?status)?(?:\\s+code)?|status\\s+code|exit_code/":
     "#679 reads tool output (exit status), not user text",
   "packages/daemon/src/boot-observers.ts :: words /CloudStorage|Dropbox|iCloud/": "#679 sync-folder path names",
-  "packages/daemon/src/app-database.ts :: words /CloudStorage|Google Drive|GoogleDrive[^\\\\/]*/":
-    "#1339 technical sync-provider directory names protect the local DB path; not conversation language",
+  "packages/core/src/platform-paths.ts :: words /CloudStorage|Google Drive|GoogleDrive[^\\\\/]*/":
+    "#1339 technical sync-provider directory names protect the local DB paths; not conversation language",
   "packages/daemon/src/app-record-store.ts :: words /CloudStorage|Google Drive|GoogleDrive[^\\\\/]*/":
     "#1339 technical sync-provider directory names protect legacy state sources; not conversation language",
   "packages/daemon/src/task-chat-registry.ts :: words /CloudStorage|Google Drive|GoogleDrive[^\\\\/]*/":
