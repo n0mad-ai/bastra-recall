@@ -72,7 +72,6 @@
     "[\"packages/daemon/scripts/stress-slices.ts\",\"[\\\"function:runAntiHallucination\\\"]\",\"complexity\"]": 20,
     "[\"packages/daemon/scripts/stress-slices.ts\",\"[\\\"function:runParaphrased\\\"]\",\"complexity\"]": 22,
     "[\"packages/daemon/scripts/stub-source-digest.mjs\",\"[\\\"function:stubSourceFiles\\\"]\",\"complexity\"]": 17,
-    "[\"packages/daemon/src/app-database.ts\",\"[\\\"function:localPath\\\"]\",\"max-depth\"]": 5,
     "[\"packages/daemon/src/assistant-address-admin.ts\",\"[\\\"function:cleanupMacAddressAdminStaging\\\"]\",\"complexity\"]": 21,
     "[\"packages/daemon/src/assistant-address-admin.ts\",\"[\\\"function:makeAddressAdminScript\\\"]\",\"complexity\"]": 28,
     "[\"packages/daemon/src/assistant-address-gateway.ts\",\"[\\\"function:assistantGatewayHandler\\\",\\\"function:ArrowFunctionExpression#1\\\",\\\"call:ArrowFunctionExpression().catch:#1\\\",\\\"call:ArrowFunctionExpression:#1\\\",\\\"function:argument:-1#1\\\"]\",\"complexity\"]": 37,

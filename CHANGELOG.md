@@ -13,8 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Embeddings: `BASTRA_VECTOR_DB=1` keeps the vectors as rows of
   `<vault>/.bastra/vectors.db`. A changed memory writes its own row instead of
   both JSON files. `/health` has a new field `vector_store`. Off by default.
-  Not for a vault in a cloud-synced folder. Both contributed by @zzallirog
-  (#1841, #1842).
+  Both contributed by @zzallirog (#1841, #1842).
+- Embeddings: for a vault in a sync folder (Google Drive, Dropbox, OneDrive,
+  iCloud Drive) or on a network path, `BASTRA_VECTOR_DB=1` keeps the database in
+  the local data directory, never in the vault. `BASTRA_VECTOR_DB=local` does so
+  for any vault (first two steps of #1843, designed by @zzallirog).
 - Docs: which device Ollama computes on, for machines with two GPUs (#1840,
   contributed by @zzallirog).
 - Drafts: `BASTRA_DRAFT_PROMOTE_PROBE=0` skips the dry-run promotion pass while

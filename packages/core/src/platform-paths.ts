@@ -44,18 +44,35 @@ export function bastraDataDir(home: string = homedir(), opts: Omit<HostPathOptio
   return hostPaths({ ...opts, home }).dataDir;
 }
 
+/** A network path or a known sync folder, by its spelling. */
+function namesSyncFolder(path: string): boolean {
+  return (
+    /^(?:\\\\|\/\/)/u.test(path) ||
+    /(?:^|[\\/])(?:CloudStorage|Google Drive|GoogleDrive[^\\/]*|Dropbox|OneDrive[^\\/]*|Mobile Documents)(?:[\\/]|$)/iu.test(
+      path
+    )
+  );
+}
+
+/** The physical form of an existing path, else its absolute one. */
+export function physicalPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+/** `path`, as written or behind its links, is on a network path or in a known sync folder. */
+export function isInSyncFolder(path: string): boolean {
+  return namesSyncFolder(path) || namesSyncFolder(physicalPath(path));
+}
+
 /** The absolute form of `path`, or an error when it is on a network path, in a known sync folder or a symlink. */
 export function localStatePath(path: string, what: string): string {
   // Check spelling and physical ancestors, including aliases to sync folders.
   const check = (value: string) => {
-    if (
-      /^(?:\\\\|\/\/)/u.test(value) ||
-      /(?:^|[\\/])(?:CloudStorage|Google Drive|GoogleDrive[^\\/]*|Dropbox|OneDrive[^\\/]*|Mobile Documents)(?:[\\/]|$)/iu.test(
-        value
-      )
-    ) {
-      throw new Error(`${what} must use local storage outside sync folders`);
-    }
+    if (namesSyncFolder(value)) throw new Error(`${what} must use local storage outside sync folders`);
   };
   check(path);
   const absolute = resolve(path);

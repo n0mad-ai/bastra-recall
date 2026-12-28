@@ -65,9 +65,11 @@ interface Fixture {
   rows(): Map<string, { hash: string; embedded_at: string; vector: Buffer }>;
 }
 
-async function withVault(run: (f: Fixture) => Promise<void>): Promise<void> {
-  const dir = await mkdtemp(path.join(tmpdir(), "bastra-vector-store-"));
+async function withVault(run: (f: Fixture) => Promise<void>, folder = "."): Promise<void> {
+  const base = await mkdtemp(path.join(tmpdir(), "bastra-vector-store-"));
+  const dir = path.join(base, folder);
   try {
+    await mkdir(dir, { recursive: true });
     for (const id of IDS) await writeFile(path.join(dir, `${id}.md`), memoryMd(id));
     const vault = new Vault(dir);
     await vault.init();
@@ -114,7 +116,7 @@ async function withVault(run: (f: Fixture) => Promise<void>): Promise<void> {
       },
     });
   } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 }
 
@@ -218,7 +220,7 @@ describe("vector-store", { concurrency: true }, () => {
   test("a save writes a row only for other bytes or another hash", async () => {
     await withVault(async (f) => {
       const cache = new EmbedCache(f.dir, path.join(f.bastra, "embed-cache.json"), "mock-a", 4);
-      const store = new VectorStore(f.dir, f.db, { id: "mock-a", dim: 4 });
+      const store = new VectorStore(f.dir, { file: f.db, local: false }, { id: "mock-a", dim: 4 });
       const vectors = new Map(IDS.map((id, n) => [id, new Float32Array([n, 1, 2, 3])]));
       for (const id of IDS) cache.set(id, "h1");
       assert.equal(await store.save(vectors, cache), 3);
@@ -240,7 +242,7 @@ describe("vector-store", { concurrency: true }, () => {
   test("a write that fails halfway changes no row, and the next one goes through", async () => {
     await withVault(async (f) => {
       const cache = new EmbedCache(f.dir, path.join(f.bastra, "embed-cache.json"), "mock-a", 4);
-      const store = new VectorStore(f.dir, f.db, { id: "mock-a", dim: 4 });
+      const store = new VectorStore(f.dir, { file: f.db, local: false }, { id: "mock-a", dim: 4 });
       await store.save(new Map(IDS.map((id) => [id, new Float32Array([1, 1, 1, 1])])), cache);
       const before = f.rows();
       const other = new DatabaseSync(f.db);
@@ -407,7 +409,7 @@ describe("vector-store", { concurrency: true }, () => {
       await index.stop();
       release();
       await waitFor(() => index.runtimeHealth().store?.rows === IDS.length, "late rows");
-      const next = new VectorStore(f.dir, f.db, { id: "mock-a", dim: 4 });
+      const next = new VectorStore(f.dir, { file: f.db, local: false }, { id: "mock-a", dim: 4 });
       const cache = new EmbedCache(f.dir, path.join(f.bastra, "embed-cache.json"), "mock-a", 4);
       const vectors = await next.load(cache);
       vectors.delete("alpha");
@@ -419,7 +421,7 @@ describe("vector-store", { concurrency: true }, () => {
   test("many rows reach the file by a checkpoint while the store stays open", async () => {
     await withVault(async (f) => {
       const cache = new EmbedCache(f.dir, path.join(f.bastra, "embed-cache.json"), "mock-a", 1024);
-      const store = new VectorStore(f.dir, f.db, { id: "mock-a", dim: 1024 });
+      const store = new VectorStore(f.dir, { file: f.db, local: false }, { id: "mock-a", dim: 1024 });
       const vectors = new Map(Array.from({ length: 300 }, (_, n) => ["m" + n, new Float32Array(1024).fill(n)]));
       assert.equal(await store.save(vectors, cache), 300);
       await waitFor(() => statSync(f.db).size > 300 * 4096, "rows in the file itself");
@@ -431,7 +433,11 @@ describe("vector-store", { concurrency: true }, () => {
     await withVault(async (f) => {
       const gone = path.join(f.dir, "gone");
       const cache = new EmbedCache(gone, path.join(gone, ".bastra", "embed-cache.json"), "mock-a", 4);
-      const store = new VectorStore(gone, path.join(gone, ".bastra", "vectors.db"), { id: "mock-a", dim: 4 });
+      const store = new VectorStore(
+        gone,
+        { file: path.join(gone, ".bastra", "vectors.db"), local: false },
+        { id: "mock-a", dim: 4 }
+      );
       await assert.rejects(store.save(new Map([["alpha", new Float32Array(4)]]), cache));
       assert.ok(!existsSync(gone));
       await store.close();
@@ -471,5 +477,78 @@ test("vector-store: without BASTRA_VECTOR_DB the vectors stay in embeddings.json
     // stop() does not wait for the cache file.
     await waitFor(() => existsSync(path.join(f.bastra, "embed-cache.json")), "cache file");
     assert.ok(!existsSync(f.db));
+  });
+});
+
+test("vector-store: a vault in a sync folder has its database on this machine", async (t) => {
+  const state = await mkdtemp(path.join(tmpdir(), "bastra-vector-local-"));
+  const before = { db: process.env.BASTRA_VECTOR_DB, app: process.env.BASTRA_DB_PATH };
+  t.after(async () => {
+    for (const [key, value] of [
+      ["BASTRA_VECTOR_DB", before.db],
+      ["BASTRA_DB_PATH", before.app],
+    ] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
+  process.env.BASTRA_DB_PATH = path.join(state, "recall.db");
+  const databases = async () =>
+    (await readdir(path.join(state, "vectors")).catch(() => [])).filter((name) => name.endsWith(".db"));
+
+  await withVault(
+    async (f) => {
+      await writeOldFiles(f);
+      const inVault = (await readdir(f.bastra)).sort();
+      const provider = new MockProvider();
+      process.env.BASTRA_VECTOR_DB = "1";
+      const index = await f.open(provider);
+      assert.deepEqual(Buffer.from(index.snapshot().get("beta")?.buffer as ArrayBuffer), MOVED.get("beta"));
+      assert.equal(index.runtimeHealth().store?.kind, "sqlite");
+      await index.stop();
+      assert.equal(provider.texts, 0, "the vectors of the vault are taken over");
+      assert.deepEqual(
+        (await readdir(f.bastra)).sort(),
+        inVault,
+        "another machine keeps its files, no SQLite in the vault"
+      );
+      assert.equal((await databases()).length, 1);
+
+      delete process.env.BASTRA_VECTOR_DB;
+      const other = await f.open(provider);
+      assert.equal(
+        other.runtimeHealth().store?.kind,
+        "sqlite",
+        "a process without the variable uses the same database"
+      );
+      await other.stop();
+      const copy = path.join(f.dir, "copy.json");
+      assert.equal(await copyVectors(f.dir, copy), true);
+      assert.equal(JSON.parse(await readFile(copy, "utf-8")).vectors.beta, MOVED.get("beta")?.toString("base64"));
+
+      // The folder is not mounted yet: an empty vault takes nothing from the database.
+      const empty = new Vault(f.dir);
+      const early = new EmbeddingIndex(empty, provider, path.join(f.bastra, "embeddings.json"));
+      await early.start();
+      await early.stop();
+      const later = await f.open(provider);
+      assert.equal(later.size(), IDS.length);
+      await later.stop();
+      assert.equal(provider.texts, 0);
+
+      process.env.BASTRA_VECTOR_DB = "0";
+      const json = await f.open(provider);
+      assert.equal(json.runtimeHealth().store?.kind, "json");
+      await json.stop();
+    },
+    path.join("Dropbox", "vault")
+  );
+
+  await withVault(async (f) => {
+    process.env.BASTRA_VECTOR_DB = "local";
+    await (await f.open(new MockProvider())).stop();
+    assert.ok(!existsSync(f.db));
+    assert.equal((await databases()).length, 2, "local asks for it anywhere, one file per vault");
   });
 });

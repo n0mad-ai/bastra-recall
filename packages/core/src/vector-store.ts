@@ -15,14 +15,20 @@
  *
  * One process writes, the first to lock `<file>.lock`; the others read, and
  * take over when it ends.
+ *
+ * WAL needs all processes on one computer, and a cloud client copies the parts
+ * of the file at different moments. For a vault in a sync folder the file is
+ * therefore kept in the data directory of this machine, beside recall.db.
  */
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rename, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Worker } from "node:worker_threads";
 import type { EmbedCache } from "./embed-cache.js";
 import { isOffValue, isOnValue } from "./env-switch.js";
+import { bastraDataDir, isInSyncFolder, localStatePath, physicalPath } from "./platform-paths.js";
 import { ensureVaultDir } from "./vault-root-guard.js";
 
 type Vectors = Map<string, Float32Array>;
@@ -67,17 +73,38 @@ function codeOf(err: unknown): number {
   return ((err as { errcode?: number }).errcode ?? 0) & 0xff;
 }
 
+export interface VectorDbLocation {
+  file: string;
+  /** In the data directory of this machine, not in the vault. */
+  local: boolean;
+}
+
+/** The database of this vault on this machine, beside recall.db. */
+function localVectorDb(vaultRoot: string): string {
+  const dataDir = process.env.BASTRA_DB_PATH ? path.dirname(process.env.BASTRA_DB_PATH) : bastraDataDir();
+  const key = createHash("sha256").update(physicalPath(vaultRoot)).digest("hex").slice(0, 16);
+  return path.join(dataDir, "vectors", `${key}.db`);
+}
+
 /**
- * `BASTRA_VECTOR_DB` on = `vectors.db` beside embeddings.json, off = embeddings.json.
- * Off by default, because SQLite files break in a vault that a cloud client syncs.
- * Unset, a vault that has only `vectors.db` keeps using it, so a script started without the variable
+ * `BASTRA_VECTOR_DB` on = `vectors.db` beside embeddings.json, or in the data directory when the vault is in a
+ * sync folder; `local` = always there; off = embeddings.json. Off by default.
+ * Unset, a vault that was moved to a database keeps using it, so a script started without the variable
  * does not embed the vault again.
+ * Only the embeddings.json of the vault itself has a local database: a script with a file of its own must never
+ * write into the rows in use.
  */
-export function vectorDbPath(persistPath: string): string | null {
+export function vectorDbLocation(vaultRoot: string, persistPath: string): VectorDbLocation | null {
   const value = process.env.BASTRA_VECTOR_DB;
-  const beside = path.join(path.dirname(persistPath), "vectors.db");
-  if (isOnValue(value)) return beside;
-  return !isOffValue(value) && existsSync(beside) && !existsSync(persistPath) ? beside : null;
+  if (isOffValue(value)) return null;
+  const beside = { file: path.join(path.dirname(persistPath), "vectors.db"), local: false };
+  const on = isOnValue(value);
+  if (path.resolve(persistPath) === path.join(path.resolve(vaultRoot), ".bastra", "embeddings.json")) {
+    const local = { file: localVectorDb(vaultRoot), local: true };
+    const wanted = value?.trim().toLowerCase() === "local" || (on && isInSyncFolder(vaultRoot));
+    if (wanted || (!on && existsSync(local.file))) return local;
+  }
+  return on || (existsSync(beside.file) && !existsSync(persistPath)) ? beside : null;
 }
 
 function bytesOf(v: Float32Array): Buffer {
@@ -107,6 +134,7 @@ async function openDb(file: string): Promise<DatabaseSync> {
 }
 
 export class VectorStore {
+  private readonly file: string;
   private db: DatabaseSync | null = null;
   /** Held from the first load or save to close(); the system frees it when the process dies. */
   private lock: DatabaseSync | null = null;
@@ -121,9 +149,11 @@ export class VectorStore {
 
   constructor(
     private readonly vaultRoot: string,
-    private readonly file: string,
+    private readonly at: VectorDbLocation,
     private readonly model: { id: string; dim: number }
-  ) {}
+  ) {
+    this.file = at.file;
+  }
 
   /** The stored vectors; their hashes go into `cache`. Rows of another model are left out. */
   load(cache: EmbedCache): Promise<Vectors> {
@@ -141,7 +171,7 @@ export class VectorStore {
     return this.inTurn(async () => {
       this.pending = this.changes(vectors, cache);
       if (this.pending.put.length + this.pending.gone.length === 0) return 0;
-      await ensureVaultDir(this.vaultRoot, path.dirname(this.file));
+      await this.ensureDir();
       await this.claim();
       return this.withDb((db) => this.write(db, vectors, cache));
     });
@@ -163,6 +193,15 @@ export class VectorStore {
   /** Rows the file holds for this index. */
   rows(): number {
     return this.written.size;
+  }
+
+  private async ensureDir(): Promise<void> {
+    if (!this.at.local) {
+      await ensureVaultDir(this.vaultRoot, path.dirname(this.file));
+      return;
+    }
+    const file = localStatePath(this.file, "The vector database");
+    await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   }
 
   private inTurn<T>(work: () => Promise<T>): Promise<T> {
@@ -329,7 +368,7 @@ export class VectorStore {
  */
 export async function copyVectors(vaultRoot: string, target: string): Promise<boolean> {
   const source = path.join(vaultRoot, ".bastra", "embeddings.json");
-  const file = vectorDbPath(source);
+  const file = vectorDbLocation(vaultRoot, source)?.file;
   if (!existsSync(file ?? source)) return false;
   if (!file) {
     await copyFile(source, target);

@@ -29,7 +29,7 @@ import { PROVIDER_COLD_LOAD_MS } from "./embedding-providers.js";
 export { OpenAIEmbeddingProvider, OllamaEmbeddingProvider, PROVIDER_COLD_LOAD_MS } from "./embedding-providers.js";
 import { ensureVaultDir } from "./vault-root-guard.js";
 import { ByteScan, byteScanEnabled } from "./byte-scan.js";
-import { moveAside, vectorDbPath, VectorStore } from "./vector-store.js";
+import { moveAside, vectorDbLocation, type VectorDbLocation, VectorStore } from "./vector-store.js";
 export type { EmbeddingProvider, EmbedWithMeta } from "./embedding-providers.js";
 
 // ─── Tunables (env-overridable für load-tests / large-vault-bursts) ──
@@ -129,6 +129,7 @@ export class EmbeddingIndex {
   private readonly byteScan = byteScanEnabled() ? new ByteScan() : null;
   /** Set by BASTRA_VECTOR_DB: holds the vectors and their hashes instead of persistPath and the cache file. */
   private readonly store: VectorStore | null;
+  private readonly storeAt: VectorDbLocation | null;
   private detach?: () => void;
   private pendingQueue: Set<string> = new Set();
   private processing = false;
@@ -166,8 +167,8 @@ export class EmbeddingIndex {
     private readonly cachePath: string = path.join(path.dirname(persistPath), "embed-cache.json")
   ) {
     this.cache = new EmbedCache(vault.root, cachePath, provider.id, provider.dim);
-    const dbPath = vectorDbPath(persistPath);
-    this.store = dbPath ? new VectorStore(vault.root, dbPath, provider) : null;
+    this.storeAt = vectorDbLocation(vault.root, persistPath);
+    this.store = this.storeAt ? new VectorStore(vault.root, this.storeAt, provider) : null;
   }
 
   /** Lädt persistierte Vectors, subscribed an vault.on, backfillt fehlende. */
@@ -184,7 +185,9 @@ export class EmbeddingIndex {
     // vault filter runs, so they push eligible memories out of the vector
     // top-k, and findSimilarById hands them to the related-enricher as
     // neighbours — which is how dangling related_via edges get written.
-    const orphans = [...this.vectors.keys()].filter((id) => !this.vault.get(id));
+    // A local database outlives a vault folder that is not mounted yet: an empty vault proves no orphans.
+    const provable = !this.storeAt?.local || this.vault.list().length > 0;
+    const orphans = provable ? [...this.vectors.keys()].filter((id) => !this.vault.get(id)) : [];
     for (const id of orphans) this.vectors.delete(id);
     if (orphans.length > 0) {
       console.error(`[bastra.embeddings] pruned ${orphans.length} orphan vector(s) with no memory in the vault`);
@@ -394,7 +397,8 @@ export class EmbeddingIndex {
     }
   }
 
-  /** The vectors from the store. An empty one takes over the files used before it; those are then moved aside. */
+  /** The vectors from the store. An empty one takes over the files used before it.
+   *  Those are then moved aside, but not by a local store: another machine may still use them. */
   private async loadStore(store: VectorStore): Promise<void> {
     try {
       this.vectors = await store.load(this.cache);
@@ -405,6 +409,7 @@ export class EmbeddingIndex {
         await store.save(this.vectors, this.cache);
       }
       console.error(`[bastra.embeddings] ${this.vectors.size} vectors in the vector database`);
+      if (this.storeAt?.local) return;
       for (const file of [this.persistPath, this.cachePath]) await moveAside(file, "pre-db");
     } catch (err) {
       this.noteStoreError(err);
