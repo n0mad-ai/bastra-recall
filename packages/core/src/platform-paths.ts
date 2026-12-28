@@ -1,7 +1,8 @@
 /** Host paths shared by the daemon, hooks and installers. Vault-local .bastra
  * directories are intentionally separate from this host-level data directory. */
+import { lstatSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { posix, win32 } from "node:path";
+import { dirname, posix, resolve, win32 } from "node:path";
 
 export interface HostPathOptions {
   platform?: NodeJS.Platform;
@@ -41,4 +42,38 @@ export function hostPaths(opts: HostPathOptions = {}) {
 /** Keep the optional home argument for callers that already isolate state. */
 export function bastraDataDir(home: string = homedir(), opts: Omit<HostPathOptions, "home"> = {}): string {
   return hostPaths({ ...opts, home }).dataDir;
+}
+
+/** The absolute form of `path`, or an error when it is on a network path, in a known sync folder or a symlink. */
+export function localStatePath(path: string, what: string): string {
+  // Check spelling and physical ancestors, including aliases to sync folders.
+  const check = (value: string) => {
+    if (
+      /^(?:\\\\|\/\/)/u.test(value) ||
+      /(?:^|[\\/])(?:CloudStorage|Google Drive|GoogleDrive[^\\/]*|Dropbox|OneDrive[^\\/]*|Mobile Documents)(?:[\\/]|$)/iu.test(
+        value
+      )
+    ) {
+      throw new Error(`${what} must use local storage outside sync folders`);
+    }
+  };
+  check(path);
+  const absolute = resolve(path);
+  let ancestor = absolute;
+  while (true) {
+    try {
+      const entry = lstatSync(ancestor);
+      if (entry.isSymbolicLink()) {
+        // The link itself, or one that leads nowhere.
+        if (ancestor === absolute || !statSync(ancestor, { throwIfNoEntry: false }))
+          throw new Error(`${what} must use local regular files, not symlink endpoints`);
+      }
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      ancestor = dirname(ancestor);
+    }
+  }
+  check(realpathSync(ancestor));
+  return absolute;
 }

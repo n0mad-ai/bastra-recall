@@ -1,20 +1,10 @@
-import {
-  chmodSync,
-  closeSync,
-  fsyncSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, closeSync, fsyncSync, lstatSync, mkdirSync, openSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import type { DatabaseSync as SQLiteDatabase } from "node:sqlite";
-import { bastraDataDir } from "./platform-paths.js";
+import { bastraDataDir, localStatePath } from "./platform-paths.js";
 
 // Node 22 advertises this built-in module as experimental. Suppress only that
 // warning during its initial load, preserving every unrelated warning.
@@ -167,41 +157,7 @@ export function defaultAppDatabasePath(): string {
 }
 
 function localPath(path: string): string {
-  // Check spelling and physical ancestors, including aliases to sync folders.
-  const check = (value: string) => {
-    if (
-      /^(?:\\\\|\/\/)/u.test(value) ||
-      /(?:^|[\\/])(?:CloudStorage|Google Drive|GoogleDrive[^\\/]*|Dropbox|OneDrive[^\\/]*|Mobile Documents)(?:[\\/]|$)/iu.test(
-        value
-      )
-    ) {
-      throw new Error("App database and backups must use local storage outside sync folders");
-    }
-  };
-  check(path);
-  const absolute = resolve(path);
-  let ancestor = absolute;
-  while (true) {
-    try {
-      const entry = lstatSync(ancestor);
-      if (entry.isSymbolicLink()) {
-        const refuse = () => new Error("App database and backups must use local regular files, not symlink endpoints");
-        if (ancestor === absolute) throw refuse();
-        try {
-          statSync(ancestor);
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "ENOENT") throw refuse();
-          throw error;
-        }
-      }
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      ancestor = dirname(ancestor);
-    }
-  }
-  check(realpathSync(ancestor));
-  return absolute;
+  return localStatePath(path, "App database and backups");
 }
 
 function syncFile(path: string): void {
