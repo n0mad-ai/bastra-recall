@@ -12,7 +12,7 @@ import { parseMemory } from "@bastra-recall/core";
 import { runGateLane } from "../src/gate-lane.js";
 import { beginRulebookRound, catalogFor, rulebookBoundary, rulebookCheckHandler } from "../src/rulebook-check.js";
 import { cachedRulebookCatalog, type RulebookCatalogMode } from "../src/rulebook-catalog.js";
-import type { ActiveConvention } from "../src/session-state.js";
+import { warmSessionState, type ActiveConvention } from "../src/session-state.js";
 
 const rule = (id: string, scope: string) =>
   parseMemory(
@@ -37,6 +37,8 @@ before(async () => {
   alpha = join(root, "alpha");
   beta = join(root, "beta");
   for (const repo of [alpha, beta]) await mkdir(join(repo, ".git"), { recursive: true });
+  // As at daemon start: the first database open is not charged to the 150 ms catalog budget.
+  await warmSessionState();
 });
 after(() => rm(root, { recursive: true, force: true }));
 
