@@ -172,16 +172,17 @@ export async function clearPendingMustLoad(
   memId: string,
   activate?: LoadActivation,
   loadedSessionId?: string | null,
-  canRecord?: (state: SessionState) => boolean
+  /** `accepts`: whether the load still counts for the loading session's state. */
+  receipt?: { accepts(state: SessionState): boolean }
 ): Promise<void> {
   const scopeMatches = (sessionId: string, state: SessionState): boolean =>
-    loadedSessionId !== sessionId || canRecord?.(state) !== false;
+    loadedSessionId !== sessionId || receipt?.accepts(state) !== false;
   if (!memId) return;
   if (activate?.expired) activate = undefined;
   try {
     if (activate && loadedSessionId)
       await mutateSessionState(loadedSessionId, (state) => {
-        if (canRecord && !canRecord(state)) {
+        if (receipt && !receipt.accepts(state)) {
           activate = undefined;
           return;
         }

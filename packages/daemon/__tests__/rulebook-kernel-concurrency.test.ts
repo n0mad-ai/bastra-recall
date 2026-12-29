@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { runGateLane } from "../src/gate-lane.js";
 import { mutateSessionState, loadSessionState } from "../src/session-state.js";
 import { countAndExpireDelivery, KERNEL_DELIVERY } from "../src/gate-lane-claims.js";
-import { kernelWorker } from "../src/rule-kernel-seen.js";
+import { kernelWorker } from "../src/hook-surface.js";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { dispatchLaneRoutes } from "../src/http-lane-routes.js";

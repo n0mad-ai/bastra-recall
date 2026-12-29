@@ -430,6 +430,33 @@ test("per agent: the counters survive a save, bad agent keys are dropped, clearS
   assert.equal((await ss.loadSessionState(sid)).agentShown, undefined, "compact/clear release every agent");
 });
 
+test("#1822: a subagent's own load marker releases only its own hints, an unattributed one everybody's", async () => {
+  const memId = `test-agent-marker-${Date.now()}`;
+  const worker = { sessionId: "marker-session", agent: WORKER_A };
+  await ss.touchLoadedMarker(memId, worker);
+  assert.ok((await ss.getLoadedMarkerMtime(memId, worker)) !== null);
+  for (const other of [
+    undefined,
+    { sessionId: "marker-session", agent: null },
+    { sessionId: "marker-session", agent: WORKER_B },
+    { sessionId: "another-session", agent: WORKER_A },
+  ])
+    assert.equal(await ss.getLoadedMarkerMtime(memId, other), null);
+  await ss.touchLoadedMarker(memId, { sessionId: "marker-session", agent: null });
+  assert.ok((await ss.getLoadedMarkerMtime(memId, { sessionId: "marker-session", agent: WORKER_B })) !== null);
+});
+
+test("#1823: a subagent's own compact releases only its counters", async () => {
+  const sid = `test-agent-compact-${Date.now()}`;
+  await ss.mutateSessionState(sid, (s) => {
+    for (const agent of [null, WORKER_A, WORKER_B]) ss.bumpShown(s, "mem", 1, agent);
+  });
+  await ss.clearShown(sid, WORKER_A);
+  const state = await ss.loadSessionState(sid);
+  assert.ok(state.shown.mem, "the main agent still has the hint in its context");
+  assert.deepEqual(Object.keys(state.agentShown ?? {}), [WORKER_B]);
+});
+
 test("per agent: a session keeps the counters of at most AGENT_SHOWN_CAP subagents", () => {
   const state: SessionState = { shown: {} };
   const hash = (i: number) => i.toString(16).padStart(64, "0");

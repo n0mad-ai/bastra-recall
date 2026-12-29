@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { codexGateSupported } from "./codex-gate-capability.js";
 
 /**
@@ -71,6 +72,15 @@ export function hookAgent(payload: unknown): HookAgent | null {
   const id = (payload as Record<string, unknown>).agent_id;
   if (typeof id === "string" && id.length > 0) return "subagent";
   return hookClient(payload) === "codex" || hookClientEvidence(payload) === "claude-code" ? "main" : null;
+}
+
+/** #1623: a subagent's stable identity within a session (a hash of its
+ *  agent_id), or null for the main agent and unattributed callers. */
+export function kernelWorker(payload: object): string | null {
+  if (hookAgent(payload) !== "subagent") return null;
+  return createHash("sha256")
+    .update(JSON.stringify((payload as { agent_id?: unknown }).agent_id))
+    .digest("hex");
 }
 
 /**

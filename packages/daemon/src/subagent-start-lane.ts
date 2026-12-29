@@ -24,8 +24,8 @@
  * Served on POST /hook/session, so the existing `session` client and stub
  * subcommand carry it without a new binary.
  */
-import { writeKernelLaneTelemetry } from "./gate-lane.js";
 import { hookAgent } from "./hook-surface.js";
+import { kernelDeliveryCost, writeKernelLaneTelemetry } from "./kernel-lane-telemetry.js";
 import { renderRuleKernel } from "./rule-kernel.js";
 import { kernelSeen, rememberStartKernel } from "./rule-kernel-seen.js";
 import type { CatalogProvider } from "./rulebook-check.js";
@@ -60,18 +60,26 @@ export async function runSubagentStartLane(
       language: await getPrimaryLanguage().catch(() => undefined),
     });
     if (rendered.text === "") return "{}";
-    if (afterAnswer && !rendered.fallback)
-      await rememberStartKernel(payload, rendered.text, rendered.text, generation, afterAnswer);
-    void writeKernelLaneTelemetry("subagent_start_hook_call", payload, startedAt, {
-      outcome: "pass",
-      hint_tokens_est: Math.ceil(rendered.text.length / 4),
+    const row = {
       kernel_ids: rendered.full,
       kernel_degraded_ids: rendered.degraded,
       kernel_omitted: rendered.omitted,
       kernel_paged_index: rendered.paged_index ?? 0,
       kernel_chars: rendered.text.length,
       kernel_fingerprint: kernelSeen(payload, rendered.text).fingerprint,
-    });
+      latency_ms_total: Date.now() - startedAt,
+    };
+    const book = async (delivered: boolean): Promise<void> => {
+      void writeKernelLaneTelemetry("subagent_start_hook_call", payload, startedAt, {
+        outcome: "pass",
+        ...row,
+        ...kernelDeliveryCost(rendered.text, delivered),
+      });
+      if (afterAnswer && !rendered.fallback)
+        await rememberStartKernel(payload, rendered.text, rendered.text, generation, (booking) => booking(delivered));
+    };
+    // In-process callers observe the returned document directly.
+    await (afterAnswer ? afterAnswer(book) : book(true));
     return JSON.stringify({ hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext: rendered.text } });
   } catch {
     return "{}";

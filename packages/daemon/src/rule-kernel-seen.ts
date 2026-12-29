@@ -34,8 +34,7 @@
  * WORKER_REMINDERS confirmed reminders in a row (owner decision 19.12.2026):
  * with the 25-call cadence about every 100 tool calls. The main agent does not.
  */
-import { createHash } from "node:crypto";
-import { hookAgent } from "./hook-surface.js";
+import { hookAgent, kernelWorker } from "./hook-surface.js";
 import { confirmLaneDelivery } from "./lane-delivery.js";
 import { kernelFingerprint } from "./rule-kernel.js";
 import { loadSessionState, mutateSessionState } from "./session-state.js";
@@ -55,15 +54,6 @@ export interface KernelSeen {
   worker?: boolean;
   /** This delivery was the reminder: it counts against the receipt. */
   reminder?: boolean;
-}
-
-/** #1623: a subagent's stable identity within a session (a hash of its
- *  agent_id), or null for the main agent and unattributed callers. */
-export function kernelWorker(payload: object): string | null {
-  if (hookAgent(payload) !== "subagent") return null;
-  return createHash("sha256")
-    .update(JSON.stringify((payload as { agent_id?: unknown }).agent_id))
-    .digest("hex");
 }
 
 /** Receipt identity for an attributed actor; unattributed callers get none. */

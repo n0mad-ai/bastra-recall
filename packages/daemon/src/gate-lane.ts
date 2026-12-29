@@ -41,18 +41,15 @@ import { confirmLaneDelivery } from "./lane-delivery.js";
  * over the Bash lane's `allow` + `updatedInput` (precedence deny > defer > ask >
  * allow, code.claude.com/docs/en/hooks). The retry runs the rm shim again.
  */
-import { appendFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Memory, Vault } from "@bastra-recall/core";
 import { stripAutoRelatedSection } from "@bastra-recall/core";
 import { HINT_FRAME_NOTE, stripFenceMarkers } from "@bastra-recall/core/scrub";
 import { indexedConventionSource } from "./convention-source.js";
-import { envFirst, envInt, envOff } from "./env.js";
+import { envInt } from "./env.js";
 import { FAST_BUDGET_MS } from "./hook-budgets.js";
-import { hookAgent, hookGateAvailable, hookClientEvidence } from "./hook-surface.js";
-import { dimensionsFrom } from "./telemetry-dimensions.js";
-import { defaultLogDir } from "./telemetry.js";
+import { hookAgent, hookGateAvailable } from "./hook-surface.js";
+import { kernelDeliveryCost, writeKernelLaneTelemetry, type KernelLaneOutcome } from "./kernel-lane-telemetry.js";
 import { reflexConfig, reflexPool, type ReflexMatch } from "./reflex.js";
 import {
   actionClaimable,
@@ -80,11 +77,9 @@ import { kernelSeen, kernelUnchanged, rememberKernel, type KernelSeen } from "./
 import { getPrimaryLanguage } from "./settings.js";
 
 import { actionReflexPool, matchActionReflex } from "./gate-lane-reflex.js";
-import { telemetrySession } from "./telemetry-session.js";
 export { actionContext, actionReflexPool, MAX_ACTION_CONTEXT_CHARS } from "./gate-lane-reflex.js";
 
 const HOOK_TIMEOUT_MS = envInt("BASTRA_HOOK_TIMEOUT_MS", FAST_BUDGET_MS, "NEXUS_HOOK_TIMEOUT_MS");
-const HOOK_VERSION = "0.1.0";
 // C gets only part of the hook budget; legacy gates must remain independent.
 const RULEBOOK_ACTION_BUDGET_MS = RULEBOOK_CATALOG_BUDGET_MS;
 
@@ -182,8 +177,6 @@ export function cachedActionReflexPool(vault: Vault): Memory[] {
   return pool;
 }
 
-type Outcome = "pass" | "deny";
-
 /**
  * Run the gate; return the exact stdout document for the hook client.
  * Never throws — every failure answers `{}`.
@@ -219,7 +212,7 @@ async function gate(
   startedAt: number,
   onDenial: (settle: RulebookDenialReceipt) => void
 ): Promise<string> {
-  const emitTelemetry = async (fields: Record<string, unknown> & { outcome: Outcome }) => {
+  const emitTelemetry = async (fields: Record<string, unknown> & { outcome: KernelLaneOutcome }) => {
     try {
       if (deps.telemetry) await deps.telemetry(fields);
       else await writeTelemetry(payload, startedAt, fields);
@@ -630,30 +623,25 @@ async function redeliverKernel(
     const text = unchanged
       ? renderKernelReminder(candidates, { trigger, fingerprint: seen.fingerprint })
       : rendered.text;
-    const hint_tokens_est = Math.ceil(text.length / 4);
-    recordBudgetShadow(payload.session_id ?? null, "hook_call", hint_tokens_est, {
-      source: "rule-kernel",
-    });
-    void writeTelemetry(
-      payload,
-      startedAt,
-      unchanged
-        ? { outcome: "pass", hint_tokens_est, kernel_reminder_chars: text.length, kernel_fingerprint: seen.fingerprint }
-        : {
-            outcome: "pass",
-            hint_tokens_est,
-            kernel_ids: rendered.full,
-            kernel_degraded_ids: rendered.degraded,
-            kernel_omitted: rendered.omitted,
-            kernel_paged_index: rendered.paged_index ?? 0,
-            kernel_chars: rendered.text.length,
-            kernel_fingerprint: seen.fingerprint,
-          }
-    );
+    const row = unchanged
+      ? { kernel_reminder_chars: text.length, kernel_fingerprint: seen.fingerprint }
+      : {
+          kernel_ids: rendered.full,
+          kernel_degraded_ids: rendered.degraded,
+          kernel_omitted: rendered.omitted,
+          kernel_paged_index: rendered.paged_index ?? 0,
+          kernel_chars: rendered.text.length,
+          kernel_fingerprint: seen.fingerprint,
+        };
+    const latency_ms_total = Date.now() - startedAt;
     const receipt = rendered.fallback ? undefined : { ...seen, reminder: unchanged };
     await confirmLaneDelivery(
       async (delivered) => {
         finishKernel(delivered, false, receipt);
+        // #1817: an aborted answer put nothing into the context.
+        const cost = kernelDeliveryCost(text, delivered);
+        recordBudgetShadow(payload.session_id ?? null, "hook_call", cost.hint_tokens_est, { source: "rule-kernel" });
+        void writeTelemetry(payload, startedAt, { outcome: "pass", ...row, ...cost, latency_ms_total });
       },
       deadline,
       "context"
@@ -706,46 +694,7 @@ function denyReason(mustLoad: string[], reflex: ReflexMatch[]): { text: string; 
 function writeTelemetry(
   payload: GatePayload,
   startedAt: number,
-  fields: Record<string, unknown> & { outcome: Outcome }
+  fields: Record<string, unknown> & { outcome: KernelLaneOutcome }
 ): Promise<void> {
   return writeKernelLaneTelemetry("gate_hook_call", payload, startedAt, fields);
-}
-
-/** The row of a lane that delivers the rule kernel: the gate's
- *  `gate_hook_call`, or `subagent_start_hook_call` for the kernel a subagent
- *  gets at its start (subagent-start-lane.ts, served on /hook/session). */
-export async function writeKernelLaneTelemetry(
-  kind: "gate_hook_call" | "subagent_start_hook_call",
-  payload: { session_id?: string; tool_name?: string; agent_id?: unknown },
-  startedAt: number,
-  fields: Record<string, unknown> & { outcome: Outcome }
-): Promise<void> {
-  if (envOff("BASTRA_TELEMETRY", "NEXUS_TELEMETRY")) return;
-  try {
-    const logDir = envFirst("BASTRA_LOG_PATH", "NEXUS_LOG_PATH") ?? defaultLogDir();
-    await mkdir(logDir, { recursive: true });
-    const ts = new Date().toISOString();
-    const sessionId = typeof payload.session_id === "string" && payload.session_id ? payload.session_id : null;
-    const event = {
-      kind,
-      ts,
-      session_id: telemetrySession(sessionId) ?? randomUUID(),
-      hook_version: HOOK_VERSION,
-      tool_name: typeof payload.tool_name === "string" ? payload.tool_name : null,
-      latency_ms_total: Date.now() - startedAt,
-      // The context ledger counts these rows: a deny carries its reason, a
-      // kernel row its own size, a non-conformance nothing.
-      hint_tokens_est: typeof fields.reason_chars === "number" ? Math.ceil(fields.reason_chars / 4) : 0,
-      ...fields,
-      dimensions: dimensionsFrom({
-        client: hookClientEvidence(payload),
-        hook_source: kind === "gate_hook_call" ? "gate" : "session",
-        session_id: sessionId ?? undefined,
-        agent: hookAgent(payload),
-      }),
-    };
-    await appendFile(join(logDir, `events-${ts.slice(0, 10)}.jsonl`), JSON.stringify(event) + "\n", "utf8");
-  } catch {
-    // Telemetry must never break the lane.
-  }
 }

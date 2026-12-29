@@ -17,10 +17,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dispatchLaneRoutes } from "../src/http-lane-routes.js";
 import { runSessionLane } from "../src/session-lane.js";
-import { kernelWorker } from "../src/rule-kernel-seen.js";
+import { kernelWorker } from "../src/hook-surface.js";
 import { runSubagentStartLane } from "../src/subagent-start-lane.js";
 import { RULE_KERNEL_TOOL_CALLS, type KernelCandidates } from "../src/rule-kernel.js";
 import { loadSessionState, mutateSessionState } from "../src/session-state.js";
+import { telemetrySession } from "../src/telemetry-session.js";
 
 let root = "";
 const saved: Record<string, string | undefined> = {};
@@ -133,6 +134,15 @@ async function receiptsReach(sessionId: string, count: number): Promise<void> {
     await new Promise((r) => setTimeout(r, 10));
   }
   assert.fail(`expected ${count} kernel receipts, have ${(await receipts(sessionId)).length}`);
+}
+
+async function ownRows(sessionId: string): Promise<Array<Record<string, unknown>>> {
+  const logs = join(root, "logs");
+  const rows: Array<Record<string, unknown>> = [];
+  for (const file of (await readdir(logs).catch(() => [])).filter((f) => f.startsWith("events-")))
+    for (const line of (await readFile(join(logs, file), "utf8")).split("\n").filter(Boolean))
+      rows.push(JSON.parse(line) as Record<string, unknown>);
+  return rows.filter((r) => r.session_id === telemetrySession(sessionId));
 }
 
 async function dueKernel(url: string, sessionId: string, actor: Record<string, unknown> = {}): Promise<string> {
@@ -258,6 +268,12 @@ test("an unconfirmed delivery (the client went away before the answer) books not
   } finally {
     kernelDelay = 0;
   }
+  // #1817: the row says what was attempted; the ledger books no tokens for it.
+  const rows = await ownRows(sid);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.delivered, false);
+  assert.ok((rows[0]!.kernel_chars as number) > 0);
+  assert.equal(rows[0]!.hint_tokens_est, 0);
   await mutateSessionState(sid, () => {});
   assert.deepEqual(await receipts(sid), [], "no receipt for an answer that never finished");
   assert.equal((await loadSessionState(sid)).toolCalls, RULE_KERNEL_TOOL_CALLS, "the calls went back on the count");

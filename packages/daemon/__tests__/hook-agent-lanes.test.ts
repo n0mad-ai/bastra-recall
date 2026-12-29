@@ -26,8 +26,8 @@ import { runSessionLane } from "../src/session-lane.js";
 import { runTodoLane } from "../src/todo-lane.js";
 import { runWriteLane } from "../src/write-lane/index.js";
 import { telemetrySession } from "../src/telemetry-session.js";
-import { kernelWorker } from "../src/rule-kernel-seen.js";
-import { loadSessionState, shownView, shouldDropHit } from "../src/session-state.js";
+import { kernelWorker } from "../src/hook-surface.js";
+import { bumpShown, loadSessionState, mutateSessionState, shownView, shouldDropHit } from "../src/session-state.js";
 
 async function withEnv<T>(env: Record<string, string>, fn: () => Promise<T>): Promise<T> {
   const before = new Map(Object.keys(env).map((k) => [k, process.env[k]]));
@@ -251,6 +251,10 @@ it("#1812: a compacting subagent's session-start hint counts only for that subag
   };
   const resp = { hits: [hit], score_kind: "rrf" };
   const sessionContext = JSON.stringify({ data: { recalls: [{ scope: hit.scope, resp }] } });
+  await mutateSessionState(sessionId, (s) => {
+    for (const agent of [null, kernelWorker(actor), kernelWorker({ agent_id: "peer" })])
+      bumpShown(s, "seen-before", 1, agent);
+  });
   await withDaemon(async (baseUrl) => {
     const out = await runSessionLane(
       { session_id: sessionId, hook_event_name: "SessionStart", source: "compact", cwd: tmpdir(), ...actor },
@@ -263,5 +267,9 @@ it("#1812: a compacting subagent's session-start hint counts only for that subag
     const worker = shownView(state, kernelWorker(actor));
     assert.equal(shouldDropHit(state.shown[hit.id], null), false, "the main agent never saw this hint");
     assert.equal(shouldDropHit(worker.shown[hit.id], null), true, "the worker just saw this hint");
+    // #1823: only the worker's own context was rebuilt.
+    assert.equal(worker.shown["seen-before"], undefined, "the worker's context lost the earlier hint");
+    assert.ok(state.shown["seen-before"], "the main agent's context still has it");
+    assert.ok(shownView(state, kernelWorker({ agent_id: "peer" })).shown["seen-before"], "and so has a peer's");
   }, sessionContext);
 });

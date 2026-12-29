@@ -45,7 +45,9 @@ export { STATE_MAX_AGE_MS, sessionStateDir } from "./session-state/location.js";
 export { availableDraftHints, claimDraftHints } from "./session-state/draft-claims.js";
 export {
   cleanupOldStates,
+  decideAndBook,
   getLoadedMarkerMtime,
+  getLoadedMarkerMtimes,
   loadSessionState,
   peekKernelContext,
   mutateSessionState,
@@ -53,6 +55,7 @@ export {
   saveSessionState,
   touchLoadedMarker,
   warmSessionState,
+  type SessionAgent,
 } from "./session-state/store.js";
 export {
   AGENT_SHOWN_CAP,

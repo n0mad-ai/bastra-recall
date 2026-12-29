@@ -17,13 +17,7 @@ import {
   pretoolLegacyShape,
   type PretoolHintReason,
 } from "./pretool-shape.js";
-import {
-  decideBackoff,
-  getLoadedMarkerMtime,
-  shouldDropHit,
-  wasEmitConsumed,
-  type ReadonlySessionState,
-} from "../session-state.js";
+import { decideBackoff, shouldDropHit, type ReadonlySessionState } from "../session-state.js";
 import { MUST_LOAD_SCORE, formatHintBlock, type RecallHit } from "./format.js";
 import type { HookStatus } from "./telemetry.js";
 
@@ -125,28 +119,17 @@ export function filterWriteHits(resp: RecallResponse | null, filterProject: stri
   );
 }
 
-/** Per-session dedup (#32): a hit this session already saw stays out. */
-export async function dedupWriteHits(
+/** Per-session dedup (#32): a hit this session already saw stays out.
+ *  `loaded`: the hits' load markers, read ahead; null switches the dedup off. */
+export function dedupWriteHits(
   hits: readonly RecallHit[],
   sessionState: ReadonlySessionState,
-  dedupActive: boolean
-): Promise<{ survivingHits: RecallHit[]; droppedDedupCount: number }> {
-  const survivingHits: RecallHit[] = [];
-  let droppedDedupCount = 0;
-  for (const h of hits) {
-    if (!dedupActive) {
-      survivingHits.push(h);
-      continue;
-    }
-    const entry = sessionState.shown[h.id];
-    const loadedMtime = await getLoadedMarkerMtime(h.id);
-    if (shouldDropHit(entry, loadedMtime)) {
-      droppedDedupCount++;
-      continue;
-    }
-    survivingHits.push(h);
-  }
-  return { survivingHits, droppedDedupCount };
+  loaded: ReadonlyMap<string, number | null> | null
+): { survivingHits: RecallHit[]; droppedDedupCount: number } {
+  const survivingHits = hits.filter(
+    (h) => loaded === null || !shouldDropHit(sessionState.shown[h.id], loaded.get(h.id) ?? null)
+  );
+  return { survivingHits, droppedDedupCount: hits.length - survivingHits.length };
 }
 
 export interface WritePresentation {
@@ -240,12 +223,10 @@ export function writeHintsBlock(
  * gibt. Sonst hörte er genau dann auf zu greifen, wenn der Recall am
  * wenigsten weiß (wortgleich zu prompt-lane.ts).
  */
-export async function writeBackoff(
+export function writeBackoff(
   sessionState: ReadonlySessionState,
-  p: WritePresentation
-): Promise<{ streak: number; suppress: boolean; consumed: boolean }> {
-  const entry = sessionState.sources?.[BACKOFF_SOURCE];
-  const consumed = await wasEmitConsumed(entry);
-  const decision = decideBackoff(entry, consumed, !p.unfused && p.requiredHits.length > 0);
-  return { streak: decision.streak, suppress: decision.suppress, consumed };
+  p: WritePresentation,
+  consumed: boolean
+): { streak: number; suppress: boolean } {
+  return decideBackoff(sessionState.sources?.[BACKOFF_SOURCE], consumed, !p.unfused && p.requiredHits.length > 0);
 }

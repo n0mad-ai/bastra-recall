@@ -32,6 +32,7 @@ import {
   hookClient,
   hookAgent,
   hookClientEvidence,
+  kernelWorker,
   type HookAgent,
   type HookClientEvidence,
   type HookRecallRequest,
@@ -42,15 +43,7 @@ import { postLane } from "./thin-client.js";
 import { isUnfused, type HookRecallHit, type HookRecallResponse } from "./hook-recall-response.js";
 import { unfusedHeadline, unfusedReasonFor } from "./band-wording.js";
 import { extractCommandHead, invokesOwnBinary } from "./bash-fail-lane.js";
-import {
-  bumpShown,
-  getLoadedMarkerMtime,
-  loadSessionState,
-  mutateSessionState,
-  shouldDropHit,
-  shownView,
-} from "./session-state.js";
-import { kernelWorker } from "./rule-kernel-seen.js";
+import { bumpShown, decideAndBook, getLoadedMarkerMtimes, shouldDropHit, shownView } from "./session-state.js";
 import {
   DESTRUCTIVE_PATTERNS,
   RISKY_PATTERNS,
@@ -247,7 +240,11 @@ async function runBashPreLaneOriginal(payload: BashHookPayload, selfBaseUrl: str
   let droppedDedupCount = 0;
   let emitted: RecallHit[] = hits;
   if (sessionId && hits.length > 0) {
-    const state = shownView(await loadSessionState(sessionId), kernelWorker(payload));
+    const worker = kernelWorker(payload);
+    const loaded = await getLoadedMarkerMtimes(
+      hits.map((h) => h.id),
+      { sessionId, agent: worker }
+    );
     // #266: Die Entscheidung fällt der Context Governor — die Frage „darf ein
     // bereits gezeigtes Memory erneut erwähnt werden?" ist seine (§16.3). Was
     // „bereits gezeigt" HEISST, bleibt hier: `shouldDropHit` kennt das
@@ -259,32 +256,29 @@ async function runBashPreLaneOriginal(payload: BashHookPayload, selfBaseUrl: str
     // Ein Budget hier zu setzen wäre eine Verschärfung und keine
     // Vereinheitlichung; sie gehört in eine Konfigurationsentscheidung mit
     // gemessenen Zahlen (#354), nicht in diesen Umbau.
-    const governed = governContext(
-      await Promise.all(
-        hits.map(async (h, i) => ({
+    // #1818: decided and booked in one locked step, so of two simultaneous
+    // calls only one shows a memory.
+    const governed = await decideAndBook(sessionId, (state) => {
+      const { shown } = shownView(state, worker);
+      const decision = governContext(
+        hits.map((h, i) => ({
           id: h.id,
           // Die Recall-Liste ist bereits gerankt: Position = Priorität.
           priority: i,
           // Was der Hint kosten würde. Bei fehlendem Budget folgenlos, aber
           // nicht erfunden — die Summary ist der Löwenanteil der Zeile.
           text: h.summary ?? "",
-          alreadyShown: shouldDropHit(state.shown[h.id], await getLoadedMarkerMtime(h.id)),
-        }))
-      ),
-      {}
-    );
+          alreadyShown: shouldDropHit(shown[h.id], loaded.get(h.id) ?? null),
+        })),
+        {}
+      );
+      const now = Date.now();
+      for (const g of decision.kept) bumpShown(state, g.id, now, worker);
+      return decision;
+    });
     droppedDedupCount = governed.dropped.filter((d) => d.reason === "already_shown").length;
     const keptIds = new Set(governed.kept.map((g) => g.id));
-    const kept = hits.filter((h) => keptIds.has(h.id));
-    emitted = kept;
-    if (kept.length > 0) {
-      const now = Date.now();
-      // #539: bump against the state on disk, not against this snapshot —
-      // four other lanes write the same file while the recall above runs.
-      await mutateSessionState(sessionId, (s) => {
-        for (const h of kept) bumpShown(s, h.id, now, kernelWorker(payload));
-      });
-    }
+    emitted = hits.filter((h) => keptIds.has(h.id));
   }
 
   // Emit hint even if no memories match — the warning itself is the point.

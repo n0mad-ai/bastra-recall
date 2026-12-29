@@ -13,9 +13,15 @@ import { Telemetry } from "../src/telemetry.js";
 import { recallHandler, loadMemoryHandler, type ToolDeps } from "../src/tool-handlers.js";
 import { TRUSTED_LOCAL_APP } from "../src/private-access.js";
 import { readConventionSource } from "../src/convention-source.js";
-import { resetRulebookContext } from "../src/rulebook-check.js";
-import { rulebookReceiptScope } from "../src/rulebook-round-state.js";
-import { loadSessionState } from "../src/session-state.js";
+import { requireActionRules, resetRulebookContext } from "../src/rulebook-check.js";
+import { rulebookReceiptScope, writeCheckState } from "../src/rulebook-round-state.js";
+import {
+  bookPendingMustLoad,
+  getLoadedMarkerMtime,
+  loadSessionState,
+  mutateSessionState,
+} from "../src/session-state.js";
+import { kernelWorker } from "../src/hook-surface.js";
 
 const ID = "stale-visibility-fixture";
 const memory = (extra = "", body = "Invented fixture body about lantern quarry routes.") =>
@@ -166,4 +172,108 @@ test("#1697: a validated source from before reset cannot check or activate a rul
     else process.env.BASTRA_HOOK_STATE_DIR = previousStateDir;
     await close();
   }
+});
+
+/** A rule fixture whose load a session `sid` still owes, with its own hook state. */
+async function owedRule(sid: string, run: (deps: ToolDeps, file: string) => Promise<void>) {
+  const { deps, file, close } = await staleDeps(memory("rulebook: on-demand\napplies_when: During fixture work"));
+  const previousStateDir = process.env.BASTRA_HOOK_STATE_DIR;
+  process.env.BASTRA_HOOK_STATE_DIR = join(deps.vaultPath, "hook-state");
+  try {
+    await resetRulebookContext(sid);
+    await mutateSessionState(sid, (s) => bookPendingMustLoad(s, [ID], "prompt"));
+    await requireActionRules({ session_id: sid, bastra_client: "claude-code" }, [
+      { id: ID, revision: deps.vault.get(ID)!.revision! },
+    ]);
+    await setCatalog(sid, "catalog-before");
+    await run(deps, file);
+  } finally {
+    if (previousStateDir === undefined) delete process.env.BASTRA_HOOK_STATE_DIR;
+    else process.env.BASTRA_HOOK_STATE_DIR = previousStateDir;
+    await close();
+  }
+}
+const setCatalog = (sid: string, catalog: string) =>
+  mutateSessionState(sid, (s) => writeCheckState(s, { ...rulebookReceiptScope(s)!, catalog }));
+const mainActor = async (sid: string) =>
+  rulebookReceiptScope(await loadSessionState(sid))!.actors.find((a) => a.key === "main")!;
+
+test("#1754: another rule changing during a load leaves the load valid, but no check of the new catalog", async (t) => {
+  const sid = "load-during-foreign-change";
+  await owedRule(sid, async (deps) => {
+    let changed: Promise<unknown> | undefined;
+    t.mock.method(deps.telemetry, "recordLoadedMemory", () => {
+      changed = setCatalog(sid, "catalog-after");
+    });
+    await loadMemoryHandler(deps, { id: ID, session_id: sid });
+    await changed;
+    const state = await loadSessionState(sid);
+    assert.equal(state.pendingMustLoad, undefined, "the must-load is answered");
+    assert.deepEqual(
+      state.activeConventions?.map((c) => [c.id, c.revision]),
+      [[ID, deps.vault.get(ID)!.revision]]
+    );
+    const actor = await mainActor(sid);
+    assert.deepEqual(actor.required, [], "the action obligation is answered");
+    assert.deepEqual(
+      actor.loaded.map((r) => r.id),
+      [ID]
+    );
+    assert.equal(actor.checked, false, "the changed catalog still needs its own check");
+    assert.equal(actor.checkedCatalog, undefined);
+  });
+});
+
+test("#1754: the loaded rule itself changing during the load still leaves every obligation open", async (t) => {
+  const sid = "load-during-own-change";
+  await owedRule(sid, async (deps) => {
+    const indexed = deps.search.loadFull(ID)!;
+    t.mock.method(deps.telemetry, "recordLoadedMemory", () => {
+      t.mock.method(deps.search, "loadFull", () => ({ ...indexed, revision: "sha256:newer" }));
+    });
+    await loadMemoryHandler(deps, { id: ID, session_id: sid });
+    const state = await loadSessionState(sid);
+    assert.deepEqual(
+      state.pendingMustLoad?.map((e) => e.id),
+      [ID]
+    );
+    assert.equal(state.activeConventions, undefined);
+    assert.equal((await mainActor(sid)).required.length, 1);
+  });
+});
+
+test("#1754: a source newer than the index answers the must-load, but activates and proves nothing", async () => {
+  const sid = "load-newer-than-index";
+  await owedRule(sid, async (deps, file) => {
+    await writeFile(
+      file,
+      memory("rulebook: on-demand\napplies_when: During fixture work", "Rewritten on disk."),
+      "utf8"
+    );
+    await loadMemoryHandler(deps, { id: ID, session_id: sid });
+    const state = await loadSessionState(sid);
+    assert.equal(state.pendingMustLoad, undefined);
+    assert.equal(state.activeConventions, undefined);
+    const actor = await mainActor(sid);
+    assert.deepEqual(actor.loaded, []);
+    assert.equal(actor.required.length, 1);
+  });
+});
+
+test("#1822: load_memory by a subagent renews hints for that subagent only", async () => {
+  const sid = "load-by-worker";
+  await owedRule(sid, async (deps) => {
+    const marker = (agent_id?: string) =>
+      getLoadedMarkerMtime(ID, { sessionId: sid, agent: kernelWorker({ agent_id }) });
+    const written = async (read: () => Promise<number | null>) => {
+      for (let i = 0; i < 100 && (await read()) === null; i++) await new Promise((r) => setTimeout(r, 5));
+      return read();
+    };
+    await loadMemoryHandler(deps, { id: ID, session_id: sid, agent_id: "worker" });
+    assert.ok((await written(() => marker("worker"))) !== null);
+    assert.equal(await marker(), null, "the main agent did not read it");
+    assert.equal(await marker("peer"), null);
+    await loadMemoryHandler(deps, { id: ID });
+    assert.ok((await written(() => marker("peer"))) !== null, "an unattributed load counts for everyone, as before");
+  });
 });

@@ -71,6 +71,7 @@ exports[`#1525 gate state golden — action rules alone become context, a stale 
           "key": "main",
           "checked": false,
           "ids": [],
+          "declarations": 0,
           "denies": 1,
           "stops": 0,
           "deferredStop": false
@@ -149,6 +150,7 @@ exports[`#1525 gate state golden — must-load, reflex and action rules in one c
           "key": "main",
           "checked": false,
           "ids": [],
+          "declarations": 0,
           "denies": 2,
           "stops": 0,
           "deferredStop": false

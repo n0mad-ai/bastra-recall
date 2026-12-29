@@ -1,14 +1,16 @@
 /**
  * #1322: the #161 per hook-source empty-streak backoff inside the session state.
  */
-import { getLoadedMarkerMtime } from "./store.js";
-import type { ReadonlySourceBackoff, SessionState } from "./types.js";
+import { agentSection } from "./shown.js";
+import { getLoadedMarkerMtime, type SessionAgent } from "./store.js";
+import type { ReadonlySourceBackoff, SessionState, SourceBackoff } from "./types.js";
 
 /* ── #161: per hook-source empty-streak backoff ────────────────────────────
  *
  * Telemetry showed long streaks of injected hint candidates that are never
  * loaded (bash-tripwire: 162 surfaced / 0 loaded) while the injection
- * cadence stayed fixed. Each hook source now tracks, per session:
+ * cadence stayed fixed. Each hook source now tracks, per session
+ * and agent (#1821: a fresh subagent never inherits the main agent's streak):
  *
  *   - streak: consecutive emits whose candidates saw NO load-marker newer
  *     than the emit. Incremented at emit time; any consumption resets to 0.
@@ -71,18 +73,26 @@ export function decideBackoff(
 /**
  * Was the source's last emit consumed? True if any of its candidate ids has
  * a load-marker newer than the emit timestamp. Best-effort fs stats via
- * getLoadedMarkerMtime — never throws.
+ * getLoadedMarkerMtime — never throws. `reader`: the agent the entry belongs to.
  */
-export async function wasEmitConsumed(entry: ReadonlySourceBackoff | undefined): Promise<boolean> {
+export async function wasEmitConsumed(
+  entry: ReadonlySourceBackoff | undefined,
+  reader?: SessionAgent
+): Promise<boolean> {
   if (!entry || typeof entry.at !== "number" || entry.at <= 0 || !Array.isArray(entry.ids)) {
     return false;
   }
   for (const id of entry.ids) {
     if (typeof id !== "string") continue;
-    const mtime = await getLoadedMarkerMtime(id);
+    const mtime = await getLoadedMarkerMtime(id, reader);
     if (mtime !== null && mtime > entry.at) return true;
   }
   return false;
+}
+
+/** The backoff entries `agent` books in, `agent` as in `shownView`. */
+function sourcesOf(state: SessionState, agent: string | null): Record<string, SourceBackoff> {
+  return agent === null ? (state.sources ??= {}) : agentSection((state.agentSources ??= {}), agent);
 }
 
 /**
@@ -95,19 +105,20 @@ export function recordSourceEmit(
   source: string,
   ids: string[],
   consumed: boolean,
-  now: number = Date.now()
+  now: number = Date.now(),
+  agent: string | null = null
 ): void {
-  const prev = state.sources?.[source];
+  const sources = sourcesOf(state, agent);
+  const prev = sources[source];
   const hadPrev = !!prev && typeof prev.at === "number" && prev.at > 0;
   const prevStreak = hadPrev && typeof prev.streak === "number" ? prev.streak : 0;
   const streak = hadPrev && !consumed ? prevStreak + 1 : 0;
-  if (!state.sources) state.sources = {};
-  state.sources[source] = { streak, at: now, ids: ids.slice(0, BACKOFF_IDS_CAP), skipped: 0 };
+  sources[source] = { streak, at: now, ids: ids.slice(0, BACKOFF_IDS_CAP), skipped: 0 };
 }
 
 /** Record a suppressed would-be injection (mutates in place). */
-export function recordSourceSuppressed(state: SessionState, source: string): void {
-  const entry = state.sources?.[source];
+export function recordSourceSuppressed(state: SessionState, source: string, agent: string | null = null): void {
+  const entry = (agent === null ? state.sources : state.agentSources?.[agent])?.[source];
   if (!entry || typeof entry.skipped !== "number") return; // decide() required an entry
   entry.skipped += 1;
 }

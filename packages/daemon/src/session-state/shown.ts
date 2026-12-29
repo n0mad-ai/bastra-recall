@@ -53,17 +53,18 @@ export function shouldDropHit(
   return entry.count >= MAX_SHOW;
 }
 
-/** Subagents whose shown-counters a session keeps; the one bumped longest ago is forgotten first. */
+/** Subagents whose shown-counters and backoff a session keeps; the one booked longest ago is forgotten first. */
 export const AGENT_SHOWN_CAP = 50;
 
 /**
- * The state as one agent's lanes read it: `shown` is that agent's own
- * counters. `agent` is a subagent's agent_id hash (`kernelWorker`), null for
- * the main agent and unattributed callers — whose counters stay in `shown`, so
+ * The state as one agent's lanes read it: `shown` and `sources` (#1821) are
+ * that agent's own. `agent` is a subagent's agent_id hash (`kernelWorker`), null for
+ * the main agent and unattributed callers — whose entries stay in `shown` and `sources`, so
  * a state written before per-agent counters reads as the main agent's.
  */
 export function shownView(state: ReadonlySessionState, agent: string | null): ReadonlySessionState {
-  return agent === null ? state : { ...state, shown: state.agentShown?.[agent] ?? {} };
+  if (agent === null) return state;
+  return { ...state, shown: state.agentShown?.[agent] ?? {}, sources: state.agentSources?.[agent] };
 }
 
 /**
@@ -78,20 +79,19 @@ export function bumpShown(
   now: number = Date.now(),
   agent: string | null = null
 ): void {
-  const shown = agent === null ? state.shown : agentShownMap(state, agent);
+  const shown = agent === null ? state.shown : agentSection((state.agentShown ??= {}), agent);
   const prev = shown[memId];
   shown[memId] = { count: (prev?.count ?? 0) + 1, at: now };
 }
 
-/** This subagent's counters, moved to the newest place; the oldest agents past the cap are dropped. */
-function agentShownMap(state: SessionState, agent: string): Record<string, ShownEntry> {
-  const agents = (state.agentShown ??= {});
-  const shown = agents[agent] ?? {};
+/** This subagent's section, moved to the newest place; the oldest agents past the cap are dropped. */
+export function agentSection<T>(agents: Record<string, Record<string, T>>, agent: string): Record<string, T> {
+  const section = agents[agent] ?? {};
   delete agents[agent];
-  agents[agent] = shown;
+  agents[agent] = section;
   const keys = Object.keys(agents);
   for (const old of keys.slice(0, Math.max(0, keys.length - AGENT_SHOWN_CAP))) delete agents[old];
-  return shown;
+  return section;
 }
 
 /**
@@ -104,8 +104,11 @@ function agentShownMap(state: SessionState, agent: string): Record<string, Shown
  * #509: `resume` no longer lands here — it restores the transcript intact, so
  * the hints are still in it. The delivered session-start constants go with the
  * counters: compact and clear drop them from the context just the same.
+ *
+ * #1823: a subagent's own compact (`agent` as in `shownView`) rebuilds only
+ * that subagent's context, so its peers keep their counters.
  */
-export async function clearShown(sessionId: string): Promise<void> {
+export async function clearShown(sessionId: string, agent: string | null = null): Promise<void> {
   if (!sessionId) return;
   // Cheap early-out kept from #354: nothing shown, nothing to write (and no
   // state file conjured for a session that never had one).
@@ -122,8 +125,10 @@ export async function clearShown(sessionId: string): Promise<void> {
   )
     return;
   await mutateSessionState(sessionId, (state) => {
-    state.shown = {};
-    delete state.agentShown;
+    if (agent === null) {
+      state.shown = {};
+      delete state.agentShown;
+    } else delete state.agentShown?.[agent];
     delete state.constants;
     delete state.loadedConventions;
     delete state.deniedReflex;

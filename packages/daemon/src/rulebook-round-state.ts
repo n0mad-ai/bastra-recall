@@ -30,6 +30,8 @@ const Actor = z.object({
   // Partial declarations can answer the current round without replacing a complete receipt.
   roundCheckedCatalog: z.string().optional(),
   ids: z.array(z.string()).default([]),
+  // #1753: recorded checks, so a parallel load is told apart from a newer declaration.
+  declarations: z.number().default(0),
   denies: z.number().default(0),
   stops: z.number().default(0),
   deferredStop: z.boolean().default(false),
@@ -101,6 +103,7 @@ export function roundActor(state: CheckState, key: string) {
       repairProse: false,
       checked: false,
       ids: [],
+      declarations: 0,
       denies: 0,
       stops: 0,
       deferredStop: false,

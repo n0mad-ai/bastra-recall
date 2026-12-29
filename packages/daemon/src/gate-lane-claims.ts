@@ -15,7 +15,7 @@ import {
   type SessionState,
 } from "./session-state.js";
 import { RULE_KERNEL_TOOL_CALLS } from "./rule-kernel.js";
-import { kernelWorker } from "./rule-kernel-seen.js";
+import { kernelWorker } from "./hook-surface.js";
 
 const DENIED_REFLEX_CAP = 200;
 export const KERNEL_DELIVERY = "rule-kernel-delivery";

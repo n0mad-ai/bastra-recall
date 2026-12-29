@@ -34,6 +34,7 @@ import {
   hookClient,
   hookAgent,
   hookClientEvidence,
+  kernelWorker,
   type HookAgent,
   type HookCaller,
   type HookClientEvidence,
@@ -45,17 +46,17 @@ import { fileURLToPath } from "node:url";
 import { callReport, reconcileDue, stampReconcile } from "./rm-archive.js";
 import {
   bumpShown,
+  decideAndBook,
   decideBackoff,
-  getLoadedMarkerMtime,
+  getLoadedMarkerMtimes,
   loadSessionState,
   recordSourceEmit,
   recordSourceSuppressed,
-  mutateSessionState,
   shouldDropHit,
   shownView,
   wasEmitConsumed,
+  type SessionAgent,
 } from "./session-state.js";
-import { kernelWorker } from "./rule-kernel-seen.js";
 import { telemetrySession } from "./telemetry-session.js";
 
 const HOOK_TIMEOUT_MS = envInt("BASTRA_HOOK_TIMEOUT_MS", 500, "NEXUS_HOOK_TIMEOUT_MS");
@@ -211,7 +212,8 @@ async function bashPostLane(payload: BashFailPayload, selfBaseUrl: string): Prom
   if (!failureEvent && (exitCode === null || exitCode === 0)) return "{}";
 
   const sessionId = typeof payload.session_id === "string" ? payload.session_id : "default";
-  if (await isThrottled(sessionId)) return "{}";
+  const worker = kernelWorker(payload);
+  if (await isThrottled(sessionId, worker)) return "{}";
 
   const errorContext = extractErrorContext(result);
   const commandHead = extractCommandHead(command);
@@ -273,51 +275,33 @@ async function bashPostLane(payload: BashFailPayload, selfBaseUrl: string): Prom
   // The command still failed; only the repeated memory line is dropped.
   const realSession = typeof payload.session_id === "string" && payload.session_id !== "";
   let droppedDedupCount = 0;
-  if (realSession && hits.length > 0) {
-    const shownState = shownView(await loadSessionState(sessionId), kernelWorker(payload));
-    const fresh: RecallHit[] = [];
-    for (const h of hits) {
-      if (shouldDropHit(shownState.shown[h.id], await getLoadedMarkerMtime(h.id))) droppedDedupCount++;
-      else fresh.push(h);
-    }
-    hits.splice(0, hits.length, ...fresh);
+  let backoffStreak = 0;
+  let suppressed = false;
+  if (hits.length > 0) {
+    const claim = await claimFailHints({ sessionId, agent: worker }, hits, unfused, realSession);
+    droppedDedupCount = hits.length - claim.fresh.length;
+    hits.splice(0, hits.length, ...claim.fresh);
     if (hits.length === 0) status = "deduped";
+    backoffStreak = claim.streak;
+    suppressed = claim.suppressed;
   }
 
   // No hits above floor → no value in interrupting Claude.
-  let backoffStreak = 0;
-  let suppressed = false;
   let suppressedTokensEst = 0;
   // #457: Tokens des TATSÄCHLICH injizierten Blocks — die Lane stand bisher
   // in keiner Kontextrechnung.
   let hintTokensEst = 0;
   let stdout = "{}";
   if (hits.length > 0) {
-    // #161 empty-streak backoff: unconsumed injection streaks widen the
-    // cadence. REQUIRED-band hits bypass suppression.
-    const state = await loadSessionState(sessionId);
-    const entry = state.sources?.[BACKOFF_SOURCE];
-    const consumed = await wasEmitConsumed(entry);
-    // P0: Die Backoff-Umgehung ist eine Band-Aussage. Auf der unfused Skala
-    // reißt praktisch jeder Hit die 100 — die Umgehung feuerte also immer und
-    // der Backoff war faktisch abgeschaltet. Fail-closed: kein Band, keine
-    // Umgehung.
-    const hasRequired = !unfused && hits.some((h) => h.score >= MUST_LOAD_SCORE);
-    const decision = decideBackoff(entry, consumed, hasRequired);
-    backoffStreak = decision.streak;
-    suppressed = decision.suppress;
     const block = formatHintBlock(hits, unfused, client, resp?.degraded);
     if (suppressed) {
       // Suppressed emits {} like the no-hits path; the throttle stays
       // unmarked (nothing was emitted), the saved tokens go to telemetry.
       suppressedTokensEst = Math.ceil(block.length / 4);
-      // #539: apply the delta to the state on disk, not to this snapshot —
-      // four other lanes write the same file.
-      await mutateSessionState(sessionId, (s) => recordSourceSuppressed(s, BACKOFF_SOURCE));
     } else {
       // Mark throttle only when we actually emit — otherwise quiet calls
       // would burn the budget.
-      await markThrottle(sessionId);
+      await markThrottle(sessionId, worker);
       hintTokensEst = Math.ceil(block.length / 4);
       // Usage sidecar (#154): only what was ACTUALLY injected counts as surfaced.
       await reportHinted(
@@ -325,12 +309,6 @@ async function bashPostLane(payload: BashFailPayload, selfBaseUrl: string): Prom
         hits.map((h) => h.id),
         typeof payload.session_id === "string" ? payload.session_id : null
       );
-      const emitted = hits.map((h) => h.id);
-      const now = Date.now();
-      await mutateSessionState(sessionId, (s) => {
-        recordSourceEmit(s, BACKOFF_SOURCE, emitted, consumed);
-        if (realSession) for (const id of emitted) bumpShown(s, id, now, kernelWorker(payload));
-      });
       stdout = JSON.stringify({
         hookSpecificOutput: {
           hookEventName,
@@ -368,6 +346,45 @@ async function bashPostLane(payload: BashFailPayload, selfBaseUrl: string): Prom
   });
 
   return stdout;
+}
+
+/**
+ * Which hits this failure may show, booked in the same step (#1818/#1819).
+ * `fresh`: hits this agent has not seen yet; `suppressed`: the #161
+ * empty-streak backoff holds them back.
+ */
+async function claimFailHints(
+  by: SessionAgent,
+  hits: readonly RecallHit[],
+  unfused: boolean,
+  dedup: boolean
+): Promise<{ fresh: RecallHit[]; streak: number; suppressed: boolean }> {
+  const { sessionId, agent } = by;
+  const loaded = await getLoadedMarkerMtimes(
+    hits.map((h) => h.id),
+    by
+  );
+  const lastEmit = shownView(await loadSessionState(sessionId), agent).sources?.[BACKOFF_SOURCE];
+  const consumed = await wasEmitConsumed(lastEmit, by);
+  return decideAndBook(sessionId, (state) => {
+    const { shown, sources } = shownView(state, agent);
+    const fresh = hits.filter((h) => !dedup || !shouldDropHit(shown[h.id], loaded.get(h.id) ?? null));
+    if (fresh.length === 0) return { fresh, streak: 0, suppressed: false };
+    // P0: Die Backoff-Umgehung ist eine Band-Aussage. Auf der unfused Skala
+    // reißt praktisch jeder Hit die 100 — die Umgehung feuerte also immer und
+    // der Backoff war faktisch abgeschaltet. Fail-closed: kein Band, keine
+    // Umgehung.
+    const hasRequired = !unfused && fresh.some((h) => h.score >= MUST_LOAD_SCORE);
+    const { streak, suppress } = decideBackoff(sources?.[BACKOFF_SOURCE], consumed, hasRequired);
+    if (suppress) recordSourceSuppressed(state, BACKOFF_SOURCE, agent);
+    else {
+      const now = Date.now();
+      const ids = fresh.map((h) => h.id);
+      recordSourceEmit(state, BACKOFF_SOURCE, ids, consumed, now, agent);
+      if (dedup) for (const id of ids) bumpShown(state, id, now, agent);
+    }
+    return { fresh, streak, suppressed: suppress };
+  });
 }
 
 /** True, wenn ein Pipeline-/Subshell-Segment tatsächlich eines unserer
@@ -543,13 +560,15 @@ export function formatHintBlock(
   return [head, HINT_FRAME_NOTE, stripFenceMarkers(lines.join("\n")), tail].join("\n");
 }
 
-function throttleKey(sessionId: string): string {
-  return sessionId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64) || "default";
+/** #1821: a subagent (`agent` as in `shownView`) has a throttle of its own. */
+function throttleKey(sessionId: string, agent: string | null): string {
+  const session = sessionId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64) || "default";
+  return agent === null ? session : `${session}@${agent}`;
 }
 
-export async function isThrottled(sessionId: string): Promise<boolean> {
+export async function isThrottled(sessionId: string, agent: string | null = null): Promise<boolean> {
   try {
-    const key = throttleKey(sessionId);
+    const key = throttleKey(sessionId, agent);
     const at = await readHookMarker(sessionStateDir(), key, true);
     return at !== null && Date.now() - at < THROTTLE_WINDOW_MS;
   } catch {
@@ -557,9 +576,9 @@ export async function isThrottled(sessionId: string): Promise<boolean> {
   }
 }
 
-export async function markThrottle(sessionId: string): Promise<void> {
+export async function markThrottle(sessionId: string, agent: string | null = null): Promise<void> {
   try {
-    await writeHookMarker(sessionStateDir(), throttleKey(sessionId), true);
+    await writeHookMarker(sessionStateDir(), throttleKey(sessionId, agent), true);
   } catch {
     // Best-effort; missing throttle is acceptable.
   }

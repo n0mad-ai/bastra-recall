@@ -31,7 +31,7 @@ import {
 } from "../src/rule-kernel.js";
 import { runGateLane, actionReflexPool } from "../src/gate-lane.js";
 import { AGENT_TOOL_CALLS_CAP } from "../src/gate-lane-claims.js";
-import { kernelWorker } from "../src/rule-kernel-seen.js";
+import { kernelWorker } from "../src/hook-surface.js";
 import { dispatchLaneRoutes } from "../src/http-lane-routes.js";
 import { runPromptLane } from "../src/prompt-lane.js";
 import { runSessionLane } from "../src/session-lane.js";

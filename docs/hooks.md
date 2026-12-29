@@ -863,7 +863,7 @@ The query skips leading `cd`/`pushd` clauses: `cd dir && npm test` names
 head. This is not a full shell parser: `(cd dir && cmd)`, `VAR=1 cd x && y`
 and `cd dir || exit` can still give an incomplete or misleading command head.
 
-The fail-recall is throttled to one hint per 30 s per session (a throttle row
+The fail-recall is throttled to one hint per 30 s per session and agent (a throttle row
 in the hook state, which lives in the app database; the hook state directory
 is `$TMPDIR/bastra-hook` on macOS and Windows and `~/.bastra/hook-state` on
 Linux, where tmpdir is shared between accounts, #1569); the act-signal is not.
@@ -872,6 +872,12 @@ recall lanes: default **one delivered hint per memory per session and agent**
 (`BASTRA_HOOK_MAX_SHOW`, minimum 1); a subagent (by `agent_id`) counts its own,
 because the main agent's hints are not in its context. A newer `load_memory` marker permits another
 hint; `compact` and `clear` reset the session's shown state, `resume` does not.
+Pause, empty-streak backoff (also of the write and todo lanes), load markers and
+shown state all follow the agent: a subagent's attributed `load_memory` renews
+hints for that subagent only (#1822), an unattributed load for everyone, and a
+subagent's own compact resets only its own shown state (#1823). The lane decides
+and books a hint in one locked step on the current state, so of two simultaneous
+calls of one agent only one shows it (#1818).
 There is no automatic four-hour repeat reset. A repeated memory line is dropped,
 not the failed-command event or its act-signal. If all eligible hits were already
 shown, `status: "deduped"` records that outcome; `dropped_dedup_count` counts
@@ -1455,7 +1461,8 @@ and `via`, never draft text.
 
 Measurement of search hints (#1747): every explicit `recall` answer that carries
 drafts writes one `draft_hint` row with `via: "search"`, `draft_ids`, `draft_count`,
-`draft_chars` (characters the drafts added to the answer), the coded `session_id`
+`draft_chars` (characters the drafts added to the answer as its transport sends it:
+compact JSON on plain REST, two-space indented text on the MCP doors), the coded `session_id`
 and `recall_id` (single query) or `batch_id` (REST batch). Without a session the
 row says `unattributed: true` and nothing is registered. REST and remote MCP
 register the delivery in the daemon; the stdio forwarder reports it only over loopback HTTP to
@@ -1826,7 +1833,9 @@ Once the HTTP route confirms it, it counts as the worker's first full kernel,
 so the worker's first due gate delivery is the reminder; that receipt is the
 only state it writes. Each start writes a `subagent_start_hook_call` telemetry
 row (kernel size and ids); gate rows carry `kernel_reminder_chars` for a
-reminder, and both count in the context ledger. Reading existing
+reminder, and both count in the context ledger. The row is written once the
+delivery is settled: an aborted answer carries `delivered: false` and zero
+`hint_tokens_est`, so the ledger books nothing for it (#1817). Reading existing
 state never initializes or migrates storage; SQLite may update its reader
 coordination sidecars (WAL/SHM), without changing application records or schema.
 Resumed subagents
@@ -1947,7 +1956,7 @@ and `live` for `BASTRA_QUERY_ROUTER` and `BASTRA_SALIENCE_RANK`, a size for
 | `BASTRA_DAEMON_URL`           | _none_           | Full daemon base URL — highest precedence, and what `bastra install` writes into a client registration (#531); hook clients support `http:`, `https:` and bracketed IPv6 literals |
 | `BASTRA_HTTP_URL`             | _none_           | Full daemon base URL (overrides host+port); read only when `BASTRA_DAEMON_URL` is unset |
 | `BASTRA_HTTP_PORT`            | `6723`           | Daemon port on `127.0.0.1`, read only when neither URL var is set |
-| `BASTRA_HOOK_TIMEOUT_MS`      | per lane, see above | Overrides the lane budget (incl. network round-trip). Hook clients enforce a wall-clock deadline even if a response keeps streaming. The daemon's assertion budget is fixed at 1000 ms and is not read from this var; setting the prompt-hook client's deadline below 1000 ms cuts assertion calls short on the client side. |
+| `BASTRA_HOOK_TIMEOUT_MS`      | per lane, see above | Overrides the lane budget (incl. network round-trip). Hook clients enforce a wall-clock deadline even if a response keeps streaming. The daemon's assertion budget is fixed at 1000 ms and is not read from this var; setting the prompt-hook client's deadline below 1000 ms cuts assertion calls short on the client side. A client's deadline stays 500 ms under the registered `timeout` (1500 ms; 2500 ms for `SessionStart`/`SubagentStart`), so a larger value stops there. |
 | `BASTRA_HOOK_QUERY`           | `neutral`        | `english` restores the old action-verb recall query (#231)    |
 | `BASTRA_HOOK_CONTENT_RECALL`  | `off`            | `1` runs the opt-in edit-content recall arm (#282)             |
 | `BASTRA_PROMPT_HOOK_MODE`     | `all`            | `all` or `retrieval-only` — read by the daemon's prompt lane (set it in the daemon env)   |
@@ -2883,7 +2892,7 @@ Das ist kein vollständiger Shell-Parser: `(cd dir && cmd)`, `VAR=1 cd x && y`
 und `cd dir || exit` können weiterhin einen unvollständigen oder irreführenden
 Befehlskopf liefern.
 
-Der Fehler-Recall ist auf einen Hinweis pro 30 s pro Session gedrosselt
+Der Fehler-Recall ist auf einen Hinweis pro 30 s pro Session und Agent gedrosselt
 (eine Drossel-Zeile im Hook-Zustand, der in der App-Datenbank liegt; das
 Verzeichnis des Hook-Zustands ist `$TMPDIR/bastra-hook` unter macOS und Windows
 und `~/.bastra/hook-state` unter Linux, wo tmpdir zwischen Konten geteilt ist,
@@ -2894,6 +2903,13 @@ bereits gezeigter Erinnerungen mit den anderen Recall-Lanes: standardmäßig
 mindestens 1); ein Subagent (über `agent_id`) zählt eigene, weil die Hinweise
 des Hauptagenten nicht in seinem Kontext stehen. Ein neuerer `load_memory`-Marker erlaubt einen weiteren Hinweis;
 `compact` und `clear` setzen den Shown-Status der Session zurück, `resume` nicht.
+Pause, Backoff nach ungenutzten Hinweisen (auch der Schreib- und Todo-Lane),
+Lade-Marker und Shown-Status folgen dem Agenten: Ein zugeordnetes `load_memory`
+eines Subagenten erneuert Hinweise nur für ihn (#1822), ein nicht zugeordnetes
+für alle, und das eigene Compact eines Subagenten setzt nur dessen Shown-Status
+zurück (#1823). Die Lane entscheidet und verbucht einen Hinweis in einem
+gesperrten Schritt auf dem aktuellen Stand; von zwei gleichzeitigen Aufrufen
+eines Agenten zeigt ihn also nur einer (#1818).
 Es gibt keinen automatischen Vier-Stunden-Reset. Entfernt wird die wiederholte
 Memory-Zeile, nicht das Fehler-Event oder dessen Handlungssignal. Waren alle
 geeigneten Treffer schon gezeigt, hält `status: "deduped"` das fest;
@@ -3447,7 +3463,9 @@ nutzten. Beide Ereignisse tragen Anzahl, Entwurfs-IDs, die kodierte Sitzung und
 
 Messung der Such-Hinweise (#1747): Jede `recall`-Antwort mit Entwürfen schreibt
 eine `draft_hint`-Zeile mit `via: "search"`, `draft_ids`, `draft_count`,
-`draft_chars` (Zeichen, die die Entwürfe der Antwort hinzufügten), kodierter
+`draft_chars` (Zeichen, die die Entwürfe der Antwort in der Form ihres Transports
+hinzufügten: kompaktes JSON über reines REST, mit zwei Leerzeichen eingerückter
+Text über die MCP-Wege), kodierter
 `session_id` und `recall_id` (Einzelsuche) bzw. `batch_id` (REST-Batch). Ohne
 Sitzung steht `unattributed: true`, registriert wird dann nichts. REST und
 Remote-MCP registrieren im Daemon; der stdio-Forwarder meldet nur über lokales Loopback-HTTP an `/hook/hinted`
@@ -3874,7 +3892,9 @@ Volltext dieses Workers; seine erste fällige Gate-Zustellung ist dann die
 Kurzfassung. Diese Quittung ist der einzige Zustand, den sie schreibt. Jeder
 Start schreibt eine Telemetriezeile `subagent_start_hook_call` (Größe und IDs
 des Kerns); Gate-Zeilen tragen bei Kurzfassung `kernel_reminder_chars`, und
-beide zählen im Kontext-Ledger. Das Lesen vorhandenen Zustands initialisiert oder
+beide zählen im Kontext-Ledger. Die Zeile entsteht erst, wenn die Zustellung
+feststeht: Eine abgebrochene Antwort trägt `delivered: false` und null
+`hint_tokens_est`, das Ledger verbucht dafür also nichts (#1817). Das Lesen vorhandenen Zustands initialisiert oder
 migriert keinen Speicher; SQLite kann seine Lesekoordination (WAL/SHM)
 aktualisieren, ohne Anwendungsdaten oder Schema zu ändern. Wiederaufgenommene
 Subagenten und die Mindestversion
@@ -4004,7 +4024,7 @@ vier Wörtern.
 | `BASTRA_DAEMON_URL`           | _keiner_         | Vollständige Daemon-Basis-URL — höchster Vorrang; das schreibt `bastra install` in eine Client-Registrierung (#531); Hook-Clients unterstützen `http:`, `https:` und IPv6-Literale in eckigen Klammern |
 | `BASTRA_HTTP_URL`             | _keiner_         | Vollständige Daemon-Basis-URL (überschreibt Host+Port); wird nur gelesen, wenn `BASTRA_DAEMON_URL` nicht gesetzt ist |
 | `BASTRA_HTTP_PORT`            | `6723`           | Daemon-Port auf `127.0.0.1`; wird nur gelesen, wenn keine der URL-Variablen gesetzt ist |
-| `BASTRA_HOOK_TIMEOUT_MS`      | pro Lane, siehe oben | Überschreibt das Lane-Budget (inkl. Netzwerk-Hin- und Rückweg). Hook-Clients setzen eine echte Zeitgrenze durch, auch wenn die Antwort weiter Daten liefert. Das Assertion-Budget des Daemons bleibt fest bei 1000 ms; eine Prompt-Hook-Deadline unter 1000 ms kappt Assertion-Aufrufe clientseitig. |
+| `BASTRA_HOOK_TIMEOUT_MS`      | pro Lane, siehe oben | Überschreibt das Lane-Budget (inkl. Netzwerk-Hin- und Rückweg). Hook-Clients setzen eine echte Zeitgrenze durch, auch wenn die Antwort weiter Daten liefert. Das Assertion-Budget des Daemons bleibt fest bei 1000 ms; eine Prompt-Hook-Deadline unter 1000 ms kappt Assertion-Aufrufe clientseitig. Die Deadline eines Clients bleibt 500 ms unter dem registrierten `timeout` (1500 ms; 2500 ms bei `SessionStart`/`SubagentStart`), ein größerer Wert endet dort. |
 | `BASTRA_RM_ARCHIVES`          | _nicht gesetzt_  | Der #650-Opt-in, vom Daemon gelesen; gewinnt über `archive.enabled`: `1` (auch `true`/`on`/`yes`) bastras archivierendes `rm` + Git-Schnappschüsse, `host` das eigene archivierende `rm` des Hosts (nur Quittungstext), `0` (auch `false`/`off`/`no`) aus |
 | `BASTRA_RM_SHIM` / `BASTRA_GIT_SHIM` | _nicht gesetzt_ | `0` lässt bei eingeschaltetem Opt-in den `rm`- bzw. Git-Teil weg |
 | `BASTRA_ARCHIVE_RETAIN`       | `junk=1,in-git=2,user=2` | Aufbewahrung im Archiv in Tagen pro Klasse (auch `bastra config set archive.retain`) |

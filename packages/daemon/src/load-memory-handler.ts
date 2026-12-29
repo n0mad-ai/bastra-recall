@@ -1,4 +1,4 @@
-import { recordRulebookLoad } from "./rulebook-check.js";
+import { recordRulebookLoad, type LoadReceipt } from "./rulebook-check.js";
 /**
  * load_memory handler — the single-memory read path (#50/#74/#235/#467).
  * Split out of tool-handlers.ts (#680, file-size convention); tool-handlers
@@ -8,9 +8,10 @@ import { z } from "zod";
 import { stripAutoRelatedSection, FUNCTION_WORDS, type Memory } from "@bastra-recall/core";
 import { redactSecrets } from "@bastra-recall/core/scrub";
 import { fireAndForget } from "./telemetry.js";
-import { callerSessionStore } from "./caller-session.js"; // #1128-capture
+import { callerSessionStore, writeCallerStore } from "./caller-session.js"; // #1128-capture
 import { indexedConventionSource, readCurrentRulebookSources, type ConventionSource } from "./convention-source.js";
-import { clearPendingMustLoad, loadSessionState, touchLoadedMarker, type SessionState } from "./session-state.js";
+import { clearPendingMustLoad, loadSessionState, touchLoadedMarker, type SessionAgent } from "./session-state.js";
+import { kernelWorker } from "./hook-surface.js";
 import { rulebookReceiptScope, sameRulebookRound } from "./rulebook-round-state.js";
 import { tokens as words } from "./save-similarity.js";
 
@@ -110,18 +111,19 @@ async function loadedRulebookReceipt(
   sessionId: string | null | undefined,
   verbosity: "lean" | "full" | undefined,
   memory: Memory
-): Promise<((state: SessionState) => boolean) | undefined> {
+): Promise<LoadReceipt | undefined> {
   if (verbosity === "lean") return undefined;
   const observed = sessionId ? rulebookReceiptScope(await loadSessionState(sessionId)) : null;
-  return (state) => {
-    const current = rulebookReceiptScope(state);
-    const indexed = deps.search.loadFull(memory.fm.id);
-    return (
-      sameRulebookRound(observed, current) &&
-      observed?.catalog === current?.catalog &&
-      indexed !== undefined &&
-      indexed.revision === memory.revision
-    );
+  return {
+    accepts(state) {
+      const indexed = deps.search.loadFull(memory.fm.id);
+      return (
+        sameRulebookRound(observed, rulebookReceiptScope(state)) &&
+        indexed !== undefined &&
+        indexed.revision === memory.revision
+      );
+    },
+    sameCatalog: (state) => observed?.catalog === rulebookReceiptScope(state)?.catalog,
   };
 }
 function mustLoadActivation(
@@ -130,6 +132,18 @@ function mustLoadActivation(
   verbosity: "lean" | "full" | undefined
 ) {
   return verbosity === "lean" || agentId != null || source.matchesIndex !== true ? undefined : source;
+}
+
+function loadingAgent(sessionId: string | null | undefined, agentId: string | null | undefined): SessionAgent {
+  return { sessionId: sessionId ?? "", agent: kernelWorker({ agent_id: agentId ?? undefined }) };
+}
+
+/** #1814: size what this caller receives — plain REST gets the compact JSON
+ *  body, every MCP door (the forwarder included) the tool text. */
+function receivedChars(args: unknown, result: unknown): number {
+  return writeCallerStore.getStore()?.transport === "http"
+    ? JSON.stringify(result).length
+    : toolResultText("load_memory", args, result).length;
 }
 
 export async function loadMemoryHandler(
@@ -188,7 +202,7 @@ export async function loadMemoryHandler(
     throw new Error(`memory not found: ${parsed.data.id}`);
   }
 
-  const canRecord = await loadedRulebookReceipt(deps, sessionId, parsed.data.verbosity, m);
+  const receipt = await loadedRulebookReceipt(deps, sessionId, parsed.data.verbosity, m);
   const source = (await readCurrentRulebookSources({ get: () => m }, [m.fm.id], sessionId)).get(m.fm.id)!;
   if (source.hiddenFromPublic && !ctx?.trustedPrivate) throw new Error(`memory not found: ${parsed.data.id}`);
 
@@ -202,8 +216,9 @@ export async function loadMemoryHandler(
 
   // Reset-signal for the hook's per-session dedup (#32): touch a marker
   // file so the next hook invocation knows the agent has consumed this
-  // memory and the dedup clock should restart.
-  fireAndForget(touchLoadedMarker(parsed.data.id));
+  // memory and the dedup clock should restart. #1822: a subagent's load is in
+  // its own context only, so it restarts that subagent's clock alone.
+  fireAndForget(touchLoadedMarker(parsed.data.id, loadingAgent(sessionId, agentId)));
   // #1301/#1303: a successful load (or a lean dismissal) releases the gate's
   // pending must-load for this id in EVERY session — the caller's session is
   // not known on every transport. Awaited so a tool call right after the load
@@ -221,11 +236,11 @@ export async function loadMemoryHandler(
     parsed.data.id,
     mustLoadActivation(source, agentId, parsed.data.verbosity),
     sessionId,
-    canRecord
+    receipt
   );
 
   if (sessionId && parsed.data.verbosity !== "lean" && source.matchesIndex === true) {
-    await recordRulebookLoad(sessionId, parsed.data.id, agentId, source, canRecord);
+    await recordRulebookLoad(sessionId, parsed.data.id, agentId, source, receipt);
   }
   // Lean-by-default (#50): essenzielle Frontmatter + body ohne den
   // Auto-Related-Block. `verbosity: "full"` liefert alles (Mac-App / Debug).
@@ -260,7 +275,9 @@ export async function loadMemoryHandler(
   // der Hinweis sagt, wogegen die Ausgabe zu vergleichen ist.
   const countHint =
     typeof m.fm.summary === "string" && /\b\d+\s+\p{L}/u.test(m.fm.summary)
-      ? ` The summary states a count: if the anchor prints a count, compare it with that number — ` +
+      ? // #1815: the lean text carries no summary line, so the hint quotes it.
+        ` The summary states a count (${JSON.stringify(m.fm.summary)}): if the anchor prints a count, ` +
+        `compare it with that number — ` +
         `a mismatch means the number is stale. If the anchor only checks that one item exists, ` +
         `it cannot confirm the number at all.`
       : "";
@@ -290,9 +307,8 @@ export async function loadMemoryHandler(
     ...verifyAnchor,
     ...derivedBlock,
   };
-  // What the MCP doors deliver (load-memory-text.ts); REST callers get JSON.
   logLoad({
-    delivered_chars: toolResultText("load_memory", parsed.data, result).length,
+    delivered_chars: receivedChars(parsed.data, result),
     body_chars: result.body.length,
     presentation: full ? "full" : "lean",
   });

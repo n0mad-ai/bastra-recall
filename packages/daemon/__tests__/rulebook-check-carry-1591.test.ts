@@ -15,7 +15,13 @@ import { runSessionLane } from "../src/session-lane.js";
 import * as checks from "../src/rulebook-check.js";
 import { RULE_KERNEL_TOOL_CALLS } from "../src/rule-kernel.js";
 import { kernelFingerprint } from "../src/rule-kernel.js";
-import { bookPendingMustLoad, loadSessionState, mutateSessionState } from "../src/session-state.js";
+import {
+  bookPendingMustLoad,
+  loadSessionState,
+  mutateSessionState,
+  recordActiveConventions,
+} from "../src/session-state.js";
+import type { ConventionSource } from "../src/convention-source.js";
 import { cachedRulebookCatalog, type KernelCandidates, type KernelEntry } from "../src/rulebook-catalog.js";
 import { rulebookFingerprint, rulebookReceiptScope } from "../src/rulebook-round-state.js";
 import { Vault, saveMemory } from "@bastra-recall/core";
@@ -371,4 +377,52 @@ test("#1622: a delivered session-start kernel makes the gate's next unchanged ke
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+/** What a full load of `id` in `revision` books while a check is running. */
+const loadRule = (sid: string, id: string, revision: string) =>
+  checks.recordRulebookLoad(sid, id, null, {
+    revision,
+    matchesIndex: true,
+    rulebookMetadata: { rulebook: "on-demand" },
+  } as ConventionSource);
+
+test("#1753: a parallel load of the same rules does not void a running check", async () => {
+  for (const task of [undefined, "draft-for-review"] as const) {
+    const sid = `carry-parallel-load-${task}`;
+    await checks.beginRulebookRound(payload(sid), catalog);
+    const started = await loadSessionState(sid);
+    await loadRule(sid, "fixture-rule", "rev-1");
+    await mutateSessionState(sid, (s) => recordActiveConventions(s, [{ id: "fixture-rule", revision: "rev-1" }]));
+    const input = { applicable: ["fixture-rule"], ...(task ? { task } : {}) };
+    assert.equal((await checks.recordRulebookCheck(sid, input, catalog, started)).ok, true);
+    assert.deepEqual(
+      rulebookReceiptScope(await loadSessionState(sid))?.actors[0]?.loaded.map((r) => r.id),
+      ["fixture-rule"],
+      "the load stays recorded"
+    );
+  }
+});
+
+test("#1753: a load next to a newer declaration, or of another revision, still voids it", async () => {
+  const newer = "carry-load-and-newer-check";
+  await checks.beginRulebookRound(payload(newer), catalog);
+  const started = await loadSessionState(newer);
+  await loadRule(newer, "fixture-rule", "rev-1");
+  assert.equal((await checks.recordRulebookCheck(newer, { applicable: ["fixture-rule"] }, catalog)).ok, true);
+  assert.equal((await checks.recordRulebookCheck(newer, { applicable: [] }, catalog, started)).ok, false);
+
+  const changed = "carry-load-changed-revision";
+  await checks.beginRulebookRound(payload(changed), catalog);
+  const before = await loadSessionState(changed);
+  await loadRule(changed, "fixture-rule", "rev-2");
+  assert.equal((await checks.recordRulebookCheck(changed, { applicable: [] }, catalog, before)).ok, false);
+});
+
+test("#1753: an action obligation posted meanwhile still voids a running check", async () => {
+  const sid = "carry-new-obligation";
+  await checks.beginRulebookRound(payload(sid), catalog);
+  const started = await loadSessionState(sid);
+  await checks.requireActionRules(payload(sid), [{ id: "fixture-rule", revision: "rev-1" }]);
+  assert.equal((await checks.recordRulebookCheck(sid, { applicable: [] }, catalog, started)).ok, false);
 });

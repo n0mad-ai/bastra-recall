@@ -298,24 +298,47 @@ function canRecordCheck(
   return checked(current) === checked(observed) || checked(current) === reviewedCatalog;
 }
 
-function actorDeclaration(state: CheckState | null, key: string) {
-  const {
-    checked = false,
-    checkedCatalog,
-    roundCheckedCatalog,
-    ids = [],
-    roundApplied = [],
-    roundDismissed = [],
-    required = [],
-    dismissed = [],
-  } = state?.actors.find((entry) => entry.key === key) ?? {};
-  return [checked, checkedCatalog, roundCheckedCatalog, ids, roundApplied, roundDismissed, required, dismissed];
+type RuleRef = { id: string; revision: string | null };
+/** The catalog the check answered holds this rule in exactly this revision. */
+const reviewed = (catalog: KernelCandidates, ref: RuleRef): boolean =>
+  catalog.entries.some((e) => e.id === ref.id && e.revision === ref.revision);
+
+/**
+ * #1753: did the actor's round move past what this check saw? Another recorded
+ * check or a new action obligation always conflicts. A parallel full load does
+ * only when it read a revision the reviewed catalog does not hold.
+ */
+function actorOverlaps(
+  observed: CheckState | null,
+  current: CheckState | null,
+  key: string,
+  catalog: KernelCandidates
+): boolean {
+  const refs = (state: CheckState | null) => {
+    const a = state?.actors.find((entry) => entry.key === key);
+    return {
+      declarations: a?.declarations ?? 0,
+      required: a?.required ?? [],
+      loaded: [...(a?.loaded ?? []), ...(a?.roundApplied ?? [])],
+    };
+  };
+  const before = refs(observed),
+    now = refs(current);
+  const added = (list: RuleRef[], prior: RuleRef[]) =>
+    list.filter((r) => !prior.some((p) => p.id === r.id && p.revision === r.revision));
+  return (
+    now.declarations !== before.declarations ||
+    added(now.required, before.required).length > 0 ||
+    added(now.loaded, before.loaded).some((r) => !reviewed(catalog, r))
+  );
 }
 
-function taskDeclaration(state: ReadonlySessionState) {
+/** `loads`: rules whose activation a parallel load explains (#1753). */
+function taskDeclaration(state: ReadonlySessionState, loads: ReadonlySet<string> = new Set()) {
   return [
     state.activeTask,
-    state.activeConventions?.map(({ setAt: _setAt, ...convention }) => convention) ?? [],
+    state.activeConventions?.filter((c) => !loads.has(c.id)).map(({ setAt: _setAt, ...convention }) => convention) ??
+      [],
     state.userValidatorChannel,
     state.correspondenceContext,
     state.receipts ?? [],
@@ -326,15 +349,14 @@ function taskDeclaration(state: ReadonlySessionState) {
 function checkOverlaps(
   observed: ReadonlySessionState,
   state: SessionState,
-  rulebook: CheckState | null,
-  current: CheckState | null,
   key: string,
-  reportsTask: boolean
+  reportsTask: boolean,
+  catalog: KernelCandidates
 ): boolean {
-  return (
-    !isDeepStrictEqual(actorDeclaration(rulebook, key), actorDeclaration(current, key)) ||
-    (reportsTask && !isDeepStrictEqual(taskDeclaration(observed), taskDeclaration(state)))
-  );
+  if (actorOverlaps(rulebookReceiptScope(observed), rulebookReceiptScope(state), key, catalog)) return true;
+  if (!reportsTask) return false;
+  const loads = new Set((state.loadedConventions ?? []).filter((c) => reviewed(catalog, c)).map((c) => c.id));
+  return !isDeepStrictEqual(taskDeclaration(observed, loads), taskDeclaration(state, loads));
 }
 
 /** #1805: a current rule scoped to another project counts as declared; the
@@ -426,7 +448,7 @@ export async function recordRulebookCheck(
       acceptedTask = { kind: task, generation: taskGeneration };
     }
   };
-  const applyCheck = (s: SessionState, current: CheckState | null) => {
+  const applyCheck = (s: SessionState, current: CheckState | null, recorded: 0 | 1) => {
     applyCheckTask(s);
     const state = current ?? readCheckState(s),
       a = actor(state, key);
@@ -493,6 +515,7 @@ export async function recordRulebookCheck(
       input.applicable,
       ![invalidDismissal, taskError, unknown.length, overlong.length, state.catalog === undefined].some(Boolean)
     );
+    a.declarations += recorded;
     context = state.context;
     round = state.round;
     put(s, state);
@@ -504,17 +527,17 @@ export async function recordRulebookCheck(
       superseded = true;
       return;
     }
-    if (observed && checkOverlaps(observed, s, previous, current, key, task !== undefined)) {
+    if (observed && checkOverlaps(observed, s, key, task !== undefined, catalog)) {
       // Test an overlapping declaration on a copy. An identical retry can
       // acknowledge the existing receipt without rewriting newer task state.
       const candidate = structuredClone(s);
-      applyCheck(candidate, rulebookReceiptScope(candidate));
+      applyCheck(candidate, rulebookReceiptScope(candidate), 0);
       superseded =
         !isDeepStrictEqual(current, rulebookReceiptScope(candidate)) ||
         !isDeepStrictEqual(taskDeclaration(s), taskDeclaration(candidate));
       return;
     }
-    applyCheck(s, current);
+    applyCheck(s, current, 1);
   });
   if (superseded)
     return { ok: false, reason: "Rulebook state changed while this check was running. Check the current round again." };
@@ -627,17 +650,26 @@ function carriesPublicValidator(source?: ConventionSource): source is Convention
   );
 }
 
+/** Whether a load that ran asynchronously still counts for the session. */
+export interface LoadReceipt {
+  /** Same context and round, and the rule still has the revision that was read. */
+  accepts(state: SessionState): boolean;
+  /** #1754: another rule may have changed meanwhile. The load then still
+   *  counts, but it answers no check of a catalog it never saw. */
+  sameCatalog(state: SessionState): boolean;
+}
+
 /** Only actual current full loads can answer binding/required IDs or retain validator metadata. */
 export async function recordRulebookLoad(
   sessionId: string,
   id: string,
   agentId?: string | null,
   source?: ConventionSource,
-  canRecord?: (state: SessionState) => boolean
+  receipt?: LoadReceipt
 ): Promise<void> {
   if (!sessionId || source?.expired) return;
   await mutateSessionState(sessionId, (s) => {
-    if (canRecord && !canRecord(s)) return;
+    if (receipt && !receipt.accepts(s)) return;
     const state = readCheckState(s),
       a = actor(state, agentId ? `agent:${agentId}` : "main");
     const obligated = a.required.some((r) => r.id === id);
@@ -649,13 +681,7 @@ export async function recordRulebookLoad(
       !obligated
     )
       return;
-    if (
-      source?.rulebookMetadata?.rulebook ||
-      source?.validator ||
-      source?.rulebookMetadata?.rule_categories?.includes("correspondence") ||
-      obligated ||
-      !source
-    ) {
+    if (!receipt || receipt.sameCatalog(s)) {
       a.checked = true;
       a.roundCheckedCatalog = state.catalog;
       a.checkedCatalog = state.catalog;

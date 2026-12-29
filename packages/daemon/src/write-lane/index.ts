@@ -26,19 +26,22 @@ import type { ImpactNote } from "../code-graph/impact-block.js";
 import type { AppliesToNote } from "../code-graph/applies-to-note.js";
 import { memoryLocationNote } from "./memory-location.js";
 import { reportHinted } from "../hook-hinted.js";
-import { hookClient, hookAgent, hookClientEvidence } from "../hook-surface.js";
+import { hookClient, hookAgent, hookClientEvidence, kernelWorker } from "../hook-surface.js";
 import {
   bumpShown,
   cleanupOldStates,
+  decideAndBook,
+  getLoadedMarkerMtimes,
   loadSessionState,
+  MAX_SHOW,
   recordSourceEmit,
   recordSourceSuppressed,
-  mutateSessionState,
   shownView,
+  wasEmitConsumed,
   type ReadonlySessionState,
   type SessionState,
 } from "../session-state.js";
-import { kernelWorker } from "../rule-kernel-seen.js";
+import type { RecallHit } from "./format.js";
 import { writeTelemetry, type HookStatus } from "./telemetry.js";
 import { fitOptional, PRE_TOOL_CONTEXT_CHAR_BUDGET } from "../pretool-budget.js";
 import { collectCodeNotes, logImpactBlocks, type WriteCodeNotes } from "./code.js";
@@ -50,6 +53,7 @@ import {
   recallForWrite,
   writeBackoff,
   writeHintsBlock,
+  type RecallResponse,
   type WritePresentation,
   type WriteRecall,
 } from "./hints.js";
@@ -149,27 +153,35 @@ export async function runWriteLane(
   const stateDeltas: StateDelta[] = [];
 
   const code = await collectCodeNotes(toolName, toolInput, filePath, cwd, sessionState, stateDeltas);
-  const { survivingHits, droppedDedupCount } = await dedupWriteHits(scopeFilter.hits, sessionState, dedupActive);
-  const shown = presentWriteHits(survivingHits, resp, sessionState, { first: code.targets[0], filePath, cwd });
-  const totalHints = shown.requiredHits.length + shown.optionalHits.length;
-  const backoff =
-    dedupActive && totalHints > 0
-      ? await writeBackoff(sessionState, shown)
-      : { streak: 0, suppress: false, consumed: false };
-
-  const answer = composeWriteAnswer({
-    fixedNotes,
-    hintsBlock: writeHintsBlock(shown, resp, project, hookClient(payload)),
-    shown,
-    suppressed: backoff.suppress,
-    backoffConsumed: backoff.consumed,
-    code,
-    sessionId: payload.session_id ?? null,
-    agent,
-    stateDeltas,
-  });
-
-  await persistWriteState(sessionId, backoff.suppress, shown, stateDeltas, agent);
+  const reader = { sessionId, agent };
+  const loaded = dedupActive
+    ? await getLoadedMarkerMtimes(
+        scopeFilter.hits.map((h) => h.id),
+        reader
+      )
+    : null;
+  const consumed =
+    scopeFilter.hits.length > 0 && (await wasEmitConsumed(sessionState.sources?.[BACKOFF_SOURCE], reader));
+  const decision = await bookWriteDecision(sessionId, agent, sessionState, stateDeltas, (session) =>
+    decideWriteAnswer(session, {
+      fixedNotes,
+      hits: scopeFilter.hits,
+      loaded,
+      consumed,
+      resp,
+      target: { first: code.targets[0], filePath, cwd },
+      project,
+      client: hookClient(payload),
+      code,
+      agent,
+    })
+  );
+  const { droppedDedupCount, shown, backoff, answer } = decision;
+  logImpactBlocks(
+    payload.session_id ?? null,
+    code.perTarget,
+    new Set([...answer.codeNotes, ...answer.memoryCodeNotes])
+  );
 
   // #458 (shadow): den fertigen Block ans Sitzungsbudget anrechnen und den
   // Governor-Entscheid loggen — nichts wird gekürzt.
@@ -288,6 +300,56 @@ function writeStatus(recall: WriteRecall, shown: WritePresentation, suppressed: 
   return recall.status;
 }
 
+interface WriteDecision {
+  droppedDedupCount: number;
+  shown: WritePresentation;
+  backoff: { streak: number; suppress: boolean };
+  answer: WriteAnswer;
+  /** What the answer books; replayed in the step that decided it. */
+  deltas: StateDelta[];
+}
+
+/** What this call shows, given what `session` says was shown before. Pure:
+ *  everything that has to be awaited is read ahead. */
+function decideWriteAnswer(
+  session: ReadonlySessionState,
+  input: {
+    fixedNotes: string[];
+    hits: readonly RecallHit[];
+    loaded: ReadonlyMap<string, number | null> | null;
+    consumed: boolean;
+    resp: RecallResponse | null;
+    target: { first: string | undefined; filePath: string; cwd: string };
+    project: string | null;
+    client: string;
+    code: WriteCodeNotes;
+    agent: string | null;
+  }
+): WriteDecision {
+  const { resp, agent, code } = input;
+  const { survivingHits, droppedDedupCount } = dedupWriteHits(input.hits, session, input.loaded);
+  const shown = presentWriteHits(survivingHits, resp, session, input.target);
+  const backoff =
+    input.loaded !== null && shown.presentedHits.length > 0
+      ? writeBackoff(session, shown, input.consumed)
+      : { streak: 0, suppress: false };
+  const deltas: StateDelta[] = [];
+  const unseen = (n: ImpactNote | AppliesToNote): boolean => (session.shown[n.dedupeKey]?.count ?? 0) < MAX_SHOW;
+  const answer = composeWriteAnswer({
+    fixedNotes: input.fixedNotes,
+    hintsBlock: writeHintsBlock(shown, resp, input.project, input.client),
+    shown,
+    suppressed: backoff.suppress,
+    backoffConsumed: input.consumed,
+    candidateCodeNotes: code.candidateCodeNotes.filter(unseen),
+    candidateMemoryCodeNotes: code.candidateMemoryCodeNotes.filter(unseen),
+    agent,
+    stateDeltas: deltas,
+  });
+  if (!backoff.suppress) bookPresented(shown, deltas, agent);
+  return { droppedDedupCount, shown, backoff, answer, deltas };
+}
+
 interface WriteAnswer {
   stdout: string;
   hintTokensEst: number;
@@ -317,26 +379,25 @@ function composeWriteAnswer(args: {
   shown: WritePresentation;
   suppressed: boolean;
   backoffConsumed: boolean;
-  code: WriteCodeNotes;
-  sessionId: string | null;
+  candidateCodeNotes: ImpactNote[];
+  candidateMemoryCodeNotes: AppliesToNote[];
   agent: string | null;
   stateDeltas: StateDelta[];
 }): WriteAnswer {
-  const { fixedNotes, hintsBlock, suppressed, code, stateDeltas } = args;
+  const { fixedNotes, hintsBlock, suppressed, stateDeltas } = args;
   // #1460: the code-impact and applies-to blocks fill what the budget leaves
   // next to the fixed notes and the delivered hints; one that does not fit is
   // left out whole, never cut.
   const sent = [...fixedNotes, ...(hintsBlock !== null && !suppressed ? [hintsBlock] : [])];
   const fitted = fitOptional(
     Math.max(0, sent.reduce((n, t) => n + t.length + 1, 0) - 1),
-    [...code.candidateCodeNotes, ...code.candidateMemoryCodeNotes],
+    [...args.candidateCodeNotes, ...args.candidateMemoryCodeNotes],
     (n) => n.note.length,
     PRE_TOOL_CONTEXT_CHAR_BUDGET
   );
   const keptNotes = new Set<ImpactNote | AppliesToNote>(fitted.kept);
-  const codeNotes = code.candidateCodeNotes.filter((n) => keptNotes.has(n));
-  const memoryCodeNotes = code.candidateMemoryCodeNotes.filter((n) => keptNotes.has(n));
-  logImpactBlocks(args.sessionId, code.perTarget, keptNotes);
+  const codeNotes = args.candidateCodeNotes.filter((n) => keptNotes.has(n));
+  const memoryCodeNotes = args.candidateMemoryCodeNotes.filter((n) => keptNotes.has(n));
   for (const n of fitted.kept) {
     const key = n.dedupeKey;
     stateDeltas.push((s) => bumpShown(s, key, Date.now(), args.agent));
@@ -355,13 +416,13 @@ function composeWriteAnswer(args: {
   };
   if (hintsBlock === null) return { ...base, ...notesOnly, suppressedTokensEst: 0 };
   if (suppressed) {
-    stateDeltas.push((s) => recordSourceSuppressed(s, BACKOFF_SOURCE));
+    stateDeltas.push((s) => recordSourceSuppressed(s, BACKOFF_SOURCE, args.agent));
     return { ...base, ...notesOnly, suppressedTokensEst: Math.ceil(hintsBlock.length / 4) };
   }
   const block = detNote ? `${detNote}\n${hintsBlock}` : hintsBlock;
   const delivered = [...args.shown.requiredHits, ...args.shown.optionalHits];
   const hintedIds = delivered.map((h) => h.id);
-  stateDeltas.push((s) => recordSourceEmit(s, BACKOFF_SOURCE, hintedIds, args.backoffConsumed));
+  stateDeltas.push((s) => recordSourceEmit(s, BACKOFF_SOURCE, hintedIds, args.backoffConsumed, Date.now(), args.agent));
   return {
     ...base,
     stdout: envelope(block),
@@ -373,37 +434,33 @@ function composeWriteAnswer(args: {
 }
 
 /**
- * Bump shown-counts for everything we surfaced, then persist. When
- * suppressed nothing was shown — only the backoff counter changed.
+ * #1818: decide on the state as it is on disk now and book in the same locked
+ * step — of two simultaneous edits only one shows a hint, a code block or an
+ * area's first touch. The snapshot's own decision stands when it books
+ * nothing: a silent call takes no write lock.
  *
- * #539: replay the deltas against the state as it is on disk now — the
- * snapshot the lane decided on is minutes of recall old and four other lanes
- * may have written since.
- *
- * The replay hangs on "are there deltas", not on `survivingHits`. Those two
- * agreed only because requiredHits/optionalHits are derived from
- * survivingHits, so `totalHints > 0` implied `survivingHits > 0` — an
- * unwritten coupling, and unwritten couplings are exactly what #539 broke.
- * The suppressed-counter delta now survives a change to that derivation.
- *
+ * `touched` are the code step's bookings, independent of what is shown.
  * Without a session id there is no state to write, and no cleanup either.
  */
-async function persistWriteState(
+async function bookWriteDecision(
   sessionId: string,
-  suppressed: boolean,
-  shown: WritePresentation,
-  stateDeltas: StateDelta[],
-  agent: string | null
-): Promise<void> {
-  if (sessionId === "") return;
-  if (!suppressed) bookPresented(shown, stateDeltas, agent);
-  if (stateDeltas.length > 0) {
-    await mutateSessionState(sessionId, (s) => {
-      for (const d of stateDeltas) d(s);
+  agent: string | null,
+  snapshot: ReadonlySessionState,
+  touched: readonly StateDelta[],
+  decide: (session: ReadonlySessionState) => WriteDecision
+): Promise<WriteDecision> {
+  let decision = decide(snapshot);
+  if (sessionId === "") return decision;
+  if (touched.length + decision.deltas.length > 0) {
+    decision = await decideAndBook(sessionId, (state) => {
+      const current = decide(shownView(state, agent));
+      for (const delta of [...touched, ...current.deltas]) delta(state);
+      return current;
     });
   }
   // Opportunistic cleanup of stale session files — fire-and-forget.
   void cleanupOldStates().catch(() => {});
+  return decision;
 }
 
 /** Shown-counts for every presented hit, and #621's area: it is opened by

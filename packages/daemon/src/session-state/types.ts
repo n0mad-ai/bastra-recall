@@ -94,6 +94,8 @@ export interface SessionState {
   draftShown?: string[];
   /** #161: keyed by hook source ("write-edit", "bash-tripwire", …) */
   sources?: Record<string, SourceBackoff>;
+  /** #1821: each subagent's own backoff, keyed and capped like `agentShown`. */
+  agentSources?: Record<string, Record<string, SourceBackoff>>;
   /**
    * #572: what the session wrote, repository root -> repo-relative file. The
    * accumulator the Stop lane reads for the task-boundary impact — the union
@@ -267,6 +269,7 @@ export interface ReadonlySessionState {
   readonly executedVaultWrites?: string;
   readonly draftShown?: readonly string[];
   readonly sources?: Readonly<Record<string, ReadonlySourceBackoff>>;
+  readonly agentSources?: Readonly<Record<string, Readonly<Record<string, ReadonlySourceBackoff>>>>;
   readonly boundary?: Readonly<ParkedBoundary>;
   readonly touchedChars?: number;
   readonly touched?: ReadonlyMap<

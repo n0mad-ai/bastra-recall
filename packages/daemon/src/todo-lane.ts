@@ -42,6 +42,7 @@ import {
   hookClient,
   hookAgent,
   hookClientEvidence,
+  kernelWorker,
   type HookAgent,
   type HookClientEvidence,
 } from "./hook-surface.js";
@@ -51,6 +52,7 @@ import {
   loadSessionState,
   recordSourceEmit,
   recordSourceSuppressed,
+  shownView,
   mutateSessionState,
   wasEmitConsumed,
 } from "./session-state.js";
@@ -395,9 +397,10 @@ export async function runTodoLane(payload: ClaudeHookPayload, selfBaseUrl: strin
     // streaks widen the cadence; any load of an emitted candidate resets.
     // REQUIRED-band hits (score >= MUST_LOAD_SCORE) bypass suppression.
     const sessionId = payload.session_id ?? "";
-    const state = await loadSessionState(sessionId);
+    const worker = kernelWorker(payload);
+    const state = shownView(await loadSessionState(sessionId), worker);
     const entry = state.sources?.[BACKOFF_SOURCE];
-    const consumed = await wasEmitConsumed(entry);
+    const consumed = await wasEmitConsumed(entry, { sessionId, agent: worker });
     // Auf der unfused Skala ist `>= MUST_LOAD_SCORE` keine Aussage — ein
     // Bypass daraus hieße: Der Backoff hört genau dann auf zu greifen, wenn
     // der Recall am wenigsten weiß. Wortgleich zu prompt-lane.ts.
@@ -418,7 +421,7 @@ export async function runTodoLane(payload: ClaudeHookPayload, selfBaseUrl: strin
       suppressedTokensEst = Math.ceil(block.length / 4);
       // #539: apply the delta to the state on disk, not to this snapshot —
       // four other lanes write the same file.
-      await mutateSessionState(sessionId, (s) => recordSourceSuppressed(s, BACKOFF_SOURCE));
+      await mutateSessionState(sessionId, (s) => recordSourceSuppressed(s, BACKOFF_SOURCE, worker));
     } else {
       hintTokensEst = Math.ceil(block.length / 4);
       out = JSON.stringify({
@@ -428,7 +431,9 @@ export async function runTodoLane(payload: ClaudeHookPayload, selfBaseUrl: strin
         },
       });
       const emitted = shown.map((h) => h.id);
-      await mutateSessionState(sessionId, (s) => recordSourceEmit(s, BACKOFF_SOURCE, emitted, consumed));
+      await mutateSessionState(sessionId, (s) =>
+        recordSourceEmit(s, BACKOFF_SOURCE, emitted, consumed, Date.now(), worker)
+      );
       // Usage sidecar (#154): only what was ACTUALLY injected counts as surfaced.
       await reportHinted(
         url,

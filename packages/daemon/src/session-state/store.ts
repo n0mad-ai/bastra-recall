@@ -132,6 +132,21 @@ export async function mutateSessionState(
   return withPathLock(sessionFile(sessionId), apply);
 }
 
+/**
+ * #1818/#1819: decide what a lane may show and book it in the same locked
+ * step. Deciding on an earlier snapshot let two simultaneous hooks both show
+ * one hint; booking after a later wait wrote into a context compact had
+ * already cleared. When the state cannot be written, `decide` runs on a
+ * throwaway copy: the hint still goes out, only its booking is lost.
+ */
+export async function decideAndBook<T>(sessionId: string, decide: (state: SessionState) => T): Promise<T> {
+  const decided: T[] = [];
+  await mutateSessionState(sessionId, (state) => {
+    decided[0] = decide(state);
+  });
+  return decided.length > 0 ? decided[0]! : decide(await readSessionState(sessionId));
+}
+
 /** The bare atomic write. Only ever called with the session lock held.
  *  Never throws; `false` when the state did not reach the disk. */
 async function writeSessionState(sessionId: string, state: SessionState, dir = sessionStateDir()): Promise<boolean> {
@@ -173,32 +188,56 @@ export async function cleanupOldStates(maxAgeMs: number = STATE_MAX_AGE_MS): Pro
   await sweepUnreachableNotices(maxAgeMs);
 }
 
+const markerKey = (memId: string): string => path.basename(loadedMarkerFile(memId), ".touch").slice("loaded-".length);
+
+/** One subagent of one session, `agent` as in `shownView`. */
+export interface SessionAgent {
+  sessionId: string;
+  agent: string | null;
+}
+
+/** #1822: a subagent's own marker; null for the main agent and unattributed
+ *  callers. `@` never survives `markerKey`, so it cannot name a memory. */
+function agentMarkerKey(memId: string, by: SessionAgent | undefined): string | null {
+  return by?.agent && by.sessionId ? `${markerKey(memId)}@${stateKey(by.sessionId)}@${by.agent}` : null;
+}
+
 /**
  * Touch the loaded-marker for `memId`. Called from the daemon's
  * load_memory tool handler so subsequent hook calls reset the dedup
- * counter for this memory.
+ * counter for this memory: for the loading subagent alone when it is known
+ * (#1822), otherwise for every agent.
  */
-export async function touchLoadedMarker(memId: string): Promise<void> {
+export async function touchLoadedMarker(memId: string, by?: SessionAgent): Promise<void> {
   if (!memId) return;
   try {
-    const key = path.basename(loadedMarkerFile(memId), ".touch").slice("loaded-".length);
-    await writeHookMarker(sessionStateDir(), key);
+    await writeHookMarker(sessionStateDir(), agentMarkerKey(memId, by) ?? markerKey(memId));
   } catch {
     /* A busy state database must never break load_memory. */
   }
 }
 
 /**
- * Returns the mtime of the loaded-marker for `memId`, or null if no
- * marker exists. Hook uses this to decide whether to reset the dedup
- * counter (counter resets if last-shown `at` < marker mtime).
+ * Returns the mtime of the newest loaded-marker for `memId` that counts for
+ * `reader`, or null if no marker exists. Hook uses this to decide whether to
+ * reset the dedup counter (counter resets if last-shown `at` < marker mtime).
  */
-export async function getLoadedMarkerMtime(memId: string): Promise<number | null> {
+export async function getLoadedMarkerMtime(memId: string, reader?: SessionAgent): Promise<number | null> {
   if (!memId) return null;
   try {
-    const key = path.basename(loadedMarkerFile(memId), ".touch").slice("loaded-".length);
-    return await readHookMarker(sessionStateDir(), key);
+    const shared = await readHookMarker(sessionStateDir(), markerKey(memId));
+    const ownKey = agentMarkerKey(memId, reader);
+    const own = ownKey === null ? null : await readHookMarker(sessionStateDir(), ownKey);
+    return shared === null || own === null ? (own ?? shared) : Math.max(shared, own);
   } catch {
     return null;
   }
+}
+
+/** {@link getLoadedMarkerMtime} for every id, read ahead of a `decideAndBook`. */
+export async function getLoadedMarkerMtimes(
+  memIds: readonly string[],
+  reader?: SessionAgent
+): Promise<Map<string, number | null>> {
+  return new Map(await Promise.all(memIds.map(async (id) => [id, await getLoadedMarkerMtime(id, reader)] as const)));
 }

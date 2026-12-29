@@ -66,12 +66,19 @@ import {
   type ActiveConvention,
 } from "./session-state.js";
 import { renderKernelReminder, renderRuleKernel, type RenderedKernel } from "./rule-kernel.js";
-import { kernelSeen, kernelUnchanged, kernelWorker, rememberStartKernel } from "./rule-kernel-seen.js";
+import { kernelSeen, kernelUnchanged, rememberStartKernel } from "./rule-kernel-seen.js";
 import { getPrimaryLanguage } from "./settings.js";
 import { isGatedHint } from "./hook-recall-response.js";
 import { formatPinnedBlock, dropPinnedFromRanked, type PinnedFloorLean } from "./pinned-block.js";
 import { reportHinted } from "./hook-hinted.js";
-import { hookGateAvailable, hookCaller, hookClient, hookAgent, hookClientEvidence } from "./hook-surface.js";
+import {
+  hookGateAvailable,
+  hookCaller,
+  hookClient,
+  hookAgent,
+  hookClientEvidence,
+  kernelWorker,
+} from "./hook-surface.js";
 import type { Residency, WarmupCoordinator } from "./embedding/warmup.js";
 // #493: die datensparsame Kennung dieses Hosts — Tor 5 aus #492.
 import { hostProfileId } from "./host-profile.js";
@@ -514,7 +521,7 @@ async function resetForLifecycle(
   resetBudgetOnSource(payload.session_id, payload.source);
   if (payload.source === "compact" || payload.source === "clear") {
     try {
-      await clearShown(payload.session_id ?? "");
+      await clearShown(payload.session_id ?? "", kernelWorker(payload));
     } catch {
       /* dedup is best-effort by construction — a stale counter costs tokens, not correctness */
     }

@@ -31,7 +31,7 @@ export function decodeSessionState(sessionId: string, raw: string): SessionState
       return { shown: {} };
     }
     const state: SessionState = { shown: parsed.shown as Record<string, ShownEntry> };
-    const agentShown = decodeAgentShown(parsed.agentShown);
+    const agentShown = decodeAgentSections<ShownEntry>(parsed.agentShown);
     if (agentShown) state.agentShown = agentShown;
     decodeDeliverySections(sessionId, parsed, state);
     decodeTouchedSections(parsed, state);
@@ -73,6 +73,8 @@ function decodeDeliverySections(sessionId: string, parsed: Parsed, state: Sessio
   if (parsed.sources && typeof parsed.sources === "object") {
     state.sources = parsed.sources as Record<string, SourceBackoff>;
   }
+  const agentSources = decodeAgentSections<SourceBackoff>(parsed.agentSources);
+  if (agentSources) state.agentSources = agentSources;
 }
 
 /** #572: the task-boundary accumulator and its parked block. */
@@ -111,13 +113,13 @@ function decodeAgentToolCalls(raw: unknown): Record<string, number> | undefined 
   return counts;
 }
 
-/** Each subagent's shown-counters, keyed by the agent_id hash only. */
-function decodeAgentShown(raw: unknown): SessionState["agentShown"] {
+/** Each subagent's own section (shown-counters, backoff), keyed by the agent_id hash only. */
+function decodeAgentSections<T>(raw: unknown): Record<string, Record<string, T>> | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const agents: NonNullable<SessionState["agentShown"]> = {};
-  for (const [agent, shown] of Object.entries(raw))
-    if (/^[0-9a-f]{64}$/.test(agent) && shown && typeof shown === "object")
-      agents[agent] = shown as Record<string, ShownEntry>;
+  const agents: Record<string, Record<string, T>> = {};
+  for (const [agent, section] of Object.entries(raw))
+    if (/^[0-9a-f]{64}$/.test(agent) && section && typeof section === "object")
+      agents[agent] = section as Record<string, T>;
   return agents;
 }
 
