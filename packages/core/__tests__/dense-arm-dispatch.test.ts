@@ -15,9 +15,10 @@
  * bestätigt, den es nicht gibt (genau dieser Fehler steckte in der ersten
  * Messung zu diesem Befund).
  *
- * Der lexikalische Arm blockiert hier ECHT: 100 Memories, 400 eindeutige
- * Query-Terme, gemessen ~290 ms. Kein künstliches `while`, sondern derselbe
- * MiniSearch-Lauf, um den es geht.
+ * Der lexikalische Arm läuft hier ECHT: 100 Memories, 400 eindeutige
+ * Query-Terme, gemessen ~290 ms. #1809: Ein schneller Rechner braucht dafür
+ * weniger als die Frist. `blockiertMindestens` hält den Loop im selben
+ * synchronen Aufruf deshalb bis zu einer Mindestdauer weiter fest.
  *
  * #466: Der Durchlauf sendet den Request nur auf einem SCHON OFFENEN Socket.
  * Die ersten Tests wärmen deshalb vor (warmer Socket, Arme laufen parallel);
@@ -50,6 +51,8 @@ const TIMER_SCHLUPF_MS = 5;
 /** Antwortet klar VOR der Deadline — wird sie trotzdem gerissen, lag es nicht
  *  am Provider, sondern daran, dass er nie gefragt wurde. */
 const ANTWORT_NACH_MS = 40;
+/** #1809: so lange hält der lexikalische Arm den Loop auf jedem Rechner. */
+const BLOCKADE_MS = 2 * DEADLINE_MS;
 const MEMORIES = 100;
 const QUERY_TERME = 400;
 
@@ -153,6 +156,21 @@ async function vaultMitVielenMemories(t: { after: (fn: () => unknown) => void })
   return search;
 }
 
+/** Lässt die echte lexikalische Suche laufen und hält den Loop danach
+ *  synchron fest, bis {@link BLOCKADE_MS} erreicht sind. */
+function blockiertMindestens(search: SearchIndex): void {
+  const mini = search["mini"];
+  const suche = mini.search.bind(mini);
+  const zelle = new Int32Array(new SharedArrayBuffer(4));
+  mini.search = (...args) => {
+    const start = performance.now();
+    const treffer = suche(...args);
+    const rest = BLOCKADE_MS - (performance.now() - start);
+    if (rest > 0) Atomics.wait(zelle, 0, 0, rest);
+    return treffer;
+  };
+}
+
 /**
  * Eine Query, deren lexikalischer Arm den Loop wirklich lange hält.
  *
@@ -214,6 +232,7 @@ interface Lauf {
 
 test("der dichte Arm überlebt eine lange lexikalische Suche", async (t) => {
   const search = await vaultMitVielenMemories(t);
+  blockiertMindestens(search);
   const { port } = await providerProzess(t);
 
   // Drei Aufwärmläufe, und zwar aus einem benannten Grund: Die ersten Aufrufe
@@ -264,6 +283,7 @@ test("der dichte Arm überlebt eine lange lexikalische Suche", async (t) => {
 
 test("#466: auf einem KALTEN Socket überlebt der dichte Arm die lexikalische Suche ebenfalls", async (t) => {
   const search = await vaultMitVielenMemories(t);
+  blockiertMindestens(search);
   const { port } = await providerProzess(t);
 
   // Der Produktionsfall der Prompt-Lane: Die Aufrufe liegen Minuten
@@ -360,6 +380,7 @@ test("kurze Läufe zahlen keinen spürbaren Aufpreis", async (t) => {
  */
 test("#489: die Wartezeit des dichten Arms schließt den lexikalischen Arm aus", async (t) => {
   const search = await vaultMitVielenMemories(t);
+  blockiertMindestens(search);
   const { port } = await providerProzess(t);
 
   // Aufwärmen aus demselben Grund wie oben: TCP-Erstverbindung und JIT gehören

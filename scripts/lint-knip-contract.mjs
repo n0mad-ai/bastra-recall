@@ -10,6 +10,20 @@ export const KNIP_BOOTSTRAP = {
   "fingerprintsDigest": "9654a2fabce655a53408bbe981045b16508c0dd8e88c4bac6b337d2a02b92812",
 };
 export const KNIP_SCRIPT = "node scripts/lint-knip.mjs";
+// #1834: the dependency set of the locked tool, the same in both reviewed versions.
+const KNIP_DEPENDENCIES = {
+  "formatly": "^0.11.4",
+  "get-tsconfig": "4.14.3",
+  "jiti": "^2.7.0",
+  "oxc-parser": "^0.156.0",
+  "oxc-resolver": "11.24.2",
+  "picomatch": "^4.0.7",
+  "smol-toml": "^1.9.1",
+  "strip-json-comments": "5.0.3",
+  "tinyglobby": "^0.2.17",
+  "unbash": "^6.0.4",
+  "yaml": "^2.9.1",
+};
 // #1778: the reviewed upgrade Knip 6.45.1 -> 6.48.0. Only these exact locked tools (official
 // registry, unchanged dependencies) may cross it. The trusted 6.45.1 inventory stays the budget,
 // so the baseline still only shrinks (both versions measured the same 314 findings).
@@ -18,11 +32,13 @@ export const KNIP_UPGRADE = {
     version: "6.45.1",
     integrity: "sha512-zp3zXKy2cZWiIttdlWU5fisKxVQaLSU6471ej0KGz1GdHdaHxpzTAO/LIyFNc3gU3v1W7LJaqvYumoO3l/u+6A==",
     resolved: "https://registry.npmjs.org/knip/-/knip-6.45.1.tgz",
+    dependencies: KNIP_DEPENDENCIES,
   },
   to: {
     version: KNIP_VERSION,
     integrity: "sha512-v+Gfp6uiOeXaaj+Khk2Z7/fTTZYWLnDwxZapQUyy8WoQFLYXiUHXqRdFJTwRnrKNA1gPXTPi5NGTKKLXyImVrg==",
     resolved: "https://registry.npmjs.org/knip/-/knip-6.48.0.tgz",
+    dependencies: KNIP_DEPENDENCIES,
   },
 };
 
@@ -70,7 +86,8 @@ export function assertKnipLock(lock, version = KNIP_VERSION) {
   if (root !== version || tool?.version !== version || !/^sha512-/.test(tool?.integrity ?? "")) {
     throw new Error("Knip lock must pin the exact reviewed tool with integrity");
   }
-  return { version: tool.version, integrity: tool.integrity, resolved: tool.resolved };
+  const { integrity, resolved, dependencies } = tool;
+  return { version, integrity, resolved, dependencies };
 }
 
 // Reviewed configuration transitions, each an exact before/after digest pair:

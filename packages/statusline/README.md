@@ -80,6 +80,9 @@ this view.
 | `spanDays` | `2` | Days shown on each side of the mark. Usage further ahead or behind runs to the edge of the bar. |
 | `sleep` | none | Local sleep hours as `{ "start": 23, "end": 7 }` (whole hours, may cross midnight). Sleeping hours are left out of the even pace, so the mark stands still at night. |
 
+A `barLength` or `spanDays` that is not a number counts as not set, and so does a
+`sleep` window without both hours between 0 and 24.
+
 Limits: the pace view exists only in the Claude Code status line with the styles
 `powerline`, `minimal` and `capsule`. The style `tui` ignores it, and the cmux
 panel and the Codex panel do not show it. The 50 % and 80 % warning colours of the
@@ -219,7 +222,9 @@ main-thread transcript and count successful Recall/document searches, returned
 candidates, loads/reads and saves/edits. Claude resets them on a new human prompt;
 Codex resets them on `task_started` or `turn_started` with a changed or missing
 turn ID. Automatic prompt hints are not completed tool searches; directly loading a hinted memory can therefore show a load with zero searches or hits. Failed calls appear
-in the activity text. `Recall` uses the exact same forwarder duration as the old
+in the activity text. Esc ends the turn in the panel too: Claude Code fires no hook
+for it, so the panel reads the interrupt from the transcript. The activity text
+returns to `Recall ready`, and the counters stay until the next prompt. `Recall` uses the exact same forwarder duration as the old
 Bastra footer when the session, turn and completed-call count match. `Client`
 measures invocation-to-result time including the client's transport/dispatch
 overhead. These are distinct boundaries, so the Client number can be higher.
@@ -346,6 +351,9 @@ nicht.
 | `barLength` | `10` | Anzahl der Balkenzellen, 1 bis 60. |
 | `spanDays` | `2` | Tage, die links und rechts der Marke sichtbar sind. Verbrauch, der weiter vor- oder zurückliegt, läuft bis an den Balkenrand. |
 | `sleep` | keiner | Schlafenszeit in Ortszeit als `{ "start": 23, "end": 7 }` (volle Stunden, darf über Mitternacht gehen). Schlafstunden zählen nicht zum gleichmäßigen Tempo, die Marke steht nachts still. |
+
+Ist `barLength` oder `spanDays` keine Zahl, gilt der Wert als nicht gesetzt. Dasselbe
+gilt für ein `sleep`-Fenster, dem eine der beiden Stunden zwischen 0 und 24 fehlt.
 
 Grenzen: Die Tempo-Ansicht gibt es nur in der Claude-Code-Statuszeile mit den
 Stilen `powerline`, `minimal` und `capsule`. Der Stil `tui` ignoriert sie, das
@@ -503,7 +511,9 @@ einem neuen menschlichen Prompt zurück; Codex bei `task_started` oder
 `turn_started` mit einer geänderten oder fehlenden Turn-ID. Automatische Prompt-Hinweise sind keine
 abgeschlossenen Werkzeugsuchen; lädst du eine direkt vorgeschlagene Erinnerung,
 kann daher ein Ladevorgang bei null Suchen und Treffern erscheinen. Fehlgeschlagene
-Aufrufe stehen im Aktivitätstext. `Recall` verwendet dieselbe Forwarder-Laufzeit
+Aufrufe stehen im Aktivitätstext. Auch Esc beendet den Turn im Panel: Claude Code löst
+dabei keinen Hook aus, deshalb liest das Panel den Abbruch aus dem Transcript. Der
+Aktivitätstext wechselt zurück auf `Recall bereit`, die Zähler bleiben bis zum nächsten Prompt. `Recall` verwendet dieselbe Forwarder-Laufzeit
 wie die alte Bastra-Fußzeile, wenn Sitzung, Turn und Zahl der abgeschlossenen
 Aufrufe übereinstimmen. `Client` misst die Zeit vom Aufruf bis zum Ergebnis,
 einschließlich Transport und Zustellung durch den Client. Das sind verschiedene

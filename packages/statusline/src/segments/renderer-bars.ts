@@ -53,23 +53,33 @@ export interface SleepWindow {
   end: number;
 }
 
+// Config values come from the user's JSON unchecked (#1790): a value that is no
+// finite number, or a sleep window without two hours of 0..24, counts as not set.
+export function finiteOrUnset(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+export function sleepWindowOrUnset(value: Partial<SleepWindow> | null | undefined): SleepWindow | undefined {
+  const [start, end] = [finiteOrUnset(value?.start), finiteOrUnset(value?.end)];
+  if (start === undefined || end === undefined) return undefined;
+  return Math.min(start, end) >= 0 && Math.max(start, end) <= 24 ? { start, end } : undefined;
+}
+
 // Milliseconds of [a, b) that fall inside the sleep window, in local time.
 // A window that starts after it ends (23 to 7) crosses midnight.
 function sleepOverlapMs(a: number, b: number, sleep: SleepWindow): number {
   if (b <= a || sleep.start === sleep.end) return 0;
   const wraps = sleep.start > sleep.end;
   let total = 0;
-  const day = new Date(a);
-  day.setHours(0, 0, 0, 0);
-  day.setDate(day.getDate() - 1);
-  while (day.getTime() < b) {
-    const y = day.getFullYear();
-    const m = day.getMonth();
-    const d = day.getDate();
+  const first = new Date(a);
+  const y = first.getFullYear();
+  const m = first.getMonth();
+  // Count calendar days, not a Date: on a day whose clock change skips midnight a
+  // Date lands on 01:00 and keeps that hour for the days after it (#1790).
+  for (let d = first.getDate() - 1; new Date(y, m, d).getTime() < b; d++) {
     const from = new Date(y, m, d, sleep.start).getTime();
     const to = new Date(y, m, d + (wraps ? 1 : 0), sleep.end).getTime();
     total += Math.max(0, Math.min(b, to) - Math.max(a, from));
-    day.setDate(d + 1);
   }
   return total;
 }

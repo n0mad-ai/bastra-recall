@@ -310,3 +310,52 @@ test("pace colours: truecolor keeps the spent, reserve and mark colours", async 
     JSON.stringify(out)
   );
 });
+
+test("#1790: an unusable config value counts as not set", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: WEEK_START + 84 * HOUR });
+  const hook = weeklyHook(AHEAD_ONE_DAY);
+  const line = (options) => renderPaceLine({ displayStyle: "blocks-eighths", pace: true, ...options }, hook);
+  const unset = await line({});
+  for (const options of [
+    { sleep: { start: 23 } },
+    { sleep: { end: 7 } },
+    { sleep: { start: "23", end: "7" } },
+    { sleep: { start: 23, end: 70 } },
+    { sleep: { start: -1, end: 7 } },
+    { sleep: true },
+    { sleep: null },
+    { barLength: "wide" },
+    { barLength: null },
+    { spanDays: "two" },
+    { spanDays: null },
+  ])
+    assert.equal(await line(options), unset, JSON.stringify(options));
+  assert.notEqual(await line({ sleep: { start: 0, end: 12 } }), unset, "a complete window still counts");
+});
+
+test("#1790: a clock change that skips midnight does not shift the sleep window of the days after it", () => {
+  const previous = process.env.TZ;
+  process.env.TZ = "America/Santiago"; // 2026-09-06 starts at 01:00
+  try {
+    assert.equal(new Date(2026, 8, 6).getHours(), 1, "the time zone data has the clock change");
+    const start = new Date(2026, 8, 3, 12).getTime();
+    const resetsAt = (start + 7 * 24 * HOUR) / 1000;
+    const at = (day, hour, minute = 0) =>
+      weeklyElapsedPct(resetsAt, new Date(2026, 8, day, hour, minute).getTime(), { start: 0, end: 6 });
+    for (const day of [5, 7, 8, 9]) {
+      for (const [hour, minute] of [
+        [0, 30],
+        [1, 0],
+        [6, 0],
+      ])
+        assert.ok(
+          Math.abs(at(day, hour, minute) - at(day, 0)) < 1e-9,
+          `September ${day}, ${hour}:${minute}: mark moved`
+        );
+      assert.ok(at(day, 7) > at(day, 6), `the mark moves by day on September ${day}`);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});

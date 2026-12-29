@@ -47,6 +47,7 @@ import {
 import { mkdir, stat } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 export class VaultRootMissingError extends Error {
   readonly code = "VAULT_MISSING";
@@ -231,10 +232,14 @@ function historyLockPath(markerPath: string): string {
   return `${markerPath}.lock`;
 }
 
-/** How long a registration waits for the lock in total. The holder only
+/** How long a writer waits for the lock in total. The holder only
  * reads, merges and renames one small file, so a longer wait means a hung or
  * stuck holder; the save then stops with cause "locked" instead of hanging. */
 const LOCK_WAIT_MS = 2_000;
+/** #1827: the wait of the synchronous {@link noteVaultRootPresent}, which
+ * blocks the thread. It outlasts a healthy holder; a missed note is retried on
+ * the next call, and no writer proceeds before its root is recorded. */
+const NOTE_LOCK_WAIT_MS = 50;
 /** Only fall back to age when the owner cannot be identified locally. A
  * suspended local writer may resume and rename its old copy at any time. */
 const LOCK_STALE_MS = 30_000;
@@ -286,29 +291,23 @@ function reclaimLock(path: string, ino: number): boolean {
 }
 
 /**
- * Run `fn` while holding the history lock. Synchronous like every caller of
- * the guard; waiting sleeps via Atomics.wait instead of spinning. Returns
- * "locked" when the lock stayed held by a live holder for {@link LOCK_WAIT_MS}.
- * Filesystem errors other than a held lock propagate.
+ * Run `fn` while holding the history lock, in one attempt without waiting.
+ * Returns "locked" when the lock is held or was only just reclaimed; the
+ * caller waits and tries again. `fn` is synchronous, so the lock is never held
+ * across an await. Filesystem errors other than a held lock propagate.
  */
 function withHistoryLock<T>(markerPath: string, fn: () => T): T | "locked" {
   const path = historyLockPath(markerPath);
-  const until = performance.now() + LOCK_WAIT_MS;
   let fd: number;
-  for (;;) {
-    try {
-      fd = openSync(path, "wx", 0o600);
-      break;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-    }
-    if (performance.now() >= until) return "locked";
+  try {
+    fd = openSync(path, "wx", 0o600);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
     // Never follow symlinks, read a FIFO or move a directory on takeover.
     const held = lstatSync(path, { throwIfNoEntry: false });
-    if (!held) continue;
-    if (!held.isFile()) throw new Error("expected a regular history lock file");
-    if (lockAbandoned(path, held.mtimeMs) && reclaimLock(path, held.ino)) continue;
-    Atomics.wait(sleepCell, 0, 0, 5 + Math.floor(Math.random() * 10));
+    if (held && !held.isFile()) throw new Error("expected a regular history lock file");
+    if (held && lockAbandoned(path, held.mtimeMs)) reclaimLock(path, held.ino);
+    return "locked";
   }
   try {
     const ino = fstatSync(fd).ino;
@@ -329,15 +328,39 @@ function withHistoryLock<T>(markerPath: string, fn: () => T): T | "locked" {
   }
 }
 
+type RecordOutcome = "recorded" | "failed" | "conflict" | "locked";
+
+const lockRetryMs = (): number => 5 + Math.floor(Math.random() * 10);
+
+/** {@link recordVaultRootOnce} until the lock is had, blocking the thread. */
+function recordVaultRoot(vaultRoot: string): RecordOutcome {
+  const until = performance.now() + NOTE_LOCK_WAIT_MS;
+  for (;;) {
+    const outcome = recordVaultRootOnce(vaultRoot);
+    if (outcome !== "locked" || performance.now() >= until) return outcome;
+    Atomics.wait(sleepCell, 0, 0, lockRetryMs());
+  }
+}
+
+/** The same for a writer: it waits longer and leaves the event loop free (#1827). */
+async function recordVaultRootForWrite(vaultRoot: string): Promise<RecordOutcome> {
+  const until = performance.now() + LOCK_WAIT_MS;
+  for (;;) {
+    const outcome = recordVaultRootOnce(vaultRoot);
+    if (outcome !== "locked" || performance.now() >= until) return outcome;
+    await sleep(lockRetryMs());
+  }
+}
+
 /**
- * {@link noteVaultRootPresent} with its outcome. A root already listed needs
+ * One attempt at {@link noteVaultRootPresent}, with its outcome. A root already listed needs
  * no lock. Otherwise read, merge and rename run under the history lock, so a
  * concurrent registration cannot rename a stale copy over this one (#1659).
  * The read-back after each rename stays as a backstop against a writer that
  * ignores the lock; "conflict" means the root kept disappearing although every
- * write succeeded, "locked" that the lock could not be had in time.
+ * write succeeded, "locked" that another process has the lock.
  */
-function recordVaultRoot(vaultRoot: string): "recorded" | "failed" | "conflict" | "locked" {
+function recordVaultRootOnce(vaultRoot: string): RecordOutcome {
   const key = resolve(vaultRoot);
   seen.add(key);
   if (persisted.has(key) || !persistsRoot(key)) return "recorded";
@@ -451,7 +474,7 @@ export async function ensureVaultDir(
   if (!(await stat(root).catch(() => null))?.isDirectory()) {
     throw new VaultRootMissingError(vaultRoot, vaultRootFirstSeen(vaultRoot));
   }
-  assertRootRecorded(root);
+  await assertRootRecorded(root);
 }
 
 /** Non-recursive children cannot recreate the root if its mount vanishes
@@ -471,8 +494,8 @@ async function mkdirChildren(vaultRoot: string, root: string, child: string): Pr
 }
 
 /** A writer under a persisted root proceeds only once the history lists it. */
-function assertRootRecorded(root: string): void {
-  const recorded = recordVaultRoot(root);
+async function assertRootRecorded(root: string): Promise<void> {
+  const recorded = await recordVaultRootForWrite(root);
   if (persistsRoot(root) && !readRoots()?.has(root))
     throw new VaultRootHistoryError(
       vaultRootsPath(),

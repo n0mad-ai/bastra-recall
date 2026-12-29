@@ -29,6 +29,8 @@ import {
   buildBar,
   resolveBarStyleDef,
   formatPercentageWithBar,
+  finiteOrUnset,
+  sleepWindowOrUnset,
   weeklyElapsedPct,
   windowPositions,
 } from "./renderer-bars";
@@ -436,8 +438,8 @@ export class SegmentRenderer {
       // own colours (spent, reserve) carry the pace.
       const win = windowPositions(
         sevenDay.used_percentage,
-        weeklyElapsedPct(sevenDay.resets_at, Date.now(), config.sleep),
-        config.spanDays
+        weeklyElapsedPct(sevenDay.resets_at, Date.now(), sleepWindowOrUnset(config.sleep)),
+        finiteOrUnset(config.spanDays)
       );
       const bar = formatPercentageWithBar(
         this.symbols,
@@ -445,7 +447,7 @@ export class SegmentRenderer {
         config.displayStyle,
         null,
         win.markPct,
-        config.barLength,
+        finiteOrUnset(config.barLength),
         {
           spent: colors.weeklyPaceSpentFg,
           reserve: colors.weeklyPaceReserveFg,

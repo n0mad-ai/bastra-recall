@@ -119,3 +119,28 @@ test("the Claude footer shows a confirmed outage for its session and clears on r
   assert.equal(await call("prompt", "session"), "{}");
   assert.doesNotMatch(await render("session"), /Recall nicht erreichbar/);
 });
+
+test("#1751: reaching another local port clears the session's earlier local outage, nothing else", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "bastra-footer-port-switch-"));
+  const previousStateDir = process.env.BASTRA_HOOK_STATE_DIR;
+  process.env.BASTRA_HOOK_STATE_DIR = dir;
+  t.after(async () => {
+    if (previousStateDir === undefined) delete process.env.BASTRA_HOOK_STATE_DIR;
+    else process.env.BASTRA_HOOK_STATE_DIR = previousStateDir;
+    await rm(dir, { recursive: true, force: true });
+  });
+  t.mock.method(Intl.DateTimeFormat.prototype, "resolvedOptions", () => ({ locale: "en-US" }));
+  const [oldPort, newPort, remote] = ["http://127.0.0.1:1", "http://127.0.0.1:2", "https://recall.example"];
+
+  await recordStatuslineReachability("session", false, oldPort);
+  await recordStatuslineReachability("other", false, oldPort);
+  await recordStatuslineReachability("remote", false, remote);
+  // Reaching a remote service says nothing about the local one.
+  await recordStatuslineReachability("session", true, remote);
+  assert.match(await render("session"), /Recall offline/);
+
+  await recordStatuslineReachability("session", true, newPort);
+  assert.doesNotMatch(await render("session"), /Recall offline/);
+  assert.match(await render("other"), /Recall offline/);
+  assert.match(await render("remote"), /Recall offline/);
+});

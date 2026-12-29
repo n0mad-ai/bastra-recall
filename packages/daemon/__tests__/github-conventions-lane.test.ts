@@ -271,3 +271,27 @@ test("#1797 input that really costs CPU still ends at the 50 ms budget", async (
   const spent = cpuMs() - start;
   assert.ok(spent >= 50 && spent < 250, `stopped after ${spent.toFixed(1)} ms of CPU`);
 });
+test("#1799 the walk reads the CPU clock on a fraction of the nodes only", async (t) => {
+  const { Parser } = await import("web-tree-sitter");
+  const command = `${"a\n".repeat(2000)}gh issue create --title x`;
+  let walking = false,
+    reads = 0;
+  const parse = Parser.prototype.parse,
+    clock = process.threadCpuUsage;
+  Parser.prototype.parse = function (...args: Parameters<typeof parse>) {
+    const tree = parse.apply(this, args);
+    walking = true; // the reads of the parser's own progress callback do not count
+    return tree;
+  };
+  process.threadCpuUsage = (...args: Parameters<typeof clock>) => {
+    if (walking) reads++;
+    return clock.apply(process, args);
+  };
+  t.after(() => {
+    Parser.prototype.parse = parse;
+    process.threadCpuUsage = clock;
+  });
+  assert.deepEqual(await githubWriteActions(command), ["gh issue create"]);
+  // 2000 commands are at least 4000 nodes.
+  assert.ok(reads > 0 && reads < 400, `${reads} clock reads`);
+});

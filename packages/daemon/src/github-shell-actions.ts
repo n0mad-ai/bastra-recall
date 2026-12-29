@@ -253,6 +253,8 @@ export async function githubWriteActions(source: string): Promise<string[]> {
       actions = new Set<string>(),
       deadline = cpuMs() + 50; // set after the await: the walk below is synchronous
     let visited = 0;
+    // One clock read costs ~650 ns; on every node it used up to 13 ms of the budget (#1799).
+    const walkOverBudget = () => visited % 64 === 0 && cpuMs() >= deadline;
     const parse = (text: string, depth: number) => {
       if (depth > 8 || cpuMs() >= deadline) throw Error("shell parse budget");
       const tree = p.parse(text, null, { progressCallback: () => cpuMs() >= deadline });
@@ -267,7 +269,7 @@ export async function githubWriteActions(source: string): Promise<string[]> {
             if (name && body) definitions.set(name.text, body);
           }
         const visit = (node: Node, level: number) => {
-          if (++visited > 20000 || level > 128 || cpuMs() >= deadline) throw Error("shell traversal budget");
+          if (++visited > 20000 || level > 128 || walkOverBudget()) throw Error("shell traversal budget");
           if (node.type === "function_definition") return;
           if (node.type === "command") {
             const name = node.childForFieldName("name"),

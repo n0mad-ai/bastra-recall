@@ -214,10 +214,10 @@ for (const file of [
 
 try {
   const { verifyKnipContract } = await import("./lint-knip-contract.mjs");
-  // #1687: match only the reviewed contract edit (now #1778, Knip 6.48.0); any later edit needs a new pair here.
+  // #1687: match only the reviewed contract edit (now #1834, the pinned dependency set); any later edit needs a new pair here.
   verifyKnipContract((file) => readFileSync(file, "utf8"), readBase, {
-    before: "1aa5eebd35f54467443e4416845e00480cf4d3b9d0de5d213714e22f4999bbd0",
-    after: "3a5cac17336d36ee4970b15cfa093e295bcabf48b1a2538f1a6082b78da31323",
+    before: "3a5cac17336d36ee4970b15cfa093e295bcabf48b1a2538f1a6082b78da31323",
+    after: "7d27b9d9fe8d30589122af4eccd77db1c43f3b70bf04a6578a7cb15677c1a2ea",
   });
 } catch (error) {
   console.error(`Knip contract failed against ${base}: ${error.message}`);

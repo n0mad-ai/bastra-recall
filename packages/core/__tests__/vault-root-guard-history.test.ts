@@ -394,6 +394,51 @@ test("#1659: even an aged lock held by a live process stops the save with cause 
   assert.equal(existsSync(marker), false, "nothing was written without the lock");
 });
 
+test("#1827: a writer waiting for the history lock leaves the event loop free, and records once the lock expires", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "bastra-root-history-wait-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const marker = useMarker(t, dir);
+  const lock = `${marker}.lock`;
+  await writeFile(lock, ""); // a holder that died before it wrote its owner
+  const root = join(dir, "vault");
+  await mkdir(root);
+  let settled = false;
+  const saving = ensureVaultDir(root, root).finally(() => (settled = true));
+  // Only a timer that runs while the writer waits can age the lock in time.
+  await new Promise((done) => setTimeout(done, 200));
+  assert.equal(settled, false, "the writer still waits for the lock");
+  await utimes(lock, 1, 1);
+  await saving;
+  assert.ok(JSON.parse(await readFile(marker, "utf8"))[root]);
+  assert.equal(existsSync(lock), false);
+});
+
+test("#1827: noting a present root blocks the thread only briefly on a held lock, and the next note records it", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "bastra-root-history-note-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const marker = useMarker(t, dir);
+  const held = JSON.stringify({ pid: process.pid, host: hostname(), ts: Date.now() });
+  await writeFile(`${marker}.lock`, held);
+  const root = join(dir, "vault");
+  await mkdir(root);
+  const wait = Atomics.wait;
+  let slept = 0;
+  Atomics.wait = ((cell: Int32Array, index: number, value: number, ms: number) => {
+    slept += ms;
+    return wait(cell, index, value, ms);
+  }) as typeof Atomics.wait;
+  t.after(() => {
+    Atomics.wait = wait;
+  });
+  noteVaultRootPresent(root);
+  assert.ok(slept > 0 && slept <= 100, `slept ${slept} ms`);
+  assert.equal(await readFile(`${marker}.lock`, "utf8"), held, "a live holder's lock is left alone");
+  assert.equal(existsSync(marker), false, "nothing was written without the lock");
+  await rm(`${marker}.lock`);
+  noteVaultRootPresent(root);
+  assert.ok(JSON.parse(await readFile(marker, "utf8"))[root]);
+});
+
 test("#1659: a history that keeps losing this root reports a concurrent-update conflict", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "bastra-root-history-conflict-"));
   t.after(() => rm(dir, { recursive: true, force: true }));

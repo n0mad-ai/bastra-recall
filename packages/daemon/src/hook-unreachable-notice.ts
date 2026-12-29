@@ -155,8 +155,14 @@ export async function recordStatuslineReachability(
     if (reachable) {
       if ((await privateDirState(base())) === "private" && (await privateDirState(dir)) === "private") {
         await unlink(marker).catch(() => {});
+        if (port === undefined) return;
         // A successful hook also retires a marker written by an older client.
-        if (port !== undefined) await unlink(join(dir, `offline-${key}`)).catch(() => {});
+        await unlink(join(dir, `offline-${key}`)).catch(() => {});
+        // #1751: and this session's markers for local ports it used before.
+        const earlier = (await readdir(dir)).filter(
+          (name) => name.startsWith("offline-local-") && name.endsWith(`-${key}`) && MARKER_NAME.test(name)
+        );
+        await Promise.all(earlier.map((name) => unlink(join(dir, name)).catch(() => {})));
       }
       return;
     }
