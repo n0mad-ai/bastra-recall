@@ -156,7 +156,10 @@ function currentState(req: IncomingMessage, access: UiSessionOrigin, policy: UiR
   const account = stores ? stores.accounts.status().state : "damaged";
   const token = readUiSessionCookie(req.headers.cookie, access);
   if (!stores || account !== "present" || !token) return { access, account, session: null };
-  const check = stores.sessions.check(token, access, { background: policy.background === true });
+  // #1804: the page marks its own polls on routes a person uses too. The mark only ever
+  // withholds an extension, so a forged one gains nothing.
+  const background = policy.background === true || req.headers["x-bastra-background"] === "1";
+  const check = stores.sessions.check(token, access, { background });
   return { access, account, session: check.ok ? { id: check.id, kind: check.kind, token } : null };
 }
 

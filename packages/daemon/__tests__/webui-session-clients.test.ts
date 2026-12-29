@@ -181,6 +181,33 @@ test("shell task client: a network error is passed on unchanged and not repeated
   assert.deepEqual(onSession.log, [SHELL_SESSION]);
 });
 
+test("shell polling: only the minute poll is marked as background, not the first load (#1804)", async () => {
+  const s = server("/ui/tasks/session", {});
+  const intervals = new Map<number, () => void>();
+  const m = runInNewContext(
+    (await source("sections/tasks-reports-model.js", "data.js")) + "\n({ startPolling, loadTasks })",
+    {
+      fetch: s.fetch,
+      document: { documentElement: { dataset: { tasksEnabled: "true" } }, hidden: false },
+      localStorage: { getItem: () => null },
+      setInterval: (fn: () => void, ms: number) => intervals.set(ms, fn),
+    }
+  );
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const marks = () =>
+    s.log.filter((line) => line.includes("/api/task_")).map((line) => line.includes('"X-Bastra-Background":"1"'));
+  m.startPolling();
+  await settle();
+  assert.deepEqual(marks(), [false, false], "opening the page is use");
+  s.log.length = 0;
+  intervals.get(60_000)!();
+  await settle();
+  assert.deepEqual(marks(), [true, true], "task list and report list of the minute poll");
+  s.log.length = 0;
+  await m.loadTasks();
+  assert.deepEqual(marks(), [false], "a load the user triggers");
+});
+
 // ── Tasks area client (sections/tasks-api.js api) ────────────────────────────
 async function tasksClient(script: Record<string, Reply[]> = {}) {
   const s = server("/ui/tasks/session", script);
@@ -197,7 +224,10 @@ async function tasksClient(script: Record<string, Reply[]> = {}) {
     localStorage: undefined,
     fetch: s.fetch,
   });
-  return { api: m.api as (name: string, input?: unknown) => Promise<unknown>, log: s.log };
+  return {
+    api: m.api as (name: string, input?: unknown, retry?: boolean, background?: boolean) => Promise<unknown>,
+    log: s.log,
+  };
 }
 
 const TASKS_SESSION = 'POST /ui/tasks/session same-origin {"Content-Type":"application/json"} {}';
@@ -207,6 +237,16 @@ test("tasks area client: the first call opens one session and sends its csrf", a
   const c = await tasksClient({ "/ui/tasks/api/task_list": [{ body: { tasks: [] } }] });
   assert.deepEqual(await outcome(c.api("list", { limit: 5 })), { ok: { tasks: [] } });
   assert.deepEqual(c.log, [TASKS_SESSION, tasksCall("list", "csrf-1", '{"limit":5}')]);
+});
+
+test("tasks area client: a background call is marked, any other is not (#1804)", async () => {
+  const c = await tasksClient();
+  await c.api("status", {}, true, true);
+  await c.api("status");
+  assert.deepEqual(
+    c.log.slice(1).map((line) => line.includes('"X-Bastra-Background":"1"')),
+    [true, false]
+  );
 });
 
 for (const [label, reply] of [

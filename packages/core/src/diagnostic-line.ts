@@ -1,8 +1,8 @@
 /**
  * #1767: one stderr diagnostic stays one line, whatever it names. File names,
  * frontmatter ids and parser messages come from the vault — outside input — and
- * daemon stderr ends up in /tmp/bastra-daemon.err, which `bastra logs` prints
- * verbatim. A raw line break there forges a log line; a raw ESC drives the
+ * daemon stderr ends up in /tmp/bastra-daemon.err, which people read raw.
+ * `bastra logs` escapes the same way at its output (#1786). A raw line break there forges a log line; a raw ESC drives the
  * reader's terminal. Escaped rather than dropped, so the line still names the
  * exact file and id. Covers C0, DEL, C1, the Unicode line/paragraph separators
  * and the bidi overrides and isolates.

@@ -1,7 +1,7 @@
 // Daemon data for the shell. Every answer is external input: shapes are
 // checked before use and failures leave the previous value in place.
 import { reportRows, deletedRows } from "./sections/tasks-reports-model.js";
-import { taskSession, taskRequest } from "./session-client.js";
+import { taskSession, taskRequest, BACKGROUND } from "./session-client.js";
 const listeners = new Set();
 
 export const data = {
@@ -51,16 +51,16 @@ export async function loadHealth() {
 
 const WEEK = 7 * 864e5;
 let graphRequest = null;
-export function loadGraph() {
+export function loadGraph(background = false) {
   if (!graphRequest)
-    graphRequest = fetchGraph().finally(() => {
+    graphRequest = fetchGraph(background ? { headers: BACKGROUND } : {}).finally(() => {
       graphRequest = null;
     });
   return graphRequest;
 }
-async function fetchGraph() {
+async function fetchGraph(init) {
   try {
-    const g = await getJson("/ui/graph");
+    const g = await getJson("/ui/graph", init);
     if (typeof g.vault_name === "string" && g.vault_name.trim()) {
       data.vaultName = g.vault_name.trim();
       document.title = `${data.vaultName} — Recall`;
@@ -112,9 +112,9 @@ function shellTaskCsrf({ response, body, jsonError }) {
   if (typeof body.csrf !== "string" || !body.csrf) throw new Error("no task session");
   return body.csrf;
 }
-function taskApi(name, input = {}) {
+function taskApi(name, input = {}, background = false) {
   return taskSession.run(shellTaskCsrf, async (csrf, { renew, invalidate }) => {
-    const r = await taskRequest(name, input, csrf);
+    const r = await taskRequest(name, input, csrf, background);
     if (r.status === 401 || r.status === 403) {
       if (renew) return renew();
       invalidate();
@@ -125,10 +125,10 @@ function taskApi(name, input = {}) {
   });
 }
 
-export async function loadTasks() {
+export async function loadTasks(background = false) {
   if (document.documentElement.dataset.tasksEnabled !== "true") return;
   try {
-    const b = await taskApi("list");
+    const b = await taskApi("list", {}, background);
     const tasks = Array.isArray(b.tasks) ? b.tasks : [];
     data.dueTasks = tasks.filter((t) => t && t.state === "due" && !t.archived && typeof t.goal === "string");
     data.tasks = tasks.filter(
@@ -145,10 +145,10 @@ export async function loadTasks() {
 }
 
 /** Task reports for the nav dot, the ticker and the Tasks area; rides on the task polling. */
-export async function loadReports() {
+export async function loadReports(background = false) {
   if (document.documentElement.dataset.tasksEnabled !== "true") return;
   try {
-    const answer = await taskApi("report_list"),
+    const answer = await taskApi("report_list", {}, background),
       next = reportRows(answer),
       deleted = deletedRows(answer);
     if (JSON.stringify([next, deleted]) === JSON.stringify([data.reports, data.deletedReports])) return;
@@ -190,7 +190,7 @@ async function fetchUpdates() {
         // One refresh for the entire batch. If the initial graph is still in
         // flight, let it finish before fetching the post-update snapshot.
         if (graphRequest) await graphRequest;
-        await loadGraph();
+        await loadGraph(true);
       }
     }
   } catch {
@@ -262,8 +262,8 @@ export function startPolling() {
   }, 5000);
   setInterval(() => {
     if (!document.hidden) {
-      loadTasks();
-      loadReports();
+      loadTasks(true);
+      loadReports(true);
       loadHealth();
     }
   }, 60000);

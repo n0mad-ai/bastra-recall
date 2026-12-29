@@ -1,5 +1,8 @@
 // One pending sign-in per cookie and CSRF space. The shell and Tasks area
 // share a task cookie, while settings has its own endpoint and cookie.
+/** Marks a request nobody triggered (a poll): it does not keep the UI session alive (#1804). */
+export const BACKGROUND = { "X-Bastra-Background": "1" };
+
 export function jsonRequest(path, body, headers) {
   return fetch(path, {
     credentials: "same-origin",
@@ -58,6 +61,9 @@ function sessionClient(path) {
 export const taskSession = sessionClient("/ui/tasks/session");
 export const settingsSession = sessionClient("/ui/settings/session");
 
-export function taskRequest(name, input, csrf) {
-  return jsonRequest(`/ui/tasks/api/task_${name}`, input, { "x-bastra-task-csrf": csrf });
+export function taskRequest(name, input, csrf, background = false) {
+  return jsonRequest(`/ui/tasks/api/task_${name}`, input, {
+    "x-bastra-task-csrf": csrf,
+    ...(background ? BACKGROUND : {}),
+  });
 }

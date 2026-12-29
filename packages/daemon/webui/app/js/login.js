@@ -1,7 +1,7 @@
 // Sign-in and first-account page (login.html). Contract: HTTP-Vertrag der Anmeldung (#1198):
-//   GET  /ui/auth/state   → { account: none | present | damaged, authenticated, setupAllowed, ... }
+//   GET  /ui/auth/state   → { account: none | present | damaged, database?: "unavailable", authenticated, setupAllowed, ... }
 //   POST /ui/auth/login   { username, password, remember } → 200 | 401 | 409 | 429 | 503
-//   POST /ui/auth/setup   { username, password }           → 200 | 400 | 403 | 409
+//   POST /ui/auth/setup   { username, password }           → 200 | 400 | 403 | 409 | 503
 // Needs no session, so it talks to fetch directly (no CSRF header, no 401 redirect).
 import { h, clear } from "./dom.js";
 import { t } from "./i18n.js";
@@ -105,7 +105,7 @@ function loginMessage({ status, data }) {
     if (!time) return t(busy ? "auth.err.busyNow" : "auth.err.lockedNow");
     return t(busy ? "auth.err.busy" : "auth.err.locked", { time });
   }
-  if (status === 503) return t("auth.err.damaged");
+  if (status === 503) return t(data.error === "database-unavailable" ? "auth.err.database" : "auth.err.damaged");
   if (status === 0) return t("auth.err.network");
   return t("auth.err.generic");
 }
@@ -159,6 +159,7 @@ function setupMessage({ status, data }) {
     return t(known ? `auth.pw.${data.problem}` : "auth.pw.invalid");
   }
   if (status === 400) return t("auth.setup.badUsername");
+  if (status === 503) return t("auth.err.database");
   if (status === 0) return t("auth.err.network");
   return t("auth.err.generic");
 }
@@ -229,6 +230,8 @@ async function start(notice = "") {
   }
   if (!state || typeof state !== "object") return showNotice(t("auth.title"), t("auth.err.network"), true);
   if (state.authenticated === true) return location.replace(nextPath());
+  // The daemon opens the database anew on every request, so a retry can succeed.
+  if (state.database === "unavailable") return showNotice(t("auth.title"), t("auth.err.database"), true);
   if (state.account === "damaged") return showNotice(t("auth.title"), t("auth.err.damaged"), false);
   if (state.account === "none")
     return state.setupAllowed === true

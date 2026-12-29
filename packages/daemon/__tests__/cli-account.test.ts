@@ -16,7 +16,9 @@ import { UiAccountStore } from "../src/ui-account-store.js";
 import { UiSessionStore } from "../src/ui-session.js";
 import { UiLoginThrottle } from "../src/ui-login-throttle.js";
 import { cmdAccount, cmdUiRemote, type AccountIO } from "../src/cli/account-cmd.js";
+import { accountPasswordInput } from "../src/cli/account-password-input.js";
 import { ACCOUNT_WORDS, accountWordsIn } from "../src/cli/account-words.js";
+import { tokenInput } from "../src/cli/task-private-prompt.js";
 import { parseArgs } from "../src/cli/commands.js";
 
 const PASSWORD = "correct horse battery staple 42";
@@ -134,6 +136,90 @@ test("input problems have their own messages and change nothing", async () => {
       assert.match(f.err(), pattern);
       assert.equal(f.stores.accounts.status().state, "none");
       for (const s of secrets) if (s.length > 5) assert.ok(!f.all().includes(s));
+    } finally {
+      f.done();
+    }
+  }
+});
+
+/** What the hidden prompt returns for these terminal chunks. */
+function typed(...chunks: Array<string | Buffer>): string {
+  const keys = accountPasswordInput();
+  const states = chunks.map((chunk) => keys.feed(Buffer.from(chunk as string)));
+  assert.deepEqual(states, [...chunks.slice(1).map(() => "more"), "done"]);
+  return keys.value();
+}
+
+test("#1744: format characters survive the prompt, so the browser's text signs in", async () => {
+  const text = "fa\u00admily \u{1F469}\u200d\u{1F469}\u200d\u{1F467} picnic 42";
+  for (const sub of ["setup", "reset-password"]) {
+    const f = fixture({ secrets: [typed(text, "\r"), typed(`${text}\r`)] });
+    try {
+      if (sub === "reset-password") await f.stores.accounts.create("daniel", PASSWORD);
+      assert.equal(await account(f, sub), 0, f.err());
+      assert.equal((await f.stores.accounts.verifyLogin("daniel", text)).ok, true, sub);
+    } finally {
+      f.done();
+    }
+  }
+});
+
+test("#1744: an over-long password is refused with a reason, never cut", async () => {
+  const long = typed("x".repeat(1025), "\r");
+  assert.equal(long.length, 1025);
+  const f = fixture({ secrets: [long, long] });
+  try {
+    assert.equal(await account(f, "setup"), 2);
+    assert.match(f.err(), /too long \(at most 1024 bytes\)/);
+    assert.equal(f.stores.accounts.status().state, "none");
+  } finally {
+    f.done();
+  }
+});
+
+test("#1744: the password prompt joins split characters, takes back whole ones and can be cancelled", async () => {
+  const emoji = Buffer.from("\u{1F469}");
+  assert.equal(typed(emoji.subarray(0, 2), emoji.subarray(2), "\r"), "\u{1F469}");
+  assert.equal(typed("a\u{1F469}\u200d\u{1F467}", "\u007f", "b\n"), "ab");
+  assert.equal(accountPasswordInput().feed(Buffer.from("abc\u0003")), "cancelled");
+  const arrow = typed(`${PASSWORD}\u001b[D`, "\r");
+  for (const [language, pattern] of [
+    ["en", /not a character/],
+    ["de", /kein Zeichen/],
+  ] as const) {
+    const f = fixture({ secrets: [arrow, arrow], language });
+    try {
+      assert.equal(await account(f, "setup"), 2);
+      assert.match(f.err(), pattern);
+      assert.equal(f.stores.accounts.status().state, "none");
+    } finally {
+      f.done();
+    }
+  }
+});
+
+test("#1744: the Owner token prompt keeps its own rules: token characters only, at most 1024", () => {
+  const keys = tokenInput();
+  assert.equal(keys.feed(Buffer.from("aä\u200db c\u007fd-_1")), "more");
+  assert.equal(keys.value(), "abd-_1");
+  assert.equal(keys.feed(Buffer.from("x".repeat(2000) + "\r")), "done");
+  assert.equal(keys.value().length, 1024);
+  assert.equal(tokenInput().feed(Buffer.from("\u0004")), "cancelled");
+});
+
+test("#1746: an app database that cannot be opened is named, with causes and the documentation", async () => {
+  for (const [language, pattern] of [
+    ["en", /cannot open the app database[\s\S]*file: \S*recall\.db[\s\S]*permissions[\s\S]*docs\/USAGE\.md/],
+    ["de", /kann die App-Datenbank nicht öffnen[\s\S]*Datei: \S*recall\.db[\s\S]*Dateirechte[\s\S]*docs\/USAGE\.md/],
+  ] as const) {
+    const f = fixture({ language });
+    try {
+      f.io.stores = () => null;
+      for (const sub of ["setup", "status", "reset-password", "devices"]) {
+        assert.equal(await account(f, sub), 1, sub);
+        assert.match(f.err(), pattern);
+      }
+      assert.equal(f.out(), "");
     } finally {
       f.done();
     }

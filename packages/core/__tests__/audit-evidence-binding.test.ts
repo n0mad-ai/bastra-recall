@@ -125,6 +125,8 @@ test("ein Audit-Fehler macht aus einem committeten Save keinen Fehlschlag", asyn
   // Ein VERZEICHNIS am Pfad des Ledgers: `appendFile` scheitert mit EISDIR.
   await mkdir(join(root, ".bastra", "audit-log.ndjson"), { recursive: true });
 
+  const lines: string[] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => lines.push(args.join(" ")));
   const v = stubVault(new Map());
   const { result, audit, audit_warning } = await auditedSave({
     vault: v,
@@ -135,7 +137,12 @@ test("ein Audit-Fehler macht aus einem committeten Save keinen Fehlschlag", asyn
   });
 
   assert.equal(audit, null);
-  assert.match(audit_warning ?? "", /do NOT retry/);
+  assert.match(audit_warning ?? "", /\(EISDIR\) — do NOT retry/);
+  assert.ok(!audit_warning?.includes(root), "#1787: der Pfad des Ledgers geht nicht an den Aufrufer");
+  assert.ok(
+    lines.some((l) => l.includes("audit-log.ndjson")),
+    "auf stderr steht er weiterhin"
+  );
   assert.match(
     await readFile(result.file_path, "utf8"),
     /original-summary/,

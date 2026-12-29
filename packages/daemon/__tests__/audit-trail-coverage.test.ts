@@ -387,6 +387,8 @@ test("#380: recordAudit gibt die Warnung heraus, statt sie zu behalten", async (
   assert.ok(warning, "im Fehlerfall muss ein Satz zurückkommen");
   assert.match(warning, /do NOT retry/, "das ist die eigentliche Botschaft");
   assert.match(warning, /was committed/, "und die Mutation gilt als geschehen");
+  assert.match(warning, /\(EISDIR\)/, "der Grund bleibt erkennbar");
+  assert.ok(!warning.includes(vaultPath), "#1787: der Pfad des Audit-Logs geht nicht an den Aufrufer");
 });
 
 test("#1767: the audit failure line on stderr escapes control characters in the id", async (t) => {

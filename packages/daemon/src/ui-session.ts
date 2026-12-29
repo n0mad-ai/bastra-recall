@@ -13,7 +13,7 @@
  *   the Mac, "public" through the tunnel); check() refuses the other origin, so
  *   revoking all public sessions really closes the tunnel.
  * - Activity: last_seen_at is written at most once a minute; background polls
- *   (/ui/updates, /ui/health, /ui/import-count) never extend a session.
+ *   (ui-route-policy.ts, or marked by the page) never extend a session.
  * - CSRF value: HMAC-SHA256 keyed with the raw session token over a fixed
  *   context string. Nothing else is stored.
  *

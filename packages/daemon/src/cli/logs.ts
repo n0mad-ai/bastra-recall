@@ -27,6 +27,7 @@ import {
 } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { diagnosticLine } from "@bastra-recall/core";
 import { defaultLogDir } from "../learned-recall/harvest.js";
 
 const DAEMON_STDOUT = ["/tmp/bastra-daemon.out", "/tmp/bastra-daemon.err"];
@@ -160,8 +161,10 @@ function stamp(ts: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-function render(l: Line): string {
-  return `[${l.source === "daemon" ? "daemon" : "hook  "} ${stamp(l.ts)}] ${l.text}`;
+/** Every log line on its way to the terminal. Log text carries outside data (ids, file names,
+ *  parser messages), so control characters are escaped here for all sources (#1786). */
+export function render(l: Line): string {
+  return `[${l.source === "daemon" ? "daemon" : "hook  "} ${stamp(l.ts)}] ${diagnosticLine(l.text)}`;
 }
 
 /** Event-log lines newer than `cutoff`, oldest first. */
@@ -359,7 +362,7 @@ export async function cmdLogs(opts: LogsOpts): Promise<number> {
   if (opts.source !== "hook") {
     for (const path of DAEMON_STDOUT) {
       if (!existsSync(path)) continue;
-      stops.push(followFile(path, (text) => write(render({ ts: Date.now(), source: "daemon", text }))));
+      stops.push(followFile(path, (text) => write(render({ ts: Date.now(), source: "daemon", text: text.trimEnd() }))));
     }
   }
 

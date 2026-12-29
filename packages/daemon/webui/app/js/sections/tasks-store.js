@@ -104,7 +104,7 @@ let request = 0;
 export async function refresh(background = false) {
   const seq = ++request;
   try {
-    const next = await api("status");
+    const next = await api("status", {}, true, background);
     if (seq !== request) return;
     if (!next || typeof next !== "object" || !Array.isArray(next.tasks)) throw new Error(t("tk.err.generic"));
     const changed = JSON.stringify(next) !== JSON.stringify(S.snap);

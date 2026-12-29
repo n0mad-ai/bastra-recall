@@ -96,7 +96,7 @@ test("only the sign-in routes, the sign-in page's files and the CLI's address re
     UI_ROUTE_POLICY.filter((e) => e.background)
       .map((e) => e.path)
       .sort(),
-    ["/ui/health", "/ui/import-count", "/ui/updates"]
+    ["/ui/health", "/ui/import-count", "/ui/tasks/session", "/ui/updates"]
   );
   for (const path of ["/ui/", "/ui/index.html", "/ui/js/main.js", "/ui/engines/x.js", "/ui/js/session-client.js"])
     assert.equal(uiRoutePolicy(path).access, "session", path);

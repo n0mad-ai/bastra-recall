@@ -12,6 +12,7 @@ import { registerTimelineSource } from "../timeline.js";
 import { buildModel, findHits, fmt } from "./telemetry-model.js";
 import { section, spark, pageHead } from "./telemetry-render.js";
 import { veil, loadingBlock, loadingInline } from "./loading.js";
+import { BACKGROUND } from "../session-client.js";
 import en from "../i18n/telemetry-en.js";
 import de from "../i18n/telemetry-de.js";
 
@@ -65,8 +66,11 @@ let view = null; // { el, frame, scroller, ctx } while mounted
 const panelUpdaters = new Set();
 
 // ── data ─────────────────────────────────────────────────────────────────
-async function fetchReport(days) {
-  const r = await fetch(`/ui/telemetry?days=${encodeURIComponent(days)}`, { credentials: "same-origin" });
+async function fetchReport(days, background = false) {
+  const r = await fetch(`/ui/telemetry?days=${encodeURIComponent(days)}`, {
+    credentials: "same-origin",
+    ...(background ? { headers: BACKGROUND } : {}),
+  });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const j = await r.json();
   if (!j || typeof j !== "object" || !j.window) throw new Error("unexpected report");
@@ -74,11 +78,12 @@ async function fetchReport(days) {
 }
 
 /**
- * silent: background tick — keeps the last good report on failure, no indicator.
+ * silent: keeps the last good report on failure, no indicator. background: the tick
+ * itself, which does not keep the UI session alive (#1804).
  * Otherwise (first load, window switch) the old report stays on screen, dimmed
  * under the scan band, until the new one is there; only the latest request counts.
  */
-async function load({ silent = false } = {}) {
+async function load({ silent = false, background } = {}) {
   if (silent && pending) return;
   const id = ++reqId;
   if (!silent) {
@@ -88,7 +93,7 @@ async function load({ silent = false } = {}) {
     if (!model) draw();
   }
   try {
-    const r = await fetchReport(tv.days);
+    const r = await fetchReport(tv.days, background);
     if (id !== reqId) return;
     model = buildModel(r);
     if (model.days && model.days < tv.days) {
@@ -148,7 +153,7 @@ function setStrip(r) {
 async function loadStrip() {
   stripAt = Date.now();
   try {
-    setStrip(await fetchReport(90));
+    setStrip(await fetchReport(90, true));
     tick();
   } catch {
     stripAt = 0;
@@ -399,7 +404,7 @@ function mount(el, ctx) {
   let timer = 0;
   const arm = () => {
     clearInterval(timer);
-    timer = document.hidden ? 0 : setInterval(() => void load({ silent: true }), REFRESH_MS);
+    timer = document.hidden ? 0 : setInterval(() => void load({ silent: true, background: true }), REFRESH_MS);
   };
   const onVis = () => {
     arm();

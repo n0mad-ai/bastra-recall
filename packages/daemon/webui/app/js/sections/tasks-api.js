@@ -13,12 +13,13 @@ function tasksCsrf({ response, body: b = {} }) {
   return b.csrf;
 }
 
-/** POST /ui/tasks/api/task_<name>. Errors carry the daemon code and a readable message. */
-export function api(name, input = {}, retry = true) {
+/** POST /ui/tasks/api/task_<name>. Errors carry the daemon code and a readable message.
+ *  background: nobody triggered it, so it does not keep the UI session alive. */
+export function api(name, input = {}, retry = true, background = false) {
   return taskSession.run(
     tasksCsrf,
     async (csrf, { renew }) => {
-      const r = await taskRequest(name, input, csrf);
+      const r = await taskRequest(name, input, csrf, background);
       const b = await r.json().catch(() => ({}));
       if (!r.ok) {
         if (renew && (r.status === 401 || r.status === 403 || b.code === "unauthorized")) return renew();

@@ -82,17 +82,22 @@ const TIGHT = 1000;
 const dataKey = () => JSON.stringify([data.reports, data.deletedReports]);
 let lastKey = dataKey();
 let selectedProgress = "";
+let refreshing = ""; // the progress read under way: report id and revision
 const progressRevision = (id) => data.reports.find((r) => r.id === id)?.noteProgressRevision ?? "";
+/** Reads the open report's notes again while they are behind the list. Runs with every poll, changed
+ *  or not, so a read that failed or met the user's own new note is made up for (#1756). */
+function catchUpProgress() {
+  if (!R.open || !R.sel || R.body === null) return;
+  const revision = progressRevision(R.sel);
+  if (revision !== selectedProgress) void refreshProgress(R.sel, revision);
+}
 onData(() => {
   const key = dataKey();
-  if (key === lastKey) return;
+  if (key === lastKey) return catchUpProgress();
   lastKey = key;
   if (R.q.trim()) searchText(); // new or changed reports: the text search runs again
   if (R.sel && !data.reports.some((r) => r.id === R.sel)) R.sel = null; // deleted elsewhere
-  if (R.open && R.sel && R.body !== null) {
-    const revision = progressRevision(R.sel);
-    if (revision !== selectedProgress) void refreshProgress(R.sel, revision);
-  }
+  catchUpProgress();
   if (R.open && !R.sel && !R.undo) openFirstVisible("reports");
   else emit("reports");
 });
@@ -182,9 +187,12 @@ export const reportsArea = {
 
 /** Refresh agent notes in the open reader without resetting scroll or the user's note editor. */
 async function refreshProgress(id, revision) {
+  const key = `${id} ${revision}`;
+  if (refreshing === key) return;
+  refreshing = key;
   const notes = R.notes;
   try {
-    const report = await api("report_read", { id });
+    const report = await api("report_read", { id }, true, true);
     if (R.sel === id && R.notes === notes && progressRevision(id) === revision) {
       R.notes = noteRows(report);
       selectedProgress = revision;
@@ -192,6 +200,8 @@ async function refreshProgress(id, revision) {
     }
   } catch {
     // The reader keeps its last notes while the report is temporarily unavailable.
+  } finally {
+    if (refreshing === key) refreshing = "";
   }
 }
 

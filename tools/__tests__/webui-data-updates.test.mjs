@@ -42,14 +42,17 @@ test("live graph refresh coalesces a batch, covers changes/deletes, skips reads 
     seq = 1,
     updates = [],
     nodes = [{ id: "existing", title: "Old" }];
+  const marked = [];
   const context = vm.createContext({
     document: { title: "" },
     reportRows: () => [],
-    fetch: async (url) => ({
+    BACKGROUND: { "X-Bastra-Background": "1" },
+    fetch: async (url, init) => ({
       ok: true,
       json: async () => {
         if (url === "/ui/graph") {
           graphCalls++;
+          marked.push(init.headers?.["X-Bastra-Background"] === "1");
           return { nodes: structuredClone(nodes), edges: [], clusters: [] };
         }
         updateCalls++;
@@ -70,6 +73,7 @@ test("live graph refresh coalesces a batch, covers changes/deletes, skips reads 
   nodes.push({ id: "added", title: "New" });
   await Promise.all([pollUpdates(), pollUpdates(), pollUpdates()]);
   assert.equal(graphCalls, 2);
+  assert.deepEqual(marked, [false, true], "only the automatic refresh is marked (#1804)");
   assert.equal(updateCalls, 2);
   assert.equal(data.graph.nodes.length, 2);
   seq++;
@@ -99,6 +103,7 @@ test("a mutation arriving during initial graph load fetches a fresh snapshot aft
   const ctx = vm.createContext({
     document: { title: "" },
     reportRows: () => [],
+    BACKGROUND: { "X-Bastra-Background": "1" },
     fetch: async (url) => {
       if (url === "/ui/graph") {
         calls++;

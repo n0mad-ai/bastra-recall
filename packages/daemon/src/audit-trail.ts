@@ -173,9 +173,10 @@ export async function recordAudit(
     });
     // #380: Wortgleich mit `recordOrWarn` in core — ein Aufrufer soll denselben
     // Satz lesen, egal über welchen Transport er schreibt.
+    // #1787: Auch hier nur der Fehlercode, nicht `err.message` mit dem Pfad.
     return (
       `the ${input.operation} was committed, but the audit entry could not be written ` +
-      `(${(err as Error).message}) — do NOT retry the operation; it already happened.`
+      `(${(err as NodeJS.ErrnoException).code ?? "append failed"}) — do NOT retry the operation; it already happened.`
     );
   }
   return undefined;

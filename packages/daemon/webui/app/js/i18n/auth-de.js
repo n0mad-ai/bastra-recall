@@ -18,6 +18,8 @@ export default {
   "auth.err.noAccount": "Es gibt noch kein Konto.",
   "auth.err.damaged":
     "Die Kontodaten sind beschädigt, deshalb ist die Anmeldung gesperrt. Das lässt sich nur an dem Rechner beheben, auf dem Recall läuft (bastra account).",
+  "auth.err.database":
+    "Recall kann seine App-Datenbank nicht öffnen, deshalb bleibt die Web-Oberfläche gesperrt. Übliche Ursachen: fehlende Dateirechte, eine beschädigte Datei, ein falscher BASTRA_DB_PATH oder ein voller Datenträger. Beheben lässt sich das an dem Rechner, auf dem Recall läuft; die Schritte stehen in docs/USAGE.md unter Fehlerbehebung, „Die Web-Oberfläche bleibt gesperrt“.",
   "auth.err.network": "Der Server ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
   "auth.err.generic": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
   "auth.wait.seconds": "{n} s",

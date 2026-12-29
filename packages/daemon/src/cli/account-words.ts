@@ -32,11 +32,18 @@ const en = {
       "too-short": "the password is too short (at least 15 characters)",
       "too-long": "the password is too long (at most 1024 bytes)",
       "not-text": "the password is not valid text",
+      "control-character":
+        "the password contains a key that is not a character (for example an arrow key or Tab); type it again",
     };
     return `error: ${text[problem] ?? "the password is not valid"}.\n`;
   },
   mismatch: "error: the two entries differ — nothing was changed.\n",
   failed: (cmd: string) => `error: 'bastra ${cmd}' failed — nothing was changed. Is the database in use or damaged?\n`,
+  databaseUnavailable: (cmd: string, path: string) =>
+    `error: 'bastra ${cmd}' cannot open the app database — nothing was changed, and the web UI stays locked.\n` +
+    `  file: ${path}\n` +
+    "  Usual causes: missing file permissions, a damaged file, a wrong BASTRA_DB_PATH or a full disk.\n" +
+    "  Steps: docs/USAGE.md, Troubleshooting, 'The web UI stays locked'.\n",
   created: (name: string) =>
     `account '${name}' created. Sign in at the web UI (bastra map). Remote access stays off until 'bastra ui remote on <https-address>'.\n`,
   passwordSet: (ended: number) =>
@@ -114,12 +121,19 @@ const de: AccountWords = {
       "too-short": "das Passwort ist zu kurz (mindestens 15 Zeichen)",
       "too-long": "das Passwort ist zu lang (höchstens 1024 Byte)",
       "not-text": "das Passwort ist kein gültiger Text",
+      "control-character":
+        "das Passwort enthält eine Taste, die kein Zeichen ist (z. B. Pfeiltaste oder Tab); gib es noch einmal ein",
     };
     return `Fehler: ${text[problem] ?? "das Passwort ist ungültig"}.\n`;
   },
   mismatch: "Fehler: die beiden Eingaben unterscheiden sich — nichts wurde geändert.\n",
   failed: (cmd) =>
     `Fehler: 'bastra ${cmd}' ist fehlgeschlagen — nichts wurde geändert. Ist die Datenbank belegt oder beschädigt?\n`,
+  databaseUnavailable: (cmd, path) =>
+    `Fehler: 'bastra ${cmd}' kann die App-Datenbank nicht öffnen — nichts wurde geändert, die Web-Oberfläche bleibt gesperrt.\n` +
+    `  Datei: ${path}\n` +
+    "  Übliche Ursachen: fehlende Dateirechte, eine beschädigte Datei, ein falscher BASTRA_DB_PATH oder ein voller Datenträger.\n" +
+    "  Abhilfe: docs/USAGE.md, Fehlerbehebung, 'Die Web-Oberfläche bleibt gesperrt'.\n",
   created: (name) =>
     `Konto '${name}' angelegt. Melde dich an der Web-Oberfläche an (bastra map). Der Fernzugriff bleibt aus, bis 'bastra ui remote on <https-adresse>' gesetzt ist.\n`,
   passwordSet: (ended) =>

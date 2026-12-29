@@ -111,7 +111,7 @@ function tick() {
   }
   if (over) {
     emit("reports");
-    loadReports();
+    loadReports(true);
   }
 }
 /** Before a list rebuild: the countdowns of the old rows go. */

@@ -16,6 +16,7 @@ import matter from "gray-matter";
 import { occupantOfRaw, readOccupant } from "./memory-locator.js";
 import { withIdClaim, type IdClaim } from "./id-transaction.js";
 import { newOperationId, reportMutationIncident } from "./mutation-incident.js";
+import { diagnosticLine } from "./diagnostic-line.js";
 
 /**
  * Audit-Kontext, den jeder Caller (bridge.ts, index.ts) mitgibt — beschreibt
@@ -371,24 +372,30 @@ async function recordOrWarn(
   try {
     return { audit: await auditLog.record(entry) };
   } catch (err) {
+    console.error(
+      diagnosticLine(
+        `[bastra-recall] audit: could not record ${entry.operation} of ${entry.memory_id}: ${(err as Error).message}`
+      )
+    );
+    const code = (err as NodeJS.ErrnoException).code ?? "append failed";
     // #377: Der Fall, den vorher NIEMAND sah. `audit_warning` erreicht nur den
     // Aufrufer — und auf dem MCP- und REST-Pfad nicht einmal den (#380). Ein
     // Incident macht daraus eine Spur, die zwei Wochen später noch da ist.
-    // Die Fehlermeldung selbst geht NICHT ins Event: sie trägt regelmäßig den
-    // Pfad des Ledgers.
+    // Die Fehlermeldung selbst geht NICHT ins Event und nicht an den Aufrufer
+    // (#1787): sie trägt regelmäßig den Pfad des Ledgers und steht auf stderr.
     reportMutationIncident({
       operation_id: newOperationId(),
       op: `audit_${entry.operation}`,
       status: "audit_failed",
       phase: "audit",
       memory_id: entry.memory_id,
-      detail: (err as NodeJS.ErrnoException)?.code ?? "append failed",
+      detail: code,
     });
     return {
       audit: null,
       audit_warning:
         `the ${entry.operation} was committed, but the audit entry could not be written ` +
-        `(${(err as Error).message}) — do NOT retry the operation; it already happened.`,
+        `(${code}) — do NOT retry the operation; it already happened.`,
     };
   }
 }

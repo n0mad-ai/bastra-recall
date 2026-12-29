@@ -89,6 +89,8 @@ async function authState(req: IncomingMessage, res: ServerResponse, state: UiReq
   const account = stores?.accounts.status();
   sendJson(res, 200, {
     account: state.account,
+    // #1746: locked because the app database cannot be opened, not because the account is damaged.
+    ...(stores ? {} : { database: "unavailable" }),
     authenticated: state.session !== null,
     access: state.access,
     setupAllowed: state.account === "none" && directLocal(req, state),
@@ -172,7 +174,8 @@ function startSession(
 
 async function login(req: IncomingMessage, res: ServerResponse, state: UiRequestState): Promise<void> {
   const stores = uiAuthStores();
-  if (!stores || state.account === "damaged") return sendJson(res, 503, { error: "account-damaged" });
+  if (!stores) return sendJson(res, 503, { error: "database-unavailable" });
+  if (state.account === "damaged") return sendJson(res, 503, { error: "account-damaged" });
   if (state.account === "none") return sendJson(res, 409, { error: "no-account" });
   const input = await body(req, res);
   if (!input) return;
@@ -224,7 +227,7 @@ async function setup(req: IncomingMessage, res: ServerResponse, state: UiRequest
   // Never through the tunnel (the gate refuses it there already) or any proxy.
   if (!directLocal(req, state)) return sendJson(res, 403, { error: "local-only" });
   const stores = uiAuthStores();
-  if (!stores) return sendJson(res, 503, { error: "account-damaged" });
+  if (!stores) return sendJson(res, 503, { error: "database-unavailable" });
   if (state.account !== "none") return sendJson(res, 409, { error: "account-exists" });
   const input = await body(req, res);
   if (!input) return;

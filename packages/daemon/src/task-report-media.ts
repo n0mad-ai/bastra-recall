@@ -10,8 +10,10 @@
  * Files stay on this machine next to the report store: <data dir>/report-media/<id>, never in the
  * vault. The id is the file name and comes only from the server ("rm-", 16 random hex digits, the
  * type's extension); nothing else resolves. Fixed limits: an image 8 MB, a clip 64 MB, all media
- * together 1 GB (room is promised before a body is read), four uploads at a time. Served no-store. A medium no report and no undoable delete names any more leaves the disk at the next
- * delete or expired undo (task-reports.ts); a fresh upload waits a day for the report that names it. */
+ * together 1 GB (room is promised before a body is read), four uploads at a time. Served no-store.
+ * A medium no report and no undoable delete names any more leaves the disk at the next delete or
+ * expired undo (task-reports.ts), or when an upload finds the store full; a fresh upload waits a day
+ * for the report that names it. */
 import { randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, open, readdir, rename, stat, unlink } from "node:fs/promises";
@@ -51,11 +53,14 @@ export const reportMediaDir = (taskPath: string) => join(dirname(taskPath), "rep
 const fail = (res: ServerResponse, status: number, code: string, error: string) =>
   sendJson(res, status, { error, code, retryable: status === 503, status });
 
-/** Bytes held by finished media. */
+/** The partial files of the uploads being received; their bytes are promised (see `reserved`). */
+const partsInFlight = new Set<string>();
+
+/** Bytes held by finished media and by what interrupted uploads left behind (#1808). */
 async function usedBytes(dir: string): Promise<number> {
   let total = 0;
   for (const name of await readdir(dir)) {
-    if (!MEDIA_NAME.test(name)) continue;
+    if (!MEDIA_NAME.test(name) && (!PART.test(name) || partsInFlight.has(name))) continue;
     total += await stat(join(dir, name)).then(
       (s) => s.size,
       () => 0
@@ -105,6 +110,7 @@ export const REPORT_MEDIA_PARALLEL = 4;
  *  cannot pass the total together (the daemon is the only process that receives uploads). */
 let reserved = 0;
 let receiving = 0;
+const STORE_FULL = "report media store full; deleting reports frees their media";
 
 /** Promises `bytes` of the total before the body is read; why not, or null when promised. Fails
  *  closed on anything but a whole non-negative number of bytes. `measure` is the finished media's
@@ -120,8 +126,7 @@ export function reserveReportMedia(
     // The promises are read before the folder: an upload that finishes meanwhile is renamed before
     // it gives its promise back, so it counts twice at worst, never not at all.
     const promised = reserved;
-    if ((await measure(dir)) + promised + bytes > REPORT_MEDIA_TOTAL_BYTES)
-      return "report media store full; deleting reports frees their media";
+    if ((await measure(dir)) + promised + bytes > REPORT_MEDIA_TOTAL_BYTES) return STORE_FULL;
     reserved += bytes;
     receiving++;
     return null;
@@ -134,8 +139,14 @@ export function releaseReportMedia(bytes: number): void {
   receiving--;
 }
 
-/** POST /api/v1/task_report_media — call only after the task credential was checked. */
-export async function uploadReportMedia(req: IncomingMessage, res: ServerResponse, taskPath: string): Promise<void> {
+/** POST /api/v1/task_report_media — call only after the task credential was checked. `sweep` removes
+ *  media nothing names any more (task-reports.ts sweepMedia). */
+export async function uploadReportMedia(
+  req: IncomingMessage,
+  res: ServerResponse,
+  taskPath: string,
+  sweep: () => Promise<void>
+): Promise<void> {
   const declared = (req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
   // own keys only: "constructor" or "__proto__" must not find something on Object.prototype
   const kind = Object.hasOwn(KINDS, declared) ? KINDS[declared] : undefined;
@@ -150,13 +161,19 @@ export async function uploadReportMedia(req: IncomingMessage, res: ServerRespons
   await mkdir(dir, { recursive: true, mode: 0o700 });
   // a declared length is all the body can be (Node holds the client to it); a chunked body may be the maximum
   const promised = Number.isInteger(length) && length >= 0 ? length : kind.max;
-  const full = await reserveReportMedia(dir, promised);
+  let full = await reserveReportMedia(dir, promised);
+  if (full === STORE_FULL) {
+    await sweep();
+    full = await reserveReportMedia(dir, promised);
+  }
   if (full) {
     res.setHeader("Connection", "close");
     return fail(res, 503, "capacity", full);
   }
   const id = `rm-${randomBytes(8).toString("hex")}.${kind.ext}`;
-  const part = join(dir, `.${id}.part`);
+  const partName = `.${id}.part`;
+  const part = join(dir, partName);
+  partsInFlight.add(partName);
   try {
     const size = await receive(req, part, kind.max);
     if (size === null) return tooLarge();
@@ -167,6 +184,7 @@ export async function uploadReportMedia(req: IncomingMessage, res: ServerRespons
     sendJson(res, 200, { id, url, markdown: `![](${url})`, type: declared, bytes: size });
   } finally {
     await unlink(part).catch(() => undefined);
+    partsInFlight.delete(partName);
     releaseReportMedia(promised);
   }
 }
@@ -251,7 +269,8 @@ export function dispatchReportMedia(
 
 /** Removes every medium `inUse` does not hold: at once when `released` names it (its last report is
  *  gone for good), otherwise once it is older than the grace period. Leftover partial uploads go the
- *  same way. Never fails: what stays is tried again next time. */
+ *  same way; the grace period is far longer than a request may take to arrive (Node's requestTimeout),
+ *  so none that is still being received is hit. Never fails: what stays is tried again next time. */
 export async function sweepReportMedia(
   taskPath: string,
   inUse: ReadonlySet<string>,

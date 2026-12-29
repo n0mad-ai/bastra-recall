@@ -145,6 +145,7 @@ const LOGIN_ERRORS: [string, Reply, string][] = [
   ],
   ["locked without a wait", { status: 429, body: { error: "locked" } }, "auth.err.lockedNow"],
   ["account damaged", { status: 503, body: { error: "account-damaged" } }, "auth.err.damaged"],
+  ["database unavailable", { status: 503, body: { error: "database-unavailable" } }, "auth.err.database"],
   ["server not reachable", "network", "auth.err.network"],
   ["unexpected answer", { status: 500, body: "x" }, "auth.err.generic"],
 ];
@@ -186,6 +187,13 @@ test("login: state not reachable offers a retry, a damaged account blocks the fo
   });
   assert.equal(bad.forms(), 0);
   assert.equal(bad.root.find("dlg__text")[0]!.textContent, "auth.err.damaged");
+  // #1746: an app database that cannot be opened has its own explanation and can be tried again
+  const closed = await loginPage("", {
+    "/ui/auth/state": [{ status: 200, body: { account: "damaged", database: "unavailable", authenticated: false } }],
+  });
+  assert.equal(closed.forms(), 0);
+  assert.equal(closed.root.find("dlg__text")[0]!.textContent, "auth.err.database");
+  assert.equal(closed.root.all().filter((n) => n.tagName === "BUTTON").length, 1, "retry button");
 });
 
 // ── setup ────────────────────────────────────────────────────────────────────

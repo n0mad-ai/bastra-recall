@@ -9,7 +9,9 @@
  *   session a page navigation is sent to /ui/login, a data route answers 401.
  * - localOnly: refused with 403 through the tunnel ("public-ui"), with or
  *   without a session.
- * - background: a poll that must not extend the session's idle window.
+ * - background: a poll that must not extend the session's idle window. A route
+ *   people use as well stays unmarked here; the page marks its automatic
+ *   requests there with X-Bastra-Background: 1 (#1804).
  * - Writing (any method but GET/HEAD) is derived from the request, not stored
  *   here; with a session it needs the X-Bastra-CSRF header, except where
  *   `noCsrf` is set (sign-in and setup run before a session exists).
@@ -70,6 +72,8 @@ export const UI_ROUTE_POLICY: readonly UiRoutePolicy[] = [
   { path: "/ui/updates", prefix: true, access: "session", background: true },
   { path: "/ui/health", access: "session", background: true },
   { path: "/ui/import-count", access: "session", background: true },
+  // Opened by whichever tasks request comes first; that request decides (#1804).
+  { path: "/ui/tasks/session", access: "session", background: true },
   // Data routes.
   { path: "/ui/graph", access: "session" },
   { path: "/ui/graph/node", access: "session" },

@@ -325,20 +325,24 @@ async function pruneTrash(ctx: ReportContext, at: Clock): Promise<void> {
     /* the next list, delete or restore tries again */
     return;
   }
-  await sweepMedia(ctx, expired, at);
+  await sweepMedia(ctx, expired, at.now);
 }
 
 /** Images and clips (task-report-media.ts) of reports gone for good leave the disk unless a report
  * in the store or the undo trash still names them. Under the store's lock, so a report saved meanwhile
  * is seen; an unreadable store or trash keeps every file. Never fails the call it runs in. */
-async function sweepMedia(ctx: ReportContext, released: readonly TaskReport[], at: Clock): Promise<void> {
+export async function sweepMedia(
+  ctx: ReportContext,
+  released: readonly TaskReport[] = [],
+  now = (ctx.now ?? Date.now)()
+): Promise<void> {
   const bodies = (reports: readonly TaskReport[]) => mediaNamesIn(reports.map((r) => r.body).join("\n"));
   try {
     await withPathLock(
       storePath(ctx),
       async () => {
         const kept = [...readReports(storePath(ctx)), ...readTrashRecord(trashPath(ctx)).map((d) => d.report)];
-        await sweepReportMedia(ctx.path, bodies(kept), bodies(released), at.now);
+        await sweepReportMedia(ctx.path, bodies(kept), bodies(released), now);
       },
       { crossProcess: true, requireLock: true }
     );
@@ -533,7 +537,7 @@ async function deleteReport(ctx: ReportContext, principal: TaskPrincipal, id: st
     if (!kept) released = [gone!];
     return { deleted: true, id, ...(kept ? { restorable_until: at.now + at.window } : {}) };
   });
-  await sweepMedia(ctx, released, at);
+  await sweepMedia(ctx, released, at.now);
   return result;
 }
 

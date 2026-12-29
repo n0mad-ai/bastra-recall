@@ -10,7 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSince, formatEvent, humanizeMs } from "../src/cli/logs.js";
+import { parseSince, formatEvent, humanizeMs, render } from "../src/cli/logs.js";
 
 test("logs: --since speaks the units people actually type", () => {
   assert.equal(parseSince("30s"), 30_000);
@@ -81,6 +81,19 @@ test("logs: an unknown event kind still renders instead of vanishing", () => {
 test("logs: an event with nothing to say still names itself", () => {
   assert.equal(formatEvent({ kind: "hook_act", ts: "x" }), "hook_act");
   assert.equal(formatEvent({ ts: "x" }), "event");
+});
+
+test("#1786: no log line brings control characters to the terminal, whatever its source", () => {
+  const evil = "x\u001b[2J\u0007\u009b31m\u202e\r[daemon forged]";
+  for (const line of [
+    render({ ts: 0, source: "daemon", text: evil }),
+    render({ ts: 0, source: "hook", text: formatEvent({ kind: "save_memory", id: evil }) }),
+    render({ ts: 0, source: "hook", text: formatEvent({ kind: evil, reason: evil }) }),
+  ]) {
+    assert.doesNotMatch(line, /[\p{Cc}\u202e]/u, JSON.stringify(line));
+    assert.match(line, /x\\u001b\[2J/, "escaped, so the text stays identifiable");
+  }
+  assert.match(render({ ts: 0, source: "daemon", text: "Prüfung läuft — ok" }), /Prüfung läuft — ok$/);
 });
 
 test("#565: a hook_reflex row with a near-miss trace still renders", () => {

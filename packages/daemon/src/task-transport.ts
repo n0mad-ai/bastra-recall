@@ -19,7 +19,7 @@ import {
 } from "./task-service.js";
 import { MAX_BODY_BYTES, readJsonBody, sendJson } from "./http-util.js";
 import { PathLockUnavailableError } from "./path-lock.js";
-import { OWNER_UI_REPORT_OPERATIONS } from "./task-reports.js";
+import { OWNER_UI_REPORT_OPERATIONS, sweepMedia } from "./task-reports.js";
 import { REPORT_MEDIA_UPLOAD, uploadReportMedia } from "./task-report-media.js";
 
 const TASK_HELP: Partial<Record<TaskCrudOperation, string>> = {
@@ -239,7 +239,7 @@ async function authorizeTaskRequest(req: IncomingMessage, ctx: TaskServiceContex
 async function uploadMedia(req: IncomingMessage, res: ServerResponse, ctx: TaskServiceContext): Promise<void> {
   try {
     await authorizeTaskRequest(req, ctx);
-    await uploadReportMedia(req, res, ctx.path);
+    await uploadReportMedia(req, res, ctx.path, () => sweepMedia(ctx));
   } catch (error) {
     if (res.headersSent) return void res.destroy();
     const failure = taskFailure(error);

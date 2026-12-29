@@ -10,6 +10,7 @@
  * never from argv, environment or a pipe, and never printed or logged. Without
  * a terminal the interactive commands stop with a message instead of hanging.
  */
+import { defaultAppDatabasePath } from "../app-database.js";
 import { applySettingChanges, normalizePublicUiOrigin } from "../settings-registry.js";
 import { uiUsernameProblem } from "../ui-account-store.js";
 import { uiPasswordProblem } from "../ui-password.js";
@@ -17,6 +18,7 @@ import { uiAuthStores, type UiAuthStores } from "../ui-auth-stores.js";
 import type { UiSessionInfo } from "../ui-session.js";
 import { getUiPublicOrigin } from "../settings.js";
 import { mutateSettings, settingsFilePath } from "../settings-file.js";
+import { accountPasswordInput } from "./account-password-input.js";
 import { accountWords, type AccountWords } from "./account-words.js";
 import { ask } from "./prompt.js";
 import { taskPrivatePrompt } from "./task-private-prompt.js";
@@ -46,7 +48,7 @@ const defaultIO = (): AccountIO => ({
   stores: uiAuthStores,
   interactive: () => Boolean(process.stdin.isTTY && process.stdout.isTTY),
   askLine: ask,
-  askSecret: (label) => taskPrivatePrompt(label, true),
+  askSecret: (label) => taskPrivatePrompt(label, accountPasswordInput()),
   out: (text) => void process.stdout.write(text),
   err: (text) => void process.stderr.write(text),
   words: accountWords,
@@ -57,7 +59,7 @@ const defaultIO = (): AccountIO => ({
 async function withStores(io: AccountIO, cmd: string, run: (stores: UiAuthStores) => Promise<number>): Promise<number> {
   const stores = io.stores();
   if (!stores) {
-    io.err((await io.words()).failed(cmd));
+    io.err((await io.words()).databaseUnavailable(cmd, defaultAppDatabasePath()));
     return 1;
   }
   return run(stores);
@@ -72,7 +74,8 @@ const clip = (text: string, max: number) =>
 async function askNewPassword(io: AccountIO, w: AccountWords, first: string): Promise<string | null | "cancelled"> {
   try {
     const password = await io.askSecret(first);
-    const problem = uiPasswordProblem(password);
+    // Arrow keys and the like: no browser field takes them, so the password would never match there.
+    const problem = uiPasswordProblem(password) ?? (/\p{Cc}/u.test(password) ? "control-character" : null);
     if (problem) {
       io.err(w.passwordProblem(problem));
       return null;

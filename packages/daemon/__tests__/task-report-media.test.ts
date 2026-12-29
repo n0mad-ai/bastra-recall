@@ -30,6 +30,7 @@ import {
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("png-body")]);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("jpeg-body")]);
+const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.from([9, 0, 0, 0]), Buffer.from("WEBPwebp-body")]);
 const GIF = Buffer.from("GIF89a-gif-body");
 /** An MP4 start (ftyp box, brand isom) and 1000 more bytes to seek in. */
 const MP4 = Buffer.concat([
@@ -140,6 +141,7 @@ test("an image uploads, answers its id, url and Markdown line, and is served wit
 
   for (const [type, bytes, ext] of [
     ["image/jpeg", JPEG, "jpg"],
+    ["image/webp", WEBP, "webp"],
     ["image/gif", GIF, "gif"],
     ["video/mp4", MP4, "mp4"],
   ] as const) {
@@ -157,6 +159,7 @@ test("the type is checked by magic bytes; SVG, HTML and mismatches are refused a
     ["application/octet-stream", PNG],
     ["video/quicktime", MP4],
     ["image/png", JPEG],
+    ["image/webp", Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WAVEfmt ")])],
     ["image/jpeg", Buffer.from("<html>not a jpeg</html>")],
     ["video/mp4", Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypheic"), Buffer.alloc(20)])],
     ["video/mp4", Buffer.concat([Buffer.from([0, 0, 0, 0x14]), Buffer.from("ftypqt  "), Buffer.alloc(20)])],
@@ -197,6 +200,53 @@ test("all media together are capped: past 1 GB a new upload is refused as capaci
   assert.equal(full.status, 503);
   assert.equal(json(full).code, "capacity");
   assert.equal((await f.files()).length, 2);
+});
+
+/** Puts a sparse file of `bytes` into the media folder, `ageMs` old. */
+async function plant(dir: string, name: string, bytes: number, ageMs = 0) {
+  await mkdir(dir, { recursive: true });
+  const fh = await open(join(dir, name), "w");
+  await fh.truncate(bytes);
+  await fh.close();
+  const at = new Date(Date.now() - ageMs);
+  await utimes(join(dir, name), at, at);
+}
+const PART_LEFT = ".rm-00000000000000aa.mp4.part";
+const OLD = REPORT_MEDIA_GRACE_MS + 60_000;
+
+test("#1808: what an interrupted upload left counts towards the total until it is swept", async (t) => {
+  const f = await fixture(t);
+  const dir = reportMediaDir(f.ctx.path);
+  await plant(dir, PART_LEFT, REPORT_MEDIA_TOTAL_BYTES);
+  const full = await f.upload("image/png", PNG);
+  assert.equal(full.status, 503);
+  assert.equal(json(full).code, "capacity");
+  assert.deepEqual(await f.files(), [PART_LEFT], "too fresh to be removed");
+});
+
+test("#1808: a full store is swept before an upload is refused; named and fresh media stay", async (t) => {
+  const f = await fixture(t);
+  const dir = reportMediaDir(f.ctx.path);
+  const { id: named } = json(await f.upload("image/png", PNG));
+  await utimes(join(dir, named), new Date(Date.now() - OLD), new Date(Date.now() - OLD));
+  await f.call("task_report_save", { title: "A", body: `![x](/ui/report-media/${named})`, origin: { client: "c" } });
+  const { id: fresh } = json(await f.upload("image/jpeg", JPEG));
+  await plant(dir, PART_LEFT, 64, OLD);
+  await plant(dir, "rm-00000000000000ff.mp4", REPORT_MEDIA_TOTAL_BYTES, OLD);
+  const up = await f.upload("image/png", PNG);
+  assert.equal(up.status, 200, up.body.toString());
+  assert.deepEqual(await f.files(), [named, fresh, json(up).id].sort());
+});
+
+test("#1808: deleting a report sweeps an old .part file and leaves a fresh one", async (t) => {
+  const f = await fixture(t, "off");
+  const dir = reportMediaDir(f.ctx.path);
+  const freshPart = ".rm-00000000000000bb.png.part";
+  await plant(dir, PART_LEFT, 64, OLD);
+  await plant(dir, freshPart, 64);
+  const r = await f.call("task_report_save", { title: "A", body: "x", origin: { client: "claude-code" } });
+  await f.call("task_report_delete", { id: r.id });
+  assert.deepEqual(await f.files(), [freshPart]);
 });
 
 test("Range: 206 with Content-Range for a part, the tail, 416 past the end, HEAD without a body", async (t) => {

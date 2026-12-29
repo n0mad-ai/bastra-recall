@@ -18,6 +18,8 @@ export default {
   "auth.err.noAccount": "There is no account yet.",
   "auth.err.damaged":
     "The account data is damaged, so signing in is blocked. Repair it on the computer that runs Recall (bastra account).",
+  "auth.err.database":
+    "Recall cannot open its app database, so the web UI stays locked. Usual causes: missing file permissions, a damaged file, a wrong BASTRA_DB_PATH or a full disk. Fix it on the computer that runs Recall; the steps are in docs/USAGE.md under Troubleshooting, “The web UI stays locked”.",
   "auth.err.network": "The server cannot be reached. Check the connection and try again.",
   "auth.err.generic": "That did not work. Please try again.",
   "auth.wait.seconds": "{n} s",
