@@ -50,7 +50,7 @@ async function main(): Promise<void> {
   // backfills, both of which persist. The vault is an input here, not a target.
   const work = await fs.mkdtemp(path.join(os.tmpdir(), "pool-depth-"));
   const embWork = path.join(work, "embeddings.json");
-  if (!(await copyVectors(vaultRoot, embWork))) {
+  if (!(await copyVectors(vaultRoot, embWork, provider))) {
     console.error(
       `FATAL: no vectors in ${vaultRoot} — this harness reads the ones a daemon already built. ` +
         "Run the daemon once on this vault, or use absence-honesty.ts, which seeds them itself."

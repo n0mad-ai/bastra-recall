@@ -5,7 +5,7 @@
  *
  * WAL with synchronous=NORMAL: a commit does not wait for the disk. A power cut
  * can cost the last rows, not the file; start() embeds what is missing or stale.
- * A damaged file, or one of another model, is moved aside and a new one begun.
+ * A damaged file, or one with other tables, is moved aside and a new one begun.
  *
  * SQLite works on the main thread, so nothing here waits inside it: a busy file
  * is tried again between turns of the event loop, many rows are written in parts
@@ -14,7 +14,8 @@
  * closing the file.
  *
  * One process writes, the first to lock `<file>.lock`; the others read, and
- * take over when it ends.
+ * take over when it ends. A process with another model than the file has its
+ * own file beside it, with its own lock, so the two never wait for each other.
  *
  * WAL needs all processes on one computer, and a cloud client copies the parts
  * of the file at different moments. For a vault in a sync folder the file is
@@ -22,7 +23,7 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rename, truncate, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Worker } from "node:worker_threads";
@@ -36,10 +37,22 @@ type Vectors = Map<string, Float32Array>;
 /** What the file holds for an id. */
 type Written = { vector: Float32Array; hash: string | null };
 
+interface Model {
+  id: string;
+  dim: number;
+}
+
 interface Changes {
   put: { id: string; vector: Float32Array; hash: string | null; embeddedAt: string | null }[];
   gone: string[];
 }
+
+/** As SQLite keeps them in sqlite_schema, so a file with other tables is told from ours. */
+const TABLES: Record<string, string> = {
+  model:
+    "CREATE TABLE model (one INTEGER PRIMARY KEY CHECK(one=1), provider TEXT NOT NULL, dim INTEGER NOT NULL) STRICT",
+  vectors: "CREATE TABLE vectors (id TEXT PRIMARY KEY, hash TEXT, embedded_at TEXT, vector BLOB NOT NULL) STRICT",
+};
 
 /** 4096: the smallest file and, with 8192, the fewest bytes per changed row at 1024 dimensions. */
 const SCHEMA = `PRAGMA page_size=4096;
@@ -47,8 +60,9 @@ const SCHEMA = `PRAGMA page_size=4096;
   PRAGMA synchronous=NORMAL;
   PRAGMA wal_autocheckpoint=0;
   PRAGMA journal_size_limit=4194304;
-  CREATE TABLE IF NOT EXISTS model (one INTEGER PRIMARY KEY CHECK(one=1), provider TEXT NOT NULL, dim INTEGER NOT NULL) STRICT;
-  CREATE TABLE IF NOT EXISTS vectors (id TEXT PRIMARY KEY, hash TEXT, embedded_at TEXT, vector BLOB NOT NULL) STRICT;`;
+  ${Object.values(TABLES)
+    .map((sql) => sql.replace("TABLE", "TABLE IF NOT EXISTS"))
+    .join(";")}`;
 
 const UPSERT = `INSERT INTO vectors (id, hash, embedded_at, vector) VALUES (?, ?, ?, ?) ON CONFLICT(id)
   DO UPDATE SET hash=excluded.hash, embedded_at=excluded.embedded_at, vector=excluded.vector`;
@@ -69,8 +83,43 @@ const CHECKPOINT = `const { workerData } = require("node:worker_threads");
   db.exec("PRAGMA synchronous=NORMAL; PRAGMA wal_checkpoint(PASSIVE)");
   db.close();`;
 
+class OtherTables extends Error {}
+
 function codeOf(err: unknown): number {
   return ((err as { errcode?: number }).errcode ?? 0) & 0xff;
+}
+
+function isDamaged(err: unknown): boolean {
+  return err instanceof OtherTables || DAMAGED.includes(codeOf(err));
+}
+
+/** Throws when a table of ours exists with another definition. */
+function checkTables(db: DatabaseSync): void {
+  const found = db.prepare(
+    "SELECT lower(name) AS name, sql FROM sqlite_schema WHERE lower(name) IN ('model', 'vectors')"
+  );
+  for (const { name, sql } of found.all()) {
+    if (sql !== TABLES[String(name)]) throw new OtherTables(`the table ${name} is not one of this store`);
+  }
+}
+
+function modelKey(model: Model): string {
+  return `${model.id}-${model.dim}`;
+}
+
+/** The file of a model that came second. The rows of a replaced model were moved to this name before, and are used again. */
+function fileOfModel(file: string, key: string): string {
+  return `${file}.${suffixOf(key)}`;
+}
+
+function suffixOf(key: string): string {
+  return key.replace(/[^\w.-]+/g, "_");
+}
+
+/** The model whose rows the file holds; null before the first row. */
+function modelOf(db: DatabaseSync): Model | null {
+  const row = db.prepare("SELECT provider, dim FROM model").get();
+  return row ? { id: String(row.provider), dim: Number(row.dim) } : null;
 }
 
 export interface VectorDbLocation {
@@ -134,7 +183,8 @@ async function openDb(file: string): Promise<DatabaseSync> {
 }
 
 export class VectorStore {
-  private readonly file: string;
+  /** `at.file`, or the file of our model once `at.file` turned out to hold another. */
+  private file: string;
   private db: DatabaseSync | null = null;
   /** Held from the first load or save to close(); the system frees it when the process dies. */
   private lock: DatabaseSync | null = null;
@@ -150,19 +200,18 @@ export class VectorStore {
   constructor(
     private readonly vaultRoot: string,
     private readonly at: VectorDbLocation,
-    private readonly model: { id: string; dim: number }
+    private readonly model: Model
   ) {
     this.file = at.file;
   }
 
-  /** The stored vectors; their hashes go into `cache`. Rows of another model are left out. */
+  /** The stored vectors of this model; their hashes go into `cache`. */
   load(cache: EmbedCache): Promise<Vectors> {
     return this.inTurn(async () => {
       if (!existsSync(this.file)) return new Map();
-      if (!(await this.takeLock())) {
-        console.error(`[bastra.embeddings] another process writes ${this.file}, this one reads it`);
-      }
-      return this.withDb((db) => this.read(db, cache));
+      const vectors = await this.openOwn(cache);
+      if (!this.lock) console.error(`[bastra.embeddings] another process writes ${this.file}, this one reads it`);
+      return vectors;
     });
   }
 
@@ -211,29 +260,59 @@ export class VectorStore {
   }
 
   private async takeLock(): Promise<boolean> {
-    if (this.lock) return true;
-    const lock = await openDb(`${this.file}.lock`);
-    try {
-      lock.exec("BEGIN EXCLUSIVE");
-    } catch (err) {
-      lock.close();
-      if (BUSY.includes(codeOf(err))) return false;
-      throw err;
+    const file = `${this.file}.lock`;
+    for (let healed = false; !this.lock; healed = true) {
+      const lock = await openDb(file);
+      try {
+        lock.exec("BEGIN EXCLUSIVE");
+        this.lock = lock;
+      } catch (err) {
+        lock.close();
+        if (BUSY.includes(codeOf(err))) return false;
+        if (healed || !isDamaged(err)) throw err;
+        // Emptied, not moved: it holds no data, and with a new file two processes could each lock one of their own.
+        await truncate(file);
+        console.error(`[bastra.embeddings] ${file} was damaged (${(err as Error).message}), emptied`);
+      }
     }
-    this.lock = lock;
     return true;
+  }
+
+  /** Locks and reads the file; when it holds another model, the file of ours beside it. */
+  private async openOwn(cache: EmbedCache | null): Promise<Vectors> {
+    this.foreign = null;
+    await this.takeLock();
+    const vectors: Vectors = existsSync(this.file) ? await this.withDb((db) => this.read(db, cache)) : new Map();
+    if (this.foreign === null || this.file !== this.at.file) return vectors;
+    this.forget();
+    this.lock?.close();
+    this.lock = null;
+    this.file = fileOfModel(this.at.file, modelKey(this.model));
+    console.error(`[bastra.embeddings] ${this.at.file} holds ${this.foreign}, this process uses ${this.file}`);
+    return this.openOwn(cache);
+  }
+
+  /** The lock is taken, but by a process with another model: the file beside it may be free. */
+  private async sharedIsForeign(): Promise<boolean> {
+    if (this.file !== this.at.file || !existsSync(this.file)) return false;
+    const model = await this.withDb(modelOf);
+    return model !== null && modelKey(model) !== modelKey(this.model);
   }
 
   /** Makes this process the writer of a file whose rows it knows. */
   private async claim(): Promise<void> {
     if (!this.lock || !existsSync(this.file)) {
-      if (!(await this.takeLock())) throw new Error(`another process writes ${this.file}`);
-      this.forget();
-      if (existsSync(this.file)) await this.withDb((db) => this.read(db, null));
+      const free = (await this.takeLock()) || (await this.sharedIsForeign());
+      if (free) {
+        this.forget();
+        await this.openOwn(null);
+      }
+      if (!this.lock) throw new Error(`another process writes ${this.file}`);
     }
     if (this.foreign === null) return;
+    // Two model names that give one file name.
     this.forget();
-    const kept = await moveAside(this.file, this.foreign.replace(/[^\w.-]+/g, "_"), ["-wal", "-shm"]);
+    const kept = await moveAside(this.file, suffixOf(this.foreign), ["-wal", "-shm"]);
     this.foreign = null;
     console.error(`[bastra.embeddings] the vectors of the other model are kept in ${kept}`);
   }
@@ -248,7 +327,7 @@ export class VectorStore {
           await new Promise((r) => setTimeout(r, BUSY_PAUSE_MS));
           continue;
         }
-        if (healed || !this.lock || !DAMAGED.includes(codeOf(err))) throw err;
+        if (healed || !this.lock || !isDamaged(err)) throw err;
         healed = true;
         this.forget();
         const kept = await moveAside(this.file, "damaged", ["-wal", "-shm"]);
@@ -263,6 +342,7 @@ export class VectorStore {
     this.sinceCheckpoint = existsSync(`${this.file}-wal`) ? CHECKPOINT_ROWS : 0;
     const db = await openDb(this.file);
     try {
+      checkTables(db);
       db.exec(SCHEMA);
     } catch (err) {
       db.close();
@@ -285,11 +365,9 @@ export class VectorStore {
 
   private read(db: DatabaseSync, cache: EmbedCache | null): Vectors {
     const vectors: Vectors = new Map();
-    const owner = db.prepare("SELECT provider, dim FROM model").get();
-    if (owner && (owner.provider !== this.model.id || owner.dim !== this.model.dim)) {
-      this.foreign = `${owner.provider}-${owner.dim}`;
-      const now = `${this.model.id}-${this.model.dim}`;
-      console.error(`[bastra.embeddings] provider/dim changed (was ${this.foreign}, now ${now}) — reindexing all`);
+    const owner = modelOf(db);
+    if (owner && modelKey(owner) !== modelKey(this.model)) {
+      this.foreign = modelKey(owner);
       return vectors;
     }
     for (const row of db.prepare("SELECT id, hash, embedded_at, vector FROM vectors").iterate()) {
@@ -364,9 +442,9 @@ export class VectorStore {
 
 /**
  * Copies the vectors a daemon keeps for this vault to `target`, in the form of embeddings.json, for scripts
- * that work on a copy. False when the vault has none.
+ * that work on a copy: those of `model` when it has a file of its own. False when the vault has none.
  */
-export async function copyVectors(vaultRoot: string, target: string): Promise<boolean> {
+export async function copyVectors(vaultRoot: string, target: string, model?: Model): Promise<boolean> {
   const source = path.join(vaultRoot, ".bastra", "embeddings.json");
   const file = vectorDbLocation(vaultRoot, source)?.file;
   if (!existsSync(file ?? source)) return false;
@@ -375,8 +453,14 @@ export async function copyVectors(vaultRoot: string, target: string): Promise<bo
     return true;
   }
   const { DatabaseSync } = await import("node:sqlite");
-  const db = new DatabaseSync(file, { readOnly: true });
+  let db = new DatabaseSync(file, { readOnly: true });
   try {
+    const own = model && fileOfModel(file, modelKey(model));
+    const shared = modelOf(db);
+    if (own && shared && modelKey(shared) !== modelKey(model) && existsSync(own)) {
+      db.close();
+      db = new DatabaseSync(own, { readOnly: true });
+    }
     const rows = db.prepare("SELECT id, vector FROM vectors").all();
     const vectors = Object.fromEntries(rows.map((r) => [r.id, Buffer.from(r.vector as Uint8Array).toString("base64")]));
     await writeFile(target, JSON.stringify({ ...db.prepare("SELECT provider, dim FROM model").get(), vectors }));

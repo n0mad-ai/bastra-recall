@@ -114,7 +114,7 @@ async function attachVectors(vault: Vault, search: SearchIndex): Promise<{ clean
   const persistPath = join(tmpRoot, "embeddings.json");
   const removeTmp = (): Promise<void> => rm(tmpRoot, { recursive: true, force: true });
 
-  await copyVectors(vault.root, persistPath);
+  await copyVectors(vault.root, persistPath, provider);
 
   // EmbeddingIndex.start() schluckt Provider-Fehler und versucht es weiter;
   // ein unerreichbarer Provider zeigte sich sonst erst als Timeout.

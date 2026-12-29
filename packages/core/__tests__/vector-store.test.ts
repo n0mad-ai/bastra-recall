@@ -277,22 +277,90 @@ describe("vector-store", { concurrency: true }, () => {
     });
   });
 
-  test("rows of another model or dimension are not used", async () => {
+  test("another model or dimension has its own file, and the first finds its rows again", async () => {
     await withVault(async (f) => {
-      await (await f.open(new MockProvider())).stop();
+      const first = new MockProvider();
+      await (await f.open(first)).stop();
+      const before = await readFile(f.db);
       for (const other of [new MockProvider("mock-b", 4), new MockProvider("mock-b", 6)]) {
-        const before = await readFile(f.db);
-        const index = await f.open(other);
+        await (await f.open(other)).stop();
         assert.equal(other.texts, IDS.length, "everything is embedded with the new model");
-        await index.stop();
-        assert.equal(f.rows().get("alpha")?.vector.length, other.dim * 4);
         const again = await f.open(other);
         assert.equal(other.texts, IDS.length, "and kept across a restart");
         assert.equal(again.findSimilarById("alpha")?.length, IDS.length - 1);
         await again.stop();
-        const kept = `${f.db}.${other.dim === 4 ? "mock-a" : "mock-b"}-4`;
-        assert.deepEqual(await readFile(kept), before, "the rows of the other model stay in their own file");
+        const copy = path.join(f.dir, "copy.json");
+        assert.equal(await copyVectors(f.dir, copy, other), true);
+        assert.equal(JSON.parse(await readFile(copy, "utf-8")).dim, other.dim, "a script gets the rows of its model");
       }
+      assert.deepEqual(await readFile(f.db), before);
+      await (await f.open(first)).stop();
+      assert.equal(first.texts, IDS.length);
+    });
+  });
+
+  test("a process with another model does not keep the first from its rows", async () => {
+    await withVault(async (f) => {
+      const daemon = new MockProvider();
+      const running = await f.open(daemon);
+      await waitFor(() => existsSync(f.db) && f.rows().size === IDS.length, "first rows");
+      const before = f.rows().get("beta")?.hash;
+      const bridge = await f.open(new MockProvider("mock-b", 6));
+      await running.stop();
+      await f.edit("beta", "after the first ended");
+      await waitFor(() => bridge.pendingSize() === 0 && bridge.inFlightCount() === 0, "batch of the bridge");
+      daemon.texts = 0;
+      const again = await f.open(daemon);
+      assert.equal(daemon.texts, 1, "the changed memory alone");
+      await waitFor(() => f.rows().get("beta")?.hash !== before, "row of the first");
+      await again.stop();
+      assert.equal(again.runtimeHealth().store?.last_error, null);
+      await bridge.stop();
+      assert.equal(bridge.runtimeHealth().store?.last_error, null);
+      assert.equal(f.rows().get("beta")?.vector.length, 4 * 4);
+    });
+  });
+
+  test("a database that an earlier version moved aside is used again", async () => {
+    await withVault(async (f) => {
+      const provider = new MockProvider();
+      await (await f.open(provider)).stop();
+      await rename(f.db, `${f.db}.mock-a-4`);
+      const other = new DatabaseSync(`${f.db}.mock-a-4`);
+      other.exec(`VACUUM INTO '${f.db}'`);
+      other.close();
+      const shared = new DatabaseSync(f.db);
+      shared.exec("UPDATE model SET provider = 'mock-b'");
+      shared.close();
+      await (await f.open(provider)).stop();
+      assert.equal(provider.texts, IDS.length);
+    });
+  });
+
+  test("a broken lock file and a database with other tables heal", async () => {
+    await withVault(async (f) => {
+      const provider = new MockProvider();
+      await (await f.open(provider)).stop();
+      await writeFile(`${f.db}.lock`, "not a database, not even close to one".repeat(40));
+      let index = await f.open(provider);
+      assert.equal(index.runtimeHealth().store?.last_error, null);
+      assert.equal(provider.texts, IDS.length, "a broken lock costs no vectors");
+      const second = new VectorStore(f.dir, { file: f.db, local: false }, { id: "mock-a", dim: 4 });
+      const cache = new EmbedCache(f.dir, path.join(f.bastra, "embed-cache.json"), "mock-a", 4);
+      await assert.rejects(second.save(new Map([["x", new Float32Array(4)]]), cache), /another process writes/);
+      await second.close();
+      await index.stop();
+
+      await rm(f.db);
+      const foreign = new DatabaseSync(f.db);
+      foreign.exec("CREATE TABLE vectors (key TEXT, value TEXT); INSERT INTO vectors VALUES ('k', 'v')");
+      foreign.close();
+      const before = await readFile(f.db);
+      index = await f.open(provider);
+      await index.stop();
+      assert.equal(index.runtimeHealth().store?.last_error, null);
+      assert.equal(f.rows().size, IDS.length);
+      assert.deepEqual(await readFile(`${f.db}.damaged`), before, "the other file is kept as it was");
     });
   });
 

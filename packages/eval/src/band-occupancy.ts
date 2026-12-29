@@ -92,6 +92,11 @@ async function main(): Promise<void> {
   const corpusDir = arg("--corpus", "").replace(/^~/, os.homedir());
   const work = await fs.mkdtemp(path.join(os.tmpdir(), "band-occupancy-"));
 
+  const provider = new OllamaEmbeddingProvider({
+    baseURL: process.env.BASTRA_OLLAMA_URL ?? "http://localhost:11434",
+    model: process.env.BASTRA_EMBEDDING_MODEL ?? "embeddinggemma",
+    keepAlive: "10m",
+  });
   let vaultRoot = (process.env.BASTRA_VAULT_PATH ?? arg("--vault", "")).replace(/^~/, os.homedir());
   const embWork = path.join(work, "embeddings.json");
   if (corpusDir) {
@@ -126,7 +131,7 @@ async function main(): Promise<void> {
       process.exit(2);
     }
     // Same discipline as pool-depth.ts: work off a COPY, the vault is an input.
-    if (!(await copyVectors(vaultRoot, embWork))) {
+    if (!(await copyVectors(vaultRoot, embWork, provider))) {
       console.error(`FATAL: no vectors in ${vaultRoot} — run the daemon once on this vault first.`);
       process.exit(2);
     }
@@ -136,11 +141,6 @@ async function main(): Promise<void> {
   await vault.init();
   const search = new SearchIndex(vault);
   search.start();
-  const provider = new OllamaEmbeddingProvider({
-    baseURL: process.env.BASTRA_OLLAMA_URL ?? "http://localhost:11434",
-    model: process.env.BASTRA_EMBEDDING_MODEL ?? "embeddinggemma",
-    keepAlive: "10m",
-  });
   const emb = new EmbeddingIndex(vault, provider, embWork, path.join(work, "cache.json"));
   await emb.start();
   // start() kicks the backfill off without awaiting it (same trap rrf-k-beir.ts

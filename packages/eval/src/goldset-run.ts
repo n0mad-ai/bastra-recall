@@ -309,7 +309,7 @@ export async function attachHybrid(
   // production store, never the store itself.
   let hadStore = false;
   try {
-    hadStore = await copyVectors(vaultPath, persistPath);
+    hadStore = await copyVectors(vaultPath, persistPath, provider);
   } catch (e) {
     await cleanup();
     throw e;
