@@ -297,7 +297,7 @@ export class Telemetry {
       // #708: the caller's Claude Code session, when a forwarded call brought one.
       ...callerSessionField(),
       ...rest,
-      // #704: who wrote the query — bridges learn from owner and agent rows only.
+      // #704: who wrote the query, so readouts can tell owner, agent and system rows apart.
       origin: recallOrigin("recall", dimensions.hook_source, rest.query),
       dimensions,
     });

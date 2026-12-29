@@ -94,7 +94,7 @@ lane in shadow — session ids 'replay-…', no vault writes, telemetry in its o
 'replay-YYYY-MM-DD.jsonl' that no live readout counts — and prints the share
 of prompts with a hint, the slots taken by the ten most frequent notes, the
 share of system turns (task notifications, agent mail), the slots on notes the
-agent actually loaded, bridge fires per bridge and the p50/p95 latency. Without
+agent actually loaded and the p50/p95 latency. Without
 transcripts it says "not evaluable". Without a vector arm, same transcripts
 and settings give the same report apart from latency and timeouts; with an
 embedding provider, hits also depend on the vector deadline and machine load,

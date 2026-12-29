@@ -158,6 +158,10 @@ const restDescriptions: Record<string, string> = {
   load_memory:
     "Load one memory by id: step 2 after recall, only for the hits you need. Returns JSON: id, frontmatter (lean projection by default, complete with verbosity:'full'), body, revision. " +
     "Pass revision to edit_memory as expected_revision. Load with verbosity:'full' before changing a list field.",
+  list_rules:
+    "Read the complete scoped rulebook catalog, unfiltered. Returns total, catalog_hash, rule IDs/titles/applies_when, next_cursor and an end marker; " +
+    "continue with the cursor until end=true (a changed catalog restarts at page one with restarted=true). " +
+    "Decide applicability yourself and read bodies with load_memory(id).",
 };
 // Reuse the very validators called by the handlers, rather than their less
 // precise MCP descriptions. Unknown new handlers fail closed below.
@@ -213,6 +217,17 @@ function operation(id: string, description: string, schema?: Schema): Operation 
       ...Object.fromEntries(
         Object.keys(errorDescriptions).map((status) => [status, { $ref: `#/components/responses/Error${status}` }])
       ),
+    },
+  };
+}
+/** The task result operations document their response body; every other one is free-form. */
+function describeResultResponse(tool: string, op: Operation): void {
+  if (tool !== "task_result_get" && tool !== "task_result_report") return;
+  (op.responses as Schema)["200"] = {
+    description:
+      "Attributed executor report and local execution records; reporting never performs or proves an external action.",
+    content: {
+      "application/json": { schema: z.toJSONSchema(taskResultResponseSchema, { target: "openapi-3.0" }) },
     },
   };
 }
@@ -282,15 +297,7 @@ export function generateDocuments(options: { postSource?: string; getSource?: st
       security: [{ taskCredential: [] }],
       ...(parameters.length ? { parameters } : {}),
     };
-    if (route.operation === "task_result_get" || route.operation === "task_result_report") {
-      (paths[route.path]![route.method.toLowerCase()].responses as Schema)["200"] = {
-        description:
-          "Attributed executor report and local execution records; reporting never performs or proves an external action.",
-        content: {
-          "application/json": { schema: z.toJSONSchema(taskResultResponseSchema, { target: "openapi-3.0" }) },
-        },
-      };
-    }
+    describeResultResponse(route.operation, paths[route.path]![route.method.toLowerCase()]!);
   }
   paths[TASK_STREAM_PATH] = {
     get: {

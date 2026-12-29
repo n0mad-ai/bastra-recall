@@ -152,6 +152,12 @@ function handleRecall({ req, res, t0, ctx: { vault, telemetry, toolDeps } }: Loc
   );
 }
 
+/** #1828: only a generated recall id (UUID) reaches the event, never free text. */
+function generatedRecallId(value: unknown): { recallId?: string } {
+  const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+  return typeof value === "string" && uuid.test(value) ? { recallId: value } : {};
+}
+
 /**
  * Surfaced-Feedback (#154): die Hook-CLI meldet die ids, die sie nach ihrem
  * client-seitigen Filtern WIRKLICH injiziert hat — nur die zählen als
@@ -223,7 +229,7 @@ function handleHinted({ req, res, ctx: { vault, telemetry } }: LocalRequest): vo
           sessionId: hintedSession,
           query: draftInput ?? "",
           register: false,
-          ...(typeof body.recall_id === "string" ? { recallId: cleanDraftField(body.recall_id) } : {}),
+          ...generatedRecallId(body.recall_id),
         });
       sendJson(res, 200, {
         ok: true,

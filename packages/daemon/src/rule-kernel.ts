@@ -116,6 +116,24 @@ function fillIndex(
   }
   return { offset, degraded };
 }
+/** What is rendered when not even the catalog cursor fits the budget. */
+function minimalKernel(candidates: KernelCandidates, trigger: string, alwaysIds: string[]): RenderedKernel {
+  const total = candidates.entries.length;
+  return {
+    text: [
+      `<rule-kernel trigger="${trigger}">`,
+      `Rulebook: ${total} rules; ${candidates.unconfirmed_legacy ?? 0} possible rules without confirmation.`,
+      "The complete catalog and Always-overflow IDs are available through list_rules(); the cursor did not fit this context.",
+      "</rule-kernel>",
+    ].join("\n"),
+    full: [],
+    degraded: [],
+    omitted: candidates.omitted,
+    paged_index: total,
+    always_overflow: alwaysIds,
+    fallback: true,
+  };
+}
 export function renderRuleKernel(
   candidates: KernelCandidates,
   opts: { trigger: string; lexicalOnly?: boolean; language?: string }
@@ -211,20 +229,12 @@ export function renderRuleKernel(
     bodies.pop();
     overflow.push(full.pop()!);
   }
-  const minimal = (): RenderedKernel => ({
-    text: [
-      `<rule-kernel trigger="${trigger}">`,
-      `Rulebook: ${total} rules; ${candidates.unconfirmed_legacy ?? 0} possible rules without confirmation.`,
-      "The complete catalog and Always-overflow IDs are available through list_rules(); the cursor did not fit this context.",
-      "</rule-kernel>",
-    ].join("\n"),
-    full: [],
-    degraded: [],
-    omitted: candidates.omitted,
-    paged_index: total,
-    always_overflow: always.map((e) => e.id),
-    fallback: true,
-  });
+  const minimal = () =>
+    minimalKernel(
+      candidates,
+      trigger,
+      always.map((e) => e.id)
+    );
   if (measured(base(), 0) > RULE_KERNEL_CHAR_BUDGET) return minimal();
   const lines = base();
   const { offset, degraded } = fillIndex(entries, lines, full, measured);

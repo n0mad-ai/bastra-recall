@@ -1,9 +1,12 @@
 /**
  * The text an agent receives from `load_memory` (lean): a short head of
- * `key: value` lines, a line `---`, then the body byte for byte. Measured on
+ * `key: value` lines, a line `---`, then the body byte for byte as the handler
+ * hands it over — the stored body without the generated Auto-Related block
+ * (#1816). Measured on
  * 505 loads (14 days), the indented JSON form spent about a fifth of every
  * load on packaging — escaped line breaks, indentation, fields nobody applies.
- * `verbosity: "full"` keeps the complete JSON.
+ * `verbosity: "full"` keeps the complete JSON. `list_rules` pages follow the
+ * same form (#1847).
  *
  * Kept free of daemon state so the stdio forwarder can import it.
  */
@@ -49,19 +52,38 @@ function headLines(result: LoadedMemoryView): [string, unknown][] {
   ];
 }
 
-export function loadMemoryText(result: LoadedMemoryView): string {
-  const head = headLines(result)
+function textLines(entries: [string, unknown][]): string {
+  return entries
     .filter(([, value]) => value !== undefined && value !== null)
-    .map(([key, value]) => `${key}: ${headValue(value)}`);
-  return `${head.join("\n")}\n---\n${result.body}`;
+    .map(([key, value]) => `${key}: ${headValue(value)}`)
+    .join("\n");
+}
+
+export function loadMemoryText(result: LoadedMemoryView): string {
+  return `${textLines(headLines(result))}\n---\n${result.body}`;
+}
+
+/** #1847: a `list_rules` page. The page fields come first, so a clipped page
+ *  still shows its cursor; then one block per rule, each starting at `id:`.
+ *  Left to `full`: `revision` and `write_origin_evidence`, which decide neither
+ *  whether a rule applies nor how to load it. */
+function rulesPageText(page: Record<string, unknown> & { rules: Record<string, unknown>[] }): string {
+  const { rules, ...head } = page;
+  const blocks = rules.map(({ revision: _revision, write_origin_evidence: _evidence, ...rule }) =>
+    textLines(Object.entries(rule))
+  );
+  return `${textLines(Object.entries(head))}\n---\n${blocks.join("\n\n")}`;
 }
 
 /** What an MCP door puts in the text block of a tool result. The forwarder
- *  gets `result` over the network, so a reply without a body stays JSON. */
+ *  gets `result` over the network, so a reply without a body or rules stays JSON. */
 export function toolResultText(name: string, args: unknown, result: unknown): string {
   const full = (args as { verbosity?: unknown } | undefined)?.verbosity === "full";
   const view = result as Partial<LoadedMemoryView> | null | undefined;
   if (name === "load_memory" && !full && typeof view?.body === "string" && typeof view.id === "string")
     return loadMemoryText(view as LoadedMemoryView);
+  const page = result as { rules?: unknown } | null | undefined;
+  if (name === "list_rules" && !full && Array.isArray(page?.rules))
+    return rulesPageText(page as Parameters<typeof rulesPageText>[0]);
   return JSON.stringify(result, null, 2);
 }

@@ -214,15 +214,9 @@ export async function startStdioServer(opts: {
       }
       if (name === "list_rules") {
         try {
+          const result = await listRulesHandler(toolDeps, args, { project: projectForFilter(process.cwd()) });
           return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify(
-                  await listRulesHandler(toolDeps, args, { project: projectForFilter(process.cwd()) })
-                ),
-              },
-            ],
+            content: [{ type: "text", text: toolResultText(name, args, result) }],
           };
         } catch (err) {
           return errorResult((err as Error).message);

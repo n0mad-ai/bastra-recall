@@ -217,3 +217,15 @@ test("rulebook_check describes the substantive reason required for correspondenc
 test("save_memory keeps the stable-preference exception for sensitive personal data", () => {
   assert.match(tool("save_memory").description, /sensitive personal data unless it is a stable preference/i);
 });
+
+test("#1826/#1833: save_memory guidance matches the replies and keeps the workflow conventions", () => {
+  const save = tool("save_memory") as ToolDef & {
+    inputSchema: { properties: Record<string, { description?: string }> };
+  };
+  assert.doesNotMatch(save.description, /only for a full rewrite/);
+  assert.match(save.description, /overwrite=true replaces it whole, also to move it/);
+  assert.match(save.description, /the overwrite the reply names/);
+  assert.match(save.inputSchema.properties.conflict_with!.description!, /resolve with an overwrite=true save/);
+  assert.match(save.description, /confirmed workflow → workflow/);
+  assert.match(save.description, /third occurrence without one, create it/);
+});

@@ -52,9 +52,9 @@ export const DEFAULT_RERANK_MODEL = "gemma3:4b";
  * system-wide default we have no business lowering for one client. 4096 matches
  * the working `~/.bastra/qwen3-recall.Modelfile` recipe and covers
  * buildExpandPrompt (title + summary + recall_when).
- * Per-call override via `numCtx`; env override via BASTRA_OLLAMA_NUM_CTX. The
- * rerank lane needs one: buildRerankPrompt scales with the candidate pool and
- * overruns 4096 (see the call site in cli/bridges.ts).
+ * Per-call override via `numCtx`; env override via BASTRA_OLLAMA_NUM_CTX. A
+ * rerank call needs one: buildRerankPrompt scales with the candidate pool and
+ * overruns 4096 (tools/model-compare/rerank.mts passes 8192).
  */
 export const DEFAULT_NUM_CTX = 4096;
 

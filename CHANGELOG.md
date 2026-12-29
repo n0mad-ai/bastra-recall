@@ -35,6 +35,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `list_rules` answers MCP clients in plain text by default: the page fields
+  with cursor and totals, a `---` line, then one block per rule. On a catalog of
+  85 rules that is 28 % fewer characters. `verbosity: "full"` returns the JSON,
+  which also carries `revision` and `write_origin_evidence`. REST and paging are
+  unchanged (#1847).
+- Hooks: a `BASTRA_HOOK_TIMEOUT_MS` or `BASTRA_STOP_HOOK_TIMEOUT_MS` at or above
+  a hook's registered timeout no longer gets the hook cancelled by the host.
+  Each client stops 500 ms before the registration (1,500 ms; 2,500 ms for
+  SessionStart and SubagentStart) and answers `{}` itself. A timeout raised by
+  hand no longer lengthens the deadline past these values (#1836, contributed by
+  @zzallirog).
+- `save_memory`: the description matches the replies for moves, claim-gate
+  updates and conflicts, and names the `workflow` type and the convention for
+  recurring groups again (#1826, #1833).
 - Embeddings: `embeddings.json` and `embed-cache.json` are written at most every
   five minutes instead of after every batch, and at a clean stop.
   `BASTRA_EMBED_PERSIST_MIN_MS` changes the gap (#1835, contributed by
@@ -84,11 +98,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Hints: two hooks of the same agent running at the same moment no longer both
+  show the same memory (#1818), and a compact during a failure hint is no longer
+  undone by its late booking (#1819).
+- Hints: the failure-hint pause and the backoff after unused hints are kept per
+  agent, so a fresh subagent is no longer silenced by the main agent's history
+  (#1821). A memory loaded by a known subagent renews its hints for that
+  subagent only (#1822), and a subagent's compact resets only its own shown
+  hints (#1823).
+- Rulebook: loading a rule while `rulebook_check` runs no longer voids that
+  check (#1753). A rule load during which another rule changed still fulfils its
+  own must-load, without counting as a check of the changed catalog (#1754).
+- Vault roots: saving into a vault root that is not recorded yet no longer
+  blocks other requests while it waits for the history lock (#1827).
+- Web UI: the page's automatic refresh no longer extends a sign-in session; only
+  what the user does keeps it alive (#1804). An app database that cannot be
+  opened is named as the reason the UI stays locked, also in `bastra account`,
+  with causes and remedies (#1746).
+- `bastra account`: the password prompt keeps every character as typed, so the
+  same password works in the browser; control characters and over-long input are
+  refused with a reason instead of being dropped (#1744).
+- Task reports: the progress of a report's notes catches up with the next
+  refresh when a read failed or was overtaken (#1756). What an interrupted media
+  upload left counts towards the 1 GB total, and a full store is cleaned up
+  before an upload is refused (#1808).
+- `bastra logs` escapes control characters from every source, so log text cannot
+  steer the terminal (#1786). The warning about a failed audit entry gives the
+  caller the error code, not the path of the audit log (#1787).
+- `load_memory`: the verify hint quotes the summary whose count it asks to
+  compare (#1815); the panels show a multi-line note title without JSON escapes
+  (#1820).
+- Telemetry: `load_memory` and search drafts are measured in the form the caller
+  receives (#1814, #1829), a draft report keeps `recall_id` only when it is a
+  generated id (#1828), and a rule kernel whose HTTP answer was aborted no
+  longer counts as spent context (#1817).
+- Statusline: "Recall offline" no longer stays visible after a session switches
+  from an unreachable local port to a reachable one (#1751). Pace view: unusable
+  `barLength`, `spanDays` or `sleep` values count as not set, and the sleep
+  window stays correct after a clock change that skips midnight (#1790).
+- Hooks: reading the CPU clock no longer uses up a large part of the 50 ms
+  budget for checking long shell scripts for GitHub writes (#1799).
+- `bastra doctor --replay --help` no longer promises bridge fires (#1832).
 - Embeddings: with `BASTRA_VECTOR_DB`, a process with another embedding model
   keeps its vectors in a file of its own beside `vectors.db`, so the first one
   no longer embeds the vault again at every start. A broken `vectors.db.lock` is
   emptied, and a database with other tables is moved aside like a damaged one
-  (#1844).
+  (#1844, #1846, contributed by @zzallirog).
 - Session harvest: the vault check hands the event loop back between searches,
   so hooks and `recall` no longer wait for the whole pass (#1837, #1838,
   contributed by @zzallirog).

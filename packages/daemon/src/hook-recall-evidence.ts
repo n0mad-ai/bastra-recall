@@ -36,9 +36,8 @@ export function applyEvidenceGate(input: EvidenceGateInput): RecallHit[] {
   // dieser Stelle noch ihre Hop-Herkunft tragen — die Projektion unten
   // wirft sie weg, und C-046 verlangt sie am Entscheidungspunkt.
   //
-  // Die Merkmale werden gegen die URSPRÜNGLICHE Anfrage erhoben, nicht
-  // gegen die brückenerweiterte: Beurteilt wird, was der Nutzer gefragt
-  // hat, nicht was die Suche daraus gemacht hat.
+  // Die Merkmale werden gegen die Anfrage selbst erhoben: Beurteilt wird,
+  // was der Nutzer gefragt hat, nicht was die Suche daraus gemacht hat.
   let decisions: RecallDecisionHit[] | null = null;
   try {
     decisions = (decideFn ?? decideHits)(hits, {

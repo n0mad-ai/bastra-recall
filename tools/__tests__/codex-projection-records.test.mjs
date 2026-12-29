@@ -239,6 +239,17 @@ test("item_completed: searches, loads and saves are counted by tool, hits and ti
   assert.deepEqual(many.state.loadedTitles, titles.slice(-32), "titles are bounded to the newest 32");
 });
 
+test("item_completed: a JSON-quoted lean title is decoded, literal quotes stay (#1820)", () => {
+  const lean = (id, title) =>
+    tool({
+      id,
+      tool: "load_memory",
+      result: { content: [{ type: "text", text: `id: ${id}\ntitle: ${title}\n---\nb` }] },
+    });
+  const p = feed(started("t1"), lean("n", JSON.stringify("one\ntwo")), lean("l", '"quoted"'));
+  assert.deepEqual(p.state.loadedTitles, ["one\ntwo", '"quoted"']);
+});
+
 test("item_completed: duration comes from durationMs or secs/nanos and accumulates", () => {
   const p = feed(
     started("t1"),

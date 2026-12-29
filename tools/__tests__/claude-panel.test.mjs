@@ -434,6 +434,19 @@ test("loaded titles are collected per turn from tool results, never from argumen
     )
   );
   assert.deepEqual(c.loaded, ["Titel A", "nur-id", "Titel Text"], "a lean text load names its head title");
+  // #1820: the daemon JSON-quotes a title with a line break; literal quotes stay.
+  for (const [id, title] of [
+    ["n", JSON.stringify("Zeile eins\nZeile zwei")],
+    ["l", '"Zitat"'],
+  ]) {
+    c.accept(call(id, "load_memory"));
+    c.accept(
+      row("user", [{ type: "tool_result", tool_use_id: id, content: `id: ${id}\ntitle: ${title}\n---\nbody\n` }], {
+        timestamp: "2026-10-04T18:00:00.300Z",
+      })
+    );
+  }
+  assert.deepEqual(c.loaded.slice(-2), ["Zeile eins\nZeile zwei", '"Zitat"']);
   c.accept(row("user", "Next", { promptId: "q", timestamp: "2026-10-04T18:01:00Z" }));
   assert.deepEqual(c.loaded, []);
   const five = nativeSnapshot({

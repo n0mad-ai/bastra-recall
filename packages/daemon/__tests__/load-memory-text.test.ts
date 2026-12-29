@@ -15,7 +15,7 @@ import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { Vault, SearchIndex } from "@bastra-recall/core";
+import { Vault, SearchIndex, AUTO_RELATED_START, AUTO_RELATED_END } from "@bastra-recall/core";
 import { startHttpServer } from "../src/http.js";
 import { Telemetry } from "../src/telemetry.js";
 import { loadMemoryText, toolResultText } from "../src/load-memory-text.js";
@@ -76,6 +76,12 @@ const FILES: Record<string, string> = {
     .replace("type: lesson", "type: workflow")
     .replace("Summary of legacy with 3 words", "When checking fixture parsing"),
   tricky: memory("tricky", [], TRICKY_BODY),
+  anchored: memory("anchored", ["verify_cmd: ls"], "The body names no number.\n"),
+  related: memory(
+    "related",
+    [],
+    `Stored text.\n\n## Auto-Related ${AUTO_RELATED_START}\n- [[plain]]\n${AUTO_RELATED_END}\n`
+  ),
 };
 
 type Loaded = Record<string, unknown> & { body: string; frontmatter: Record<string, unknown> };
@@ -218,6 +224,30 @@ test("REST stays structured JSON with the lean frontmatter projection", async ()
   assert.deepEqual(lean.frontmatter.tags, ["fixture", "text"]);
   const full = await rest({ id: "rule", verbosity: "full" });
   assert.equal(full.frontmatter.write_origin, "user-directed");
+});
+
+test("#1814 a direct REST load books the compact JSON the caller received", async () => {
+  for (const verbosity of ["lean", "full"]) {
+    const res = await fetch(`http://127.0.0.1:${ctx.port}/api/v1/load_memory`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ id: "rule", verbosity }),
+    });
+    const wire = await res.text();
+    assert.equal(ctx.events.at(-1)?.delivered_chars, wire.length, verbosity);
+  }
+});
+
+test("#1815 a lean load quotes the count its verify hint asks to compare", async () => {
+  const text = await mcpText(ctx.http, { id: "anchored" });
+  assert.match(split(text).head.verify_hint!, /"Summary of anchored with 3 words"/);
+});
+
+test("#1816 the lean body omits the generated Auto-Related block; the full body keeps it", async () => {
+  const full = await rest({ id: "related", verbosity: "full" });
+  assert.ok(full.body.includes(AUTO_RELATED_START));
+  const { body } = split(await mcpText(ctx.http, { id: "related" }));
+  assert.equal(body, full.body.slice(0, full.body.indexOf("## Auto-Related")));
 });
 
 test("a load of an unknown id stays an error on both doors", async () => {

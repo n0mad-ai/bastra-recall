@@ -94,7 +94,7 @@ Vault-Schreibzugriffe, Telemetrie in einer eigenen 'replay-YYYY-MM-DD.jsonl',
 die keine Live-Auswertung zählt — und gibt aus: den Anteil der Prompts mit
 Hinweis, die Plätze der zehn häufigsten Notizen, den Anteil der System-Runden
 (Aufgabenmitteilungen, Agenten-Post), die Plätze auf Notizen, die der Agent
-tatsächlich geladen hat, Brücken-Treffer je Brücke und die p50/p95-Latenz. Ohne
+tatsächlich geladen hat, und die p50/p95-Latenz. Ohne
 Verläufe meldet es „nicht auswertbar“. Ohne Vektorteil ergeben dieselben
 Verläufe und Einstellungen denselben Bericht bis auf Latenz und Zeitüberschreitungen;
 mit einem Embedding-Anbieter hängen Treffer auch von der Vektor-Frist und der

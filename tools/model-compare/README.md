@@ -162,8 +162,7 @@ ergänzt. Beide Pools werden reproduzierbar per SHA256 gemischt, die Zielpositio
 steht in den Rohdaten. Kleine Korpora liefern entsprechend kleinere Pools;
 mit fünf Notizen sind R@5 und der Expander-Selbsttest entsprechend wenig aussagekräftig.
 
-Prompt/Parser sind `buildRerankPrompt`/`parseRerankAnswer`, Kontext **8192** wie in
-`cli/bridges.ts`, Temperatur 0, `think:false`, Frist 30 s (`--timeout-ms` optional).
+Prompt/Parser sind `buildRerankPrompt`/`parseRerankAnswer`, Kontext **8192**, Temperatur 0, `think:false`, Frist 30 s (`--timeout-ms` optional).
 Vorhanden/fehlend, drei Abfragearten, Trefferquote und Median/p95 sind getrennt.
 Leere/ungültige Antworten werden als unbrauchbar gezählt; sie bekommen keinen
 Gratis-Treffer für „keine gewählt“. Der Produktions-Parser bleibt unverändert:

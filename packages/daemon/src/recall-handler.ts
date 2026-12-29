@@ -19,7 +19,7 @@ import { envInt } from "./env.js";
 import { fireAndForget } from "./telemetry.js";
 import { evalRunMark, telemetryCandidatePool, type TelemetryPoolCandidate } from "./training-signal.js"; // #1128-capture
 import { readCurrentRulebookSources } from "./convention-source.js";
-import { callerSessionStore } from "./caller-session.js"; // #1128-capture
+import { callerSessionStore, writeCallerStore } from "./caller-session.js"; // #1128-capture
 import type { RecallStageBuckets } from "./telemetry-events.js";
 import { isWeakResult, isNoHome } from "@bastra-recall/core";
 import { armsOf, currentScoreVersion } from "./score-space.js";
@@ -409,9 +409,8 @@ async function recallAgainstVault(
   const candidatePoolKind: "rrf" | "bm25" = hybridActive ? "rrf" : "bm25";
   // Codex-Gegenreview (P1): Der Pool trug bisher nur seinen `score_kind`.
   // Gemessen: `top_score: 150` aus drei Armen gegen einen Pool mit Spitzenwert
-  // 80 aus zwei Armen — beide meldeten `"rrf"`, und `extractCandidatePools()`
-  // las deshalb die 150 als Pool-Score. Der Pool braucht dieselbe volle
-  // Signatur wie der Haupt-Score.
+  // 80 aus zwei Armen — beide meldeten `"rrf"`, als wären sie ein Raum.
+  // Der Pool braucht dieselbe volle Signatur wie der Haupt-Score.
   const candidatePoolArms = armsOf({ hybridActive });
 
   const latencyMs = Date.now() - t0;
@@ -631,10 +630,12 @@ function deliverSearchDrafts<T extends object>(
 ): T & { draft_hits?: DraftHit[] } {
   const delivered = withDraftBudget(payload, drafts, maxTokens);
   const ids = (delivered.draft_hits ?? []).map((hit) => hit.id);
+  // #1829: plain REST sends compact JSON, the MCP doors indent by two spaces.
+  const indent = writeCallerStore.getStore()?.transport === "http" ? 0 : 2;
   if (ids.length && !delivery.phrasing)
     recordSearchDraftDelivery({
       ids,
-      chars: JSON.stringify(delivered, null, 2).length - JSON.stringify(payload, null, 2).length,
+      chars: JSON.stringify(delivered, null, indent).length - JSON.stringify(payload, null, indent).length,
       sessionId: options.session_id ?? callerSessionStore.getStore() ?? null,
       query: delivery.query,
       // A measurement run marks its rows but leaves the draft store as it was.

@@ -336,11 +336,9 @@ export interface HookRecallEvent extends BaseEvent, DimensionedEvent {
    *
    * Codex-Gegenreview (P1): Der Pool trug nur seinen `score_kind`. Gemessen:
    * `top_score: 150` aus drei Armen gegen einen Pool mit
-   * Spitzenwert 80 aus zwei Armen (bm25+vector) — beide meldeten `"rrf"`, also
-   * hielt `extractCandidatePools()` sie für denselben Raum und las 150 als
-   * Pool-Score. Ein schwacher persönlicher Recall wurde damit nie zum
-   * Bridge-Reranking geschickt. `score_kind` allein reicht nicht; nur Kind +
-   * Version + Armmenge zusammen bestimmen den Raum.
+   * Spitzenwert 80 aus zwei Armen (bm25+vector) — beide meldeten `"rrf"`, ein
+   * Auswerter hätte beide für denselben Raum gehalten. `score_kind` allein
+   * reicht nicht; nur Kind + Version + Armmenge zusammen bestimmen den Raum.
    *
    * Optional: ältere Events haben die Felder nicht — ein fehlender Wert heißt
    * „unbekannt", nicht „gleich wie top_score".

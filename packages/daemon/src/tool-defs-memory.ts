@@ -91,7 +91,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
     name: "list_rules",
     annotations: READ_ONLY,
     description:
-      "Read the complete scoped rulebook catalog, unfiltered. Returns total, catalog_hash, rule IDs/titles/applies_when, next_cursor and an end marker; " +
+      "Read the complete scoped rulebook catalog, unfiltered. Returns plain text: total, catalog_hash, next_cursor and an end marker, a `---` line, then id/title/scope/rulebook/applies_when per rule; " +
       "continue with the cursor until end=true (a changed catalog restarts at page one with restarted=true). " +
       "Decide applicability yourself and read bodies with load_memory(id). Unconfirmed legacy candidates are counted, never promoted. " +
       "proposals:true lists pending proposals instead. Read-only.",
@@ -106,6 +106,11 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
           type: "string",
           maxLength: 2048,
           description: "Opaque next_cursor from the preceding page or rulebook hook; omit for the first page.",
+        },
+        verbosity: {
+          type: "string",
+          enum: ["lean", "full"],
+          description: "'lean' (default): text. 'full': JSON, adds revision and write_origin_evidence.",
         },
       },
     },
@@ -209,14 +214,14 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
     description:
       "Persist a new memory (markdown + YAML frontmatter). This is YOUR long-term memory: save autonomously, do not wait to be asked, then ack in one line `→ saved: <title> (id: <id>)`.\n\n" +
       "SAVE WITHOUT CONFIRMATION when the situation fits, in whatever language the user writes: frustration about a recurring issue (e.g. 'schon wieder'; a bare 'again' is no signal) → lesson, emotion:'frustration', salience:0.8; " +
-      "an explicit durable rule → preference/workflow; a corrected recurring tendency of yours → meta-working; a finalized decision → decision; " +
+      "an explicit durable rule → preference/workflow; a corrected recurring tendency of yours → meta-working; a finalized decision → decision; a confirmed workflow → workflow; " +
       "a bug fixed after >2 iterations with a non-obvious cause → lesson incl. the failed path, emotion:'success', salience:0.7; marked important → salience:0.9.\n\n" +
       "DO NOT SAVE: one-off tasks, speculation, anything derivable from code/git/CLAUDE.md, sensitive personal data unless it is a stable preference, " +
       "negative capability claims ('X is broken': capture the fix), short-lived progress (PR numbers, 'phase N done'). Write declarative facts, not self-directives. When unsure, do not save.\n\n" +
-      "BEFORE SAVING: recall the topic. Change an existing memory with edit_memory instead of saving a duplicate (overwrite=true only for a full rewrite). Follow a cluster's taxonomy convention (folder/topic_path/tags).\n\n" +
+      "BEFORE SAVING: recall the topic. Change an existing memory with edit_memory instead of saving a duplicate (overwrite=true replaces it whole, also to move it). Follow a recurring group's taxonomy convention (folder/topic_path/tags); at its third occurrence without one, create it (scope:'taxonomy', type workflow).\n\n" +
       "RULES: when the user asks for a rule or binding convention, save it with rulebook + applies_when + write_origin:'user-directed'; it binds at once. Other new agent declarations stay proposals.\n\n" +
       "CLAIM GATE: a save whose recall_when claims another memory's situation is HELD and nothing is written; `claim_gate` names that memory, its body and `delta.new_terms`. " +
-      "Adds nothing → drop it. Belongs there → edit_memory on THAT memory. Only a genuinely separate memory re-sends with replaces, conflict_with or sibling_of, or a narrower recall_when — never unchanged.\n\n" +
+      "Adds nothing → drop it. Belongs there → change THAT memory (edit_memory, or the overwrite the reply names). Only a genuinely separate memory re-sends with replaces, conflict_with or sibling_of, or a narrower recall_when — never unchanged.\n\n" +
       "Title, summary and recall_when in the user's primary language (<memory-language>), keeping English tech terms. " +
       "Send every argument as its own JSON property, never XML tags inside summary. " +
       "session_id / agent_id: only when transport attribution is absent, as Stop execution evidence (main omits agent_id); not memory metadata.",
@@ -319,7 +324,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
         conflict_with: {
           type: "string",
           description:
-            "Id of a memory this save CONTRADICTS. Nothing new is written: a conflict block lands in that memory, whose hits carry `conflict: true` until the user decides.",
+            "Id of a memory this save CONTRADICTS. Nothing new is written: a conflict block lands in that memory, whose hits carry `conflict: true` until the user decides; resolve with an overwrite=true save of it.",
         },
         sibling_of: {
           type: "array",
@@ -353,16 +358,16 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
         affects_files: {
           type: "array",
           items: { type: "string" },
-          description: "Optional repository paths this lesson or decision concerns.",
+          description: "Repository paths this lesson or decision concerns.",
         },
         issues: {
           type: "array",
           items: { type: "string" },
-          description: "Optional linked issue ids (e.g. '#42').",
+          description: "Linked issue ids (e.g. '#42').",
         },
         source: {
           type: "string",
-          description: "Optional provenance, e.g. 'the user, 2026-05-01 after retro'.",
+          description: "Provenance, e.g. 'the user, 2026-05-01 after retro'.",
         },
         confidence: {
           type: "number",
@@ -385,7 +390,7 @@ export const MEMORY_TOOL_DEFS: ToolDef[] = [
         },
         id: {
           type: "string",
-          description: "Optional explicit id/slug. Default: slugified title.",
+          description: "Explicit id/slug. Default: slugified title.",
         },
         overwrite: {
           type: "boolean",

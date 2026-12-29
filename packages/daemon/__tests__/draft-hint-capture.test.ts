@@ -199,6 +199,46 @@ test("#1747 a batch search logs one delivery with its batch id; its phrasings lo
     );
   }));
 
+test("#1829 draft_chars is measured in the representation the transport sends", () =>
+  isolated(async ({ vault, logs }) => {
+    const toolDeps = deps(vault);
+    const search = toolDeps.search;
+    search.start();
+    const server = await startHttpServer({
+      port: 0,
+      vault,
+      search,
+      telemetry: toolDeps.telemetry,
+      version: "fixture",
+      toolDeps,
+      documentWriteEnabled: false,
+      embedding: { on: false, providerId: null, source: "none" },
+    });
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.port}/api/v1/recall`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query: "spectrometer calibration" }),
+      });
+      const wire = await res.text();
+      const [hint] = kind(await until(logs, (r) => kind(r, "draft_hint").length > 0), "draft_hint");
+      const without = JSON.stringify({ ...JSON.parse(wire), draft_hits: undefined });
+      assert.equal(hint.draft_chars, wire.length - without.length, "compact JSON on REST");
+
+      const inProcess = await recallHandler(toolDeps, { query: "spectrometer calibration" });
+      const second = kind(await until(logs, (r) => kind(r, "draft_hint").length > 1), "draft_hint")[1];
+      assert.equal(
+        second.draft_chars,
+        JSON.stringify(inProcess, null, 2).length -
+          JSON.stringify({ ...inProcess, draft_hits: undefined }, null, 2).length,
+        "indented text on the MCP doors"
+      );
+    } finally {
+      await server.close();
+      search.stop();
+    }
+  }));
+
 test("#1747 the stdio forwarder's report counts as a search delivery; a hook report stays a hook delivery", () =>
   isolated(async ({ vault, row, logs }) => {
     const search = new SearchIndex(vault);
@@ -226,7 +266,7 @@ test("#1747 the stdio forwarder's report counts as a search delivery; a hook rep
       await reportHinted(url, [], "forwarded", 500, {
         ids: [row.id],
         input: "spectrometer calibration",
-        search: { chars: 321, recallId: "r-1747" },
+        search: { chars: 321, recallId: "3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a3b" },
       });
       await recall("lane");
       await reportHinted(url, [], "lane", 500, { ids: [row.id], input: "spectrometer calibration" });
@@ -235,7 +275,17 @@ test("#1747 the stdio forwarder's report counts as a search delivery; a hook rep
       assert.equal(hints.length, 1, "only the forwarded search writes a delivery row");
       assert.equal(hints[0].via, "search");
       assert.equal(hints[0].draft_chars, 321);
-      assert.equal(hints[0].recall_id, "r-1747");
+      assert.equal(hints[0].recall_id, "3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a3b");
+
+      // #1828: a free-text recall_id stays out of the event.
+      await reportHinted(url, [], "forwarded", 500, {
+        ids: [row.id],
+        input: "spectrometer calibration",
+        search: { chars: 1, recallId: "synthetic free text" },
+      });
+      const after = kind(await until(logs, (r) => kind(r, "draft_hint").length >= 2), "draft_hint");
+      assert.equal(after.length, 2);
+      assert.equal(after[1].recall_id, undefined);
       assert.deepEqual(
         kind(rows, "draft_hint_registered")
           .map((r) => r.via)

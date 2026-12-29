@@ -92,7 +92,7 @@ export interface ObserveShadowInput {
   residency: ResidencyReading;
   /** Providercalls in Flug beim Abfeuern DIESES Arms, inklusive seiner selbst. */
   concurrency: number;
-  /** Zeichen der (brückenerweiterten, ungekappten) Query, die der Arm bekam. */
+  /** Zeichen der (ungekappten) Query, die der Arm bekam. */
   queryChars: number;
   /** `vector_search_ms` — die Spanne ab dem Abfeuern (überlappt BM25). */
   vectorMs: number;
