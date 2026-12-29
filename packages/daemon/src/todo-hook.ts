@@ -17,10 +17,11 @@
  * import here is process-start cost on every TodoWrite (#305).
  */
 import { envInt } from "./env.js";
+import { withinRegistration } from "./hook-budgets.js";
 import { readStdin, daemonBaseUrl, postLane, classifyTransportError } from "./thin-client.js";
 import { emitStdout, exitAfterStdout } from "./hook-stdout.js";
 
-const HOOK_TIMEOUT_MS = envInt("BASTRA_HOOK_TIMEOUT_MS", 600, "NEXUS_HOOK_TIMEOUT_MS");
+const HOOK_TIMEOUT_MS = withinRegistration(envInt("BASTRA_HOOK_TIMEOUT_MS", 600, "NEXUS_HOOK_TIMEOUT_MS"));
 
 let stdoutEmitted = false;
 function emitOnce(payload: string): void {

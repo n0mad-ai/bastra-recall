@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { SESSION_START_BUDGET_MS } from "./hook-budgets.js";
+import { REGISTERED_LONG_TIMEOUT_S, SESSION_START_BUDGET_MS, withinRegistration } from "./hook-budgets.js";
 /**
  * bastra-recall session-start hook — THIN CLIENT (#369, the #343 pattern).
  *
@@ -16,7 +16,8 @@ import { SESSION_START_BUDGET_MS } from "./hook-budgets.js";
  * server that answers them.
  *
  * Budget: the finite session-restoration envelope (1500 ms by default) plus
- * 100 ms transport margin. BASTRA_HOOK_TIMEOUT_MS still overrides both clients.
+ * 100 ms transport margin. BASTRA_HOOK_TIMEOUT_MS still overrides both clients,
+ * up to 500 ms under the registered timeout (#1836).
  * Startup's fresh kernel and legacy fallback do not use the 150 ms action budget.
  *
  * Discipline: fail open to `{}` on every path, exit 0, stdlib only.
@@ -28,7 +29,7 @@ import { registerChatHook } from "./task-chat-registry.js";
 import { emitStdout, exitAfterStdout } from "./hook-stdout.js";
 
 const LANE_BUDGET_MS = envInt("BASTRA_HOOK_TIMEOUT_MS", SESSION_START_BUDGET_MS, "NEXUS_HOOK_TIMEOUT_MS");
-const HOOK_TIMEOUT_MS = LANE_BUDGET_MS + 100;
+const HOOK_TIMEOUT_MS = withinRegistration(LANE_BUDGET_MS + 100, REGISTERED_LONG_TIMEOUT_S);
 
 let stdoutEmitted = false;
 function emitOnce(payload: string): void {

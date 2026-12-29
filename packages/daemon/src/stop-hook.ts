@@ -22,11 +22,12 @@
  * import here is process-start cost at every turn end (#305).
  */
 import { envInt } from "./env.js";
+import { withinRegistration } from "./hook-budgets.js";
 import { readStdin, daemonBaseUrl, postLane, classifyTransportError } from "./thin-client.js";
 import { decorateHookPayload } from "./hook-surface.js";
 import { emitStdout, exitAfterStdout } from "./hook-stdout.js";
 
-const HOOK_TIMEOUT_MS = envInt("BASTRA_STOP_HOOK_TIMEOUT_MS", 1000);
+const HOOK_TIMEOUT_MS = withinRegistration(envInt("BASTRA_STOP_HOOK_TIMEOUT_MS", 1000));
 
 let stdoutEmitted = false;
 let callSessionId: string | null = null;

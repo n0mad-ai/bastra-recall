@@ -12,10 +12,11 @@
  * Discipline: fail open to `{}` on every path, exit 0, stdlib only.
  */
 import { envInt } from "./env.js";
+import { withinRegistration } from "./hook-budgets.js";
 import { readStdin, daemonBaseUrl, postLane, classifyTransportError } from "./thin-client.js";
 import { emitStdout, exitAfterStdout } from "./hook-stdout.js";
 
-const HOOK_TIMEOUT_MS = envInt("BASTRA_HOOK_TIMEOUT_MS", 500, "NEXUS_HOOK_TIMEOUT_MS");
+const HOOK_TIMEOUT_MS = withinRegistration(envInt("BASTRA_HOOK_TIMEOUT_MS", 500, "NEXUS_HOOK_TIMEOUT_MS"));
 
 let stdoutEmitted = false;
 function emitOnce(payload: string): void {

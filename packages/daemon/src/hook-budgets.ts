@@ -73,3 +73,22 @@ export const ASSERTION_P90_TARGET_MS = 900;
 
 /** Session restoration includes a fresh kernel and a bounded legacy fallback. */
 export const SESSION_START_BUDGET_MS = 1500;
+
+/**
+ * The `timeout` in seconds the installers register for a hook (#1836). The host
+ * cancels a hook that reaches it and drops its output. The adapters and the
+ * clients both read these, so a client's own deadline cannot drift past it.
+ */
+export const REGISTERED_TIMEOUT_S = 2;
+/** SessionStart, SubagentStart and Stop. */
+export const REGISTERED_LONG_TIMEOUT_S = 3;
+/** Left for the process start, the kill switch's 50 ms and the failure row. */
+const REGISTRATION_HEADROOM_MS = 500;
+
+/**
+ * The configured budget, held under the registration. A client passes the
+ * SHORTEST timeout among the events where it waits for the daemon.
+ */
+export function withinRegistration(budgetMs: number, registeredS: number = REGISTERED_TIMEOUT_S): number {
+  return Math.min(budgetMs, registeredS * 1000 - REGISTRATION_HEADROOM_MS);
+}

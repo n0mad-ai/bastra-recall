@@ -37,7 +37,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { envFirst, envOff, envInt, testRunLogDir } from "./env.js";
 import { resolveDaemonEndpoint } from "./daemon-endpoint.js";
-import { PROMPT_ASSERTION_BUDGET_MS } from "./hook-budgets.js";
+import { PROMPT_ASSERTION_BUDGET_MS, withinRegistration } from "./hook-budgets.js";
 import { decorateHookPayload } from "./hook-surface.js";
 import { emitStdout, exitAfterStdout } from "./hook-stdout.js";
 // #1508: the shared transport — postLane decorates the payload and adds the
@@ -52,7 +52,9 @@ import { telemetrySession } from "./telemetry-session.js";
 // room only matters when the daemon itself hangs. Before this, a client socket
 // at 600ms cut off assertion calls the daemon would have finished — 73 of 74
 // such client rows in the measured week had a daemon row for the same call.
-const HOOK_TIMEOUT_MS = envInt("BASTRA_HOOK_TIMEOUT_MS", PROMPT_ASSERTION_BUDGET_MS, "NEXUS_HOOK_TIMEOUT_MS");
+const HOOK_TIMEOUT_MS = withinRegistration(
+  envInt("BASTRA_HOOK_TIMEOUT_MS", PROMPT_ASSERTION_BUDGET_MS, "NEXUS_HOOK_TIMEOUT_MS")
+);
 const HOOK_VERSION = "0.3.0-thin";
 
 // Ein-Emit-Kontrakt: Claude Code parst stdout als EIN JSON-Dokument. Der

@@ -1,4 +1,3 @@
-import { SESSION_START_BUDGET_MS } from "../src/hook-budgets.js";
 /**
  * bastra-hook — the compiled thin-client stub (#344).
  *
@@ -36,7 +35,15 @@ import { SESSION_START_BUDGET_MS } from "../src/hook-budgets.js";
 import { envInt } from "../src/env.js";
 import { writeClientTelemetry, type ClientLane } from "../src/hook-client-telemetry.js";
 import { resolveDaemonEndpoint } from "../src/daemon-endpoint.js";
-import { FAST_BUDGET_MS, PROMPT_ASSERTION_BUDGET_MS, RECALL_BUDGET_MS, STOP_BUDGET_MS } from "../src/hook-budgets.js";
+import {
+  FAST_BUDGET_MS,
+  PROMPT_ASSERTION_BUDGET_MS,
+  RECALL_BUDGET_MS,
+  REGISTERED_LONG_TIMEOUT_S,
+  SESSION_START_BUDGET_MS,
+  STOP_BUDGET_MS,
+  withinRegistration,
+} from "../src/hook-budgets.js";
 import { shouldSkipPath } from "../src/hook-skip.js";
 import { decorateHookPayload } from "../src/hook-surface.js";
 import { normalizeWritePayload } from "../src/hook-write-input.js";
@@ -79,7 +86,7 @@ const SUPPORTED_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit", "
  *    finish: 73 of 74 client rows in the measured week had a daemon row for
  *    the very same call.
  */
-function laneBudgetMs(lane: string): number {
+function configuredBudgetMs(lane: string): number {
   if (lane === "stop") return envInt("BASTRA_STOP_HOOK_TIMEOUT_MS", STOP_BUDGET_MS);
   if (lane === "session")
     return envInt("BASTRA_HOOK_TIMEOUT_MS", SESSION_START_BUDGET_MS, "NEXUS_HOOK_TIMEOUT_MS") + 100;
@@ -87,6 +94,11 @@ function laneBudgetMs(lane: string): number {
   // #1303: the gate runs on EVERY tool call and answers from session state.
   if (lane === "gate") return envInt("BASTRA_HOOK_TIMEOUT_MS", FAST_BUDGET_MS, "NEXUS_HOOK_TIMEOUT_MS");
   return HOOK_TIMEOUT_MS;
+}
+
+/** The configured budget, held under the lane's registered timeout (#1836). */
+function laneBudgetMs(lane: string): number {
+  return withinRegistration(configuredBudgetMs(lane), lane === "session" ? REGISTERED_LONG_TIMEOUT_S : undefined);
 }
 
 interface HookPayload {

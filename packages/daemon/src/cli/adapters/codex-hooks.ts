@@ -28,6 +28,7 @@ import {
   windowsHookToken,
   type HookWrapper,
 } from "./command-paths.js";
+import { REGISTERED_LONG_TIMEOUT_S, REGISTERED_TIMEOUT_S } from "../../hook-budgets.js";
 import { CODEX_SAVE_NOTICE_MATCHER } from "../../save-notice-lane.js";
 
 export type HookEvent = "SessionStart" | "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "Stop";
@@ -44,7 +45,7 @@ interface CodexHookDef {
 const STOP_DEF: CodexHookDef = {
   event: "Stop",
   bin: STOP_HOOK_BIN,
-  timeout: 3,
+  timeout: REGISTERED_LONG_TIMEOUT_S,
   label: "evaluating memory save",
   stubSubcommand: "stop",
 };
@@ -55,14 +56,14 @@ export function codexHookDefinitions(includeStop: boolean, codexVersion?: string
       event: "SessionStart",
       matcher: "startup|resume|clear|compact|fork",
       bin: SESSION_HOOK_BIN,
-      timeout: 3,
+      timeout: REGISTERED_LONG_TIMEOUT_S,
       label: "loading context",
       stubSubcommand: "session",
     },
     {
       event: "UserPromptSubmit",
       bin: PROMPT_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       label: "recalling for prompt",
       stubSubcommand: "prompt",
     },
@@ -70,7 +71,7 @@ export function codexHookDefinitions(includeStop: boolean, codexVersion?: string
       event: "PreToolUse",
       matcher: "^apply_patch$",
       bin: PRE_TOOL_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       label: "recalling for patch",
       stubSubcommand: "write",
     },
@@ -78,7 +79,7 @@ export function codexHookDefinitions(includeStop: boolean, codexVersion?: string
       event: "PreToolUse",
       matcher: "^update_plan$",
       bin: TODO_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       label: "recalling for plan",
       stubSubcommand: "todo",
     },
@@ -86,7 +87,7 @@ export function codexHookDefinitions(includeStop: boolean, codexVersion?: string
       event: "PreToolUse",
       matcher: "^Bash$",
       bin: BASH_PRE_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       label: "checking shell command",
       stubSubcommand: "bash-pre",
     },
@@ -94,7 +95,7 @@ export function codexHookDefinitions(includeStop: boolean, codexVersion?: string
       event: "PostToolUse",
       matcher: "^Bash$",
       bin: BASH_FAIL_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       label: "learning from shell result",
       stubSubcommand: "bash-fail",
     },
@@ -102,7 +103,7 @@ export function codexHookDefinitions(includeStop: boolean, codexVersion?: string
       event: "PostToolUse",
       matcher: CODEX_SAVE_NOTICE_MATCHER,
       bin: BASH_FAIL_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       label: "announcing saved memory",
       stubSubcommand: "bash-fail",
     },
@@ -115,7 +116,7 @@ export function codexHookDefinitions(includeStop: boolean, codexVersion?: string
       event: "PreToolUse",
       matcher: "*",
       bin: GATE_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       label: "checking must-load and reflex rules",
       stubSubcommand: "gate",
     });

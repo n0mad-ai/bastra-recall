@@ -12,11 +12,11 @@
  * Discipline: exit 0, stdlib only.
  */
 import { envInt } from "./env.js";
-import { FAST_BUDGET_MS } from "./hook-budgets.js";
+import { FAST_BUDGET_MS, withinRegistration } from "./hook-budgets.js";
 import { readStdin, daemonBaseUrl, postLane, classifyTransportError } from "./thin-client.js";
 import { emitStdout, stdoutFlushed } from "./hook-stdout.js";
 
-const HOOK_TIMEOUT_MS = envInt("BASTRA_HOOK_TIMEOUT_MS", FAST_BUDGET_MS, "NEXUS_HOOK_TIMEOUT_MS");
+const HOOK_TIMEOUT_MS = withinRegistration(envInt("BASTRA_HOOK_TIMEOUT_MS", FAST_BUDGET_MS, "NEXUS_HOOK_TIMEOUT_MS"));
 
 let stdoutEmitted = false;
 function emitOnce(payload: string): void {

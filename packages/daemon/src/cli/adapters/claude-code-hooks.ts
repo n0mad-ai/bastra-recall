@@ -22,6 +22,7 @@ import {
 import { atomicWriteJson, backupConfig, fileExists, readJsonConfig } from "../helpers.js";
 import { checkForwarderRegistration } from "../stable-runtime.js";
 import { adapterWordsIn } from "../adapter-words.js";
+import { REGISTERED_LONG_TIMEOUT_S, REGISTERED_TIMEOUT_S } from "../../hook-budgets.js";
 import { SAVE_NOTICE_MATCHER } from "../../save-notice-lane.js";
 import {
   existingHookWrapper,
@@ -71,7 +72,7 @@ export interface HookDef {
 const STOP_HOOK_DEF: HookDef = {
   event: "Stop",
   bin: STOP_HOOK_BIN,
-  timeout: 3,
+  timeout: REGISTERED_LONG_TIMEOUT_S,
   note: "bastra-recall Stop hook (autonomous save-eval, #35)",
   stubSubcommand: "stop",
 };
@@ -85,7 +86,7 @@ const STOP_HOOK_DEF: HookDef = {
 const SESSION_END_HOOK_DEF: HookDef = {
   event: "SessionEnd",
   bin: STOP_HOOK_BIN,
-  timeout: 2,
+  timeout: REGISTERED_TIMEOUT_S,
   note: "bastra-recall SessionEnd hook (after-session harvest, #675)",
   stubSubcommand: "stop",
 };
@@ -98,14 +99,14 @@ const SESSION_END_HOOK_DEF: HookDef = {
 const PRE_COMPACT_HOOK_DEF: HookDef = {
   event: "PreCompact",
   bin: STOP_HOOK_BIN,
-  timeout: 2,
+  timeout: REGISTERED_TIMEOUT_S,
   note: "bastra-recall PreCompact hook (harvest before compaction, #1486)",
   stubSubcommand: "stop",
 };
 const CHAT_SESSION_END_HOOK_DEF: HookDef = {
   event: "SessionEnd",
   bin: SESSION_HOOK_BIN,
-  timeout: 2,
+  timeout: REGISTERED_TIMEOUT_S,
   note: "bastra-recall chat endpoint lifecycle (#1421)",
   stubSubcommand: "session",
 };
@@ -126,7 +127,7 @@ export function hookDefinitions(opts: { includeStop?: boolean } = {}): HookDef[]
       event: "SessionStart",
       matcher: "startup|resume|clear|compact|fork",
       bin: SESSION_HOOK_BIN,
-      timeout: 3,
+      timeout: REGISTERED_LONG_TIMEOUT_S,
       note: "bastra-recall SessionStart hook",
       stubSubcommand: "session",
     },
@@ -137,14 +138,14 @@ export function hookDefinitions(opts: { includeStop?: boolean } = {}): HookDef[]
     {
       event: "SubagentStart",
       bin: SESSION_HOOK_BIN,
-      timeout: 3,
+      timeout: REGISTERED_LONG_TIMEOUT_S,
       note: "bastra-recall SubagentStart hook (rule kernel for subagents, #1637)",
       stubSubcommand: "session",
     },
     {
       event: "UserPromptSubmit",
       bin: PROMPT_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       note: "bastra-recall UserPromptSubmit hook (lookup-mode, #33)",
       stubSubcommand: "prompt",
     },
@@ -152,7 +153,7 @@ export function hookDefinitions(opts: { includeStop?: boolean } = {}): HookDef[]
       event: "PreToolUse",
       matcher: "Write|Edit|MultiEdit|NotebookEdit",
       bin: PRE_TOOL_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       note: "bastra-recall PreToolUse hook",
       stubSubcommand: "write",
     },
@@ -179,7 +180,7 @@ export function hookDefinitions(opts: { includeStop?: boolean } = {}): HookDef[]
       event: "PreToolUse",
       matcher: "TodoWrite|TaskCreate|ExitPlanMode",
       bin: TODO_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       note: "bastra-recall plan hook (topology-recall, #36/#506/#698)",
       stubSubcommand: "todo",
     },
@@ -187,7 +188,7 @@ export function hookDefinitions(opts: { includeStop?: boolean } = {}): HookDef[]
       event: "PreToolUse",
       matcher: "Bash",
       bin: BASH_PRE_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       note: "bastra-recall Bash-pre hook (safety, #34)",
       stubSubcommand: "bash-pre",
     },
@@ -199,7 +200,7 @@ export function hookDefinitions(opts: { includeStop?: boolean } = {}): HookDef[]
       event: "PreToolUse",
       matcher: "*",
       bin: GATE_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       note: "bastra-recall gate hook (one-time must-load and reflex deny, #1303)",
       stubSubcommand: "gate",
     },
@@ -207,7 +208,7 @@ export function hookDefinitions(opts: { includeStop?: boolean } = {}): HookDef[]
       event: "PostToolUse",
       matcher: "Bash",
       bin: BASH_FAIL_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       note: "bastra-recall Bash post hook (act-signal #144 + lesson recall on fail #37)",
       stubSubcommand: "bash-fail",
     },
@@ -215,7 +216,7 @@ export function hookDefinitions(opts: { includeStop?: boolean } = {}): HookDef[]
       event: "PostToolUseFailure",
       matcher: "Bash",
       bin: BASH_FAIL_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       note: "bastra-recall Bash failure hook (act-signal #144 + lesson recall on fail #37)",
       stubSubcommand: "bash-fail",
     },
@@ -228,7 +229,7 @@ export function hookDefinitions(opts: { includeStop?: boolean } = {}): HookDef[]
       event: "PostToolUse",
       matcher: SAVE_NOTICE_MATCHER,
       bin: BASH_FAIL_HOOK_BIN,
-      timeout: 2,
+      timeout: REGISTERED_TIMEOUT_S,
       note: "bastra-recall save notice (one line after save_memory / edit_memory)",
       stubSubcommand: "bash-fail",
     },

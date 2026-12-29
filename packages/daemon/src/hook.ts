@@ -29,6 +29,7 @@
  * how two lanes once came to write a third lane's event kind.
  */
 import { envInt } from "./env.js";
+import { withinRegistration } from "./hook-budgets.js";
 import { writeClientTelemetry } from "./hook-client-telemetry.js";
 import { resolveDaemonEndpoint } from "./daemon-endpoint.js";
 import { shouldSkipPath } from "./hook-skip.js";
@@ -39,7 +40,7 @@ import { emitStdout, exitAfterStdout } from "./hook-stdout.js";
 // thin-client.ts adds — this client never sent it.
 import { classifyTransportError, postHookBody, readStdin } from "./hook-transport.js";
 
-const HOOK_TIMEOUT_MS = envInt("BASTRA_HOOK_TIMEOUT_MS", 600, "NEXUS_HOOK_TIMEOUT_MS");
+const HOOK_TIMEOUT_MS = withinRegistration(envInt("BASTRA_HOOK_TIMEOUT_MS", 600, "NEXUS_HOOK_TIMEOUT_MS"));
 const HOOK_VERSION = "0.4.0-thin";
 
 const SUPPORTED_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit", "apply_patch"]);
