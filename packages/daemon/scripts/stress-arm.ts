@@ -69,7 +69,7 @@ export async function attachHybrid(vault: Vault, search: SearchIndex, vaultPath:
   // index embeds from scratch and we say so in the report.
   let hadStore = false;
   try {
-    hadStore = await copyVectors(vaultPath, persistPath);
+    hadStore = await copyVectors(vaultPath, persistPath, provider);
   } catch (e) {
     await cleanup();
     throw new Error(`--hybrid: cannot read the vectors of ${vaultPath}: ${(e as Error).message}`);

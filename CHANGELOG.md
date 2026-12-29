@@ -84,6 +84,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Embeddings: with `BASTRA_VECTOR_DB`, a process with another embedding model
+  keeps its vectors in a file of its own beside `vectors.db`, so the first one
+  no longer embeds the vault again at every start. A broken `vectors.db.lock` is
+  emptied, and a database with other tables is moved aside like a damaged one
+  (#1844).
 - Session harvest: the vault check hands the event loop back between searches,
   so hooks and `recall` no longer wait for the whole pass (#1837, #1838,
   contributed by @zzallirog).
