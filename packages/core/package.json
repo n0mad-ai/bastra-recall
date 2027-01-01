@@ -59,14 +59,14 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "chokidar": "^6.0.0",
+    "chokidar": "^6.0.1",
     "gray-matter": "^4.0.3",
-    "minisearch": "^7.1.1",
+    "minisearch": "^7.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
-    "tsx": "^4.23.15",
+    "@types/node": "^24.19.5",
+    "tsx": "^4.23.18",
     "typescript": "^6.0.3"
   },
   "homepage": "https://bastra.io"
