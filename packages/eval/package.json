@@ -31,12 +31,12 @@
   },
   "dependencies": {
     "@bastra-recall/core": "1.3.0",
-    "minisearch": "^7.1.1"
+    "minisearch": "^7.3.0"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "js-tiktoken": "^1.0.21",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.18",
     "typescript": "^6.0.3"
   },
   "homepage": "https://bastra.io"
