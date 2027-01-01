@@ -65,7 +65,7 @@ jobs:
       # The dispatch ref, deliberately: the script compares THIS commit against
       # the one the draft points at and refuses the run when they differ.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.20.0"
       # The decision lives in a script, not in this YAML: a diverged dispatch
@@ -114,7 +114,7 @@ jobs:
           # #548: the commit the gate resolved from the draft, not whatever the
           # dispatch ref points at by now.
           ref: ${{ needs.gate.outputs.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.20.0"
           cache: npm
@@ -202,7 +202,7 @@ jobs:
           # #548: the commit the gate resolved from the draft, not whatever the
           # dispatch ref points at by now.
           ref: ${{ needs.gate.outputs.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # OIDC trusted publishing needs npm >= 11.5.1. Node 22 bundles only
           # npm 10.x, so this job used to install npm globally — and a
@@ -269,7 +269,7 @@ jobs:
           # #548: the commit the gate resolved from the draft, not whatever the
           # dispatch ref points at by now.
           ref: ${{ needs.gate.outputs.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.20.0"
           cache: npm
@@ -365,7 +365,7 @@ jobs:
           # #548: the commit the gate resolved from the draft, not whatever the
           # dispatch ref points at by now.
           ref: ${{ needs.gate.outputs.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.20.0"
       - name: Verify every npm package of the set is published and on `latest`
