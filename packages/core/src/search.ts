@@ -1,7 +1,7 @@
 import type { Memory } from "./schema.js";
 import type { Vault, VaultEvent } from "./vault.js";
 import type { EmbeddingIndex } from "./embeddings.js";
-import { normalizeQuery, tokenizeWithIdentifiers } from "./query-normalize.js";
+import { capDenseQuery, normalizeQuery, tokenizeWithIdentifiers } from "./query-normalize.js";
 import { foldTerm } from "./fold.js";
 import { DocFreqMiniSearch } from "./doc-freq-index.js";
 import { BM25_FUZZY, rareTermFuzzy } from "./bm25-expansion.js";
@@ -481,6 +481,7 @@ export class SearchIndex {
     // #162: gleiche Query-Hygiene wie in recall() — auch der Vector-Arm
     // profitiert vom Längen-Cap (idempotent, deshalb kein Doppel-Schaden
     // beim BM25-Fallback oben).
+    const asked = query;
     query = normalizeQuery(query);
     const k = opts.k ?? 5;
     const stage = new StageEmitter(opts.onStage);
@@ -575,7 +576,12 @@ export class SearchIndex {
     // der aufgelösten Fehler-Promise ein `settled: true`, und das Latenzprofil
     // (#491) lernte die Dauer des Fehlers als gültige Stichprobe.
     const tVec = stage.start("vector.search");
-    const vectorArm = this.embeddings.searchDetailed(query, filtered ? 1000 : 100);
+    // Without a deadline the arm gets the whole query. #362 measured a flat embedding cost (104–153 ms); on a CPU
+    // provider it grows with the length, so a caller with a deadline gets a capped one (capDenseQuery).
+    const vectorArm = this.embeddings.searchDetailed(
+      capDenseQuery(asked, opts.vector_deadline_ms),
+      filtered ? 1000 : 100
+    );
 
     // #305: EIN Durchlauf des Event Loops, bevor der lexikalische Arm ihn
     // synchron belegt.
@@ -623,9 +629,7 @@ export class SearchIndex {
 
     // BM25 — top 50 für RRF-Pool. Läuft jetzt IM Schatten des Dense-Arms.
     // #362: der lexikalische Arm bekommt die gekappte Query (siehe
-    // `bm25Query`), der Dense-Arm oben bewusst die vollständige — Embedding-
-    // Kosten sind längenunabhängig konstant (104–153 ms über alle Bänder),
-    // und der semantische Arm lebt vom ganzen Kontext.
+    // `bm25Query`).
     const tBm = stage.start("bm25.search");
     const plan = this.bm25Plan(query, opts);
     const lexQuery = plan.lexQuery;

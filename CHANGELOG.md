@@ -98,6 +98,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Search: a recall with a dense-arm deadline embeds at most 600 characters of the
+  query (its head and its tail). On a CPU embedding provider a long prompt missed
+  the deadline, lost the dense arm and delayed the recalls queued behind it.
+  Calls without a deadline and BM25 are unchanged.
 - Hints: two hooks of the same agent running at the same moment no longer both
   show the same memory (#1818), and a compact during a failure hint is no longer
   undone by its late booking (#1819).

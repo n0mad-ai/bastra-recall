@@ -166,3 +166,21 @@ export function normalizeQuery(query: string): string {
   }
   return words.join(" ");
 }
+
+/** The dense arm of a recall with a deadline embeds at most this much of the query. On a CPU the embedding time grows
+ *  with the length, the provider answers one request at a time and an expired request is not cancelled: one long prompt
+ *  costs itself the dense arm and delays every recall queued behind it. */
+const DENSE_QUERY_MAX_CHARS = 600;
+
+/** The query as the dense arm embeds it. Without a deadline it is the query as `normalizeQuery` leaves it. How a long
+ *  one is shortened under a deadline is decided here alone: its head and its tail, because the ask stands at one end of
+ *  a pasted text. */
+export function capDenseQuery(query: string, deadlineMs: number | undefined): string {
+  const text = query.replace(/\s+/g, " ").trim();
+  if (!deadlineMs || text.length <= DENSE_QUERY_MAX_CHARS) return normalizeQuery(query);
+  const tailChars = 200;
+  const head = capAtWordBoundary(text, DENSE_QUERY_MAX_CHARS - tailChars - 1);
+  // A word cut in half goes, and so does the low half of an astral character in text without spaces.
+  const tail = text.slice(-tailChars).replace(/^\S* |^[\uDC00-\uDFFF]/, "");
+  return normalizeQuery(`${head} ${tail}`);
+}
